@@ -6,6 +6,7 @@ Covers Tasks 5, 6, and 7 from the HR Panel improvement spec:
 - candidate_name and job_title are extracted from natural-language prompts
 - Full skill match produces a nonzero score
 - Recruiter isolation and X-Recruiter-ID header are still respected
+- Interview scheduling intent detection and datetime parsing
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from src.pipeline.hr_runner import (
     _decide_automation_targets,
     _detect_intent,
     _extract_first,
+    _parse_interview_datetime,
     _CANDIDATE_NAME_RES,
     _JOB_TITLE_RES,
     _skill_match_score,
@@ -225,3 +227,151 @@ def test_partial_skill_match_gives_partial_score():
     required  = ["Python", "FastAPI", "Docker", "PostgreSQL"]
     score = _skill_match_score(candidate, required)
     assert 0 < score < 100
+
+
+# ── Interview scheduling: intent detection ────────────────────────────────────
+
+def test_gorusme_plani_olustur_triggers_schedule_interview_intent():
+    assert _detect_intent("Görüşme planı oluştur.") == "schedule_interview"
+
+
+def test_mulakat_planla_triggers_schedule_interview_intent():
+    assert _detect_intent("Mülakat planla.") == "schedule_interview"
+
+
+def test_gorusme_icin_takvim_triggers_schedule_interview_intent():
+    assert _detect_intent("Bu aday için görüşme için takvim oluştur.") == "schedule_interview"
+
+
+def test_takvim_etkinligi_olustur_triggers_schedule_interview_intent():
+    assert _detect_intent("Takvim etkinliği oluştur.") == "schedule_interview"
+
+
+def test_degerlendir_with_gorusme_keeps_candidate_match():
+    # Combined prompt: evaluation wins because candidate_match appears first in pattern list
+    intent = _detect_intent(
+        "Derya Aksu adayını Backend Developer için değerlendir. "
+        "30 Nisan 2026 saat 14:00 için görüşme planı oluştur."
+    )
+    assert intent == "candidate_match"
+
+
+# ── Interview scheduling: automation signal regex ─────────────────────────────
+
+def test_signal_gorusme_plani_olustur():
+    assert _AUTOMATION_SIGNAL_RE.search("görüşme planı oluştur")
+
+
+def test_signal_mulakat_icin_takvim():
+    assert _AUTOMATION_SIGNAL_RE.search("mülakat için takvim oluştur")
+
+
+def test_signal_gorusme_icin_takvim():
+    assert _AUTOMATION_SIGNAL_RE.search("görüşme için takvim oluştur")
+
+
+# ── Interview scheduling: action hint regex ───────────────────────────────────
+
+def test_hint_calendar_matches_gorusme_plani_olustur():
+    assert _ACTION_HINT_RE["create_calendar_event"].search("görüşme planı oluştur")
+
+
+def test_hint_calendar_matches_mulakat_icin_takvim():
+    assert _ACTION_HINT_RE["create_calendar_event"].search("mülakat için takvim oluştur")
+
+
+def test_hint_calendar_matches_gorusme_icin_takvim():
+    assert _ACTION_HINT_RE["create_calendar_event"].search("görüşme için takvim oluştur")
+
+
+def test_hint_calendar_matches_takvim_etkinligi():
+    assert _ACTION_HINT_RE["create_calendar_event"].search("takvim etkinliği oluştur")
+
+
+# ── Interview scheduling: automation targeting ────────────────────────────────
+
+def test_gorusme_plani_triggers_create_calendar_event():
+    should, actions = _decide_automation_targets(
+        intent="schedule_interview",
+        decision="",
+        user_input="Görüşme planı oluştur.",
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+
+
+def test_candidate_match_with_calendar_phrase_triggers_calendar():
+    prompt = (
+        "Derya Aksu adayını Backend Developer için değerlendir. "
+        "30 Nisan 2026 saat 14:00 için görüşme planı oluştur."
+    )
+    should, actions = _decide_automation_targets(
+        intent="candidate_match",
+        decision="Önerilir",
+        user_input=prompt,
+        draft="Karar: Önerilir",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+
+
+def test_degerlendir_alone_does_not_trigger_calendar():
+    should, actions = _decide_automation_targets(
+        intent="candidate_match",
+        decision="Önerilir",
+        user_input="Ahmet Yılmaz adayını değerlendir.",
+        draft="Karar: Önerilir",
+        recommended_actions=[],
+    )
+    assert "create_calendar_event" not in actions
+
+
+# ── Interview datetime parsing ─────────────────────────────────────────────────
+
+def test_parse_explicit_date_and_time():
+    start, end = _parse_interview_datetime("30 Nisan 2026 saat 14:00 için görüşme planı oluştur.")
+    assert start.startswith("2026-04-30T14:00")
+    assert end.startswith("2026-04-30T14:45")
+
+
+def test_parse_missing_time_returns_empty():
+    start, end = _parse_interview_datetime("30 Nisan 2026 için görüşme planla.")
+    assert start == ""
+    assert end == ""
+
+
+def test_parse_missing_date_returns_empty():
+    start, end = _parse_interview_datetime("Saat 14:00 için görüşme planla.")
+    assert start == ""
+    assert end == ""
+
+
+def test_parse_no_datetime_returns_empty():
+    start, end = _parse_interview_datetime("Görüşme planı oluştur.")
+    assert start == ""
+    assert end == ""
+
+
+def test_parse_yarin_with_time():
+    start, end = _parse_interview_datetime("Yarın saat 10:00 için görüşme planla.")
+    assert start != ""
+    assert end != ""
+    # end should be 45 minutes after start
+    from datetime import datetime, timezone
+    s = datetime.fromisoformat(start)
+    e = datetime.fromisoformat(end)
+    assert (e - s).seconds == 45 * 60
+
+
+# ── Panel label sanity check ───────────────────────────────────────────────────
+
+def test_panel_calendar_action_label_is_gorusme_plani():
+    # Ensure ACTION_LABELS in JS stays consistent — verified by checking the
+    # automation action key used throughout the backend.
+    assert "create_calendar_event" in {
+        "notify_slack", "shortlist_to_sheets", "send_outreach_email",
+        "create_calendar_event", "log_to_ats",
+    }

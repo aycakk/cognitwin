@@ -88,20 +88,63 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.interview_start}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0006-0006-0006-000000000006",
+      "name": "Calendar Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 460]
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendarId": "primary",
+        "summary": "=Görüşme: {{$json.body.candidate_name || 'Aday'}} - {{$json.body.job_title || 'Pozisyon belirtilmedi'}}",
+        "start": "={{$json.body.interview_start}}",
+        "end": "={{$json.body.interview_end || $json.body.interview_start}}",
+        "additionalFields": {
+          "description": "=Aday: {{$json.body.candidate_name || 'Belirtilmedi'}}\nPozisyon: {{$json.body.job_title || 'Belirtilmedi'}}\nKarar: {{$json.body.decision || 'Belirtilmedi'}}\nPuan: {{$json.body.score || 0}}\nKaynak: CognitWin HR Agent\nOturum: {{$json.body.session_id || ''}}",
+          "timezone": "Europe/Istanbul"
+        }
+      },
+      "id": "a1b2c3d4-0009-0009-0009-000000000009",
+      "name": "Google Calendar: Görüşme Oluştur",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [940, 380],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "Google Calendar Account"
+        }
+      }
+    },
+    {
+      "parameters": {
         "values": {
           "string": [
-            { "name": "status", "value": "placeholder" },
-            { "name": "action", "value": "create_calendar_event" },
-            { "name": "note", "value": "Replace with Google Calendar node. Use $json.candidate_name, $json.job_title, $json.session_id from input." }
+            { "name": "calendar_status", "value": "needs_schedule_details" },
+            { "name": "message", "value": "Görüşme planı için tarih ve saat bilgisi gerekli. Lütfen şu formatta belirtin: '30 Nisan 2026 saat 14:00'" },
+            { "name": "candidate_name", "value": "={{$json.body.candidate_name}}" },
+            { "name": "job_title", "value": "={{$json.body.job_title}}" }
           ]
         },
         "options": {}
       },
-      "id": "a1b2c3d4-0006-0006-0006-000000000006",
-      "name": "Calendar Event (placeholder)",
+      "id": "a1b2c3d4-0010-0010-0010-000000000010",
+      "name": "Calendar Missing Details",
       "type": "n8n-nodes-base.set",
       "typeVersion": 1,
-      "position": [700, 460]
+      "position": [940, 540]
     },
     {
       "parameters": {
@@ -149,9 +192,15 @@
         [{ "node": "Shortlist → Sheets (placeholder)", "type": "main", "index": 0 }],
         [{ "node": "Notify Slack",                     "type": "main", "index": 0 }],
         [{ "node": "Outreach Email (placeholder)",     "type": "main", "index": 0 }],
-        [{ "node": "Calendar Event (placeholder)",     "type": "main", "index": 0 }],
+        [{ "node": "Calendar Guard",                   "type": "main", "index": 0 }],
         [{ "node": "Log to ATS (placeholder)",         "type": "main", "index": 0 }],
         [{ "node": "Unknown Action (fallback)",        "type": "main", "index": 0 }]
+      ]
+    },
+    "Calendar Guard": {
+      "main": [
+        [{ "node": "Google Calendar: Görüşme Oluştur", "type": "main", "index": 0 }],
+        [{ "node": "Calendar Missing Details",         "type": "main", "index": 0 }]
       ]
     }
   },

@@ -278,3 +278,107 @@ print('Tetikleme gönderildi — n8n execution geçmişini kontrol edin.')
 2. Backend loglarında `automation_dispatch` kaydını kontrol edin.
 3. HR workspace'te tetikleyici bir istek gönderin (örn. "Bu adayları kısa listele ve Slack'e bildir").
 4. `N8N_ENABLED=true` olduğundan emin olun.
+
+## 11) Google Calendar Entegrasyonu
+
+### Genel Bakış
+
+`create_calendar_event` aksiyonu artık gerçek bir Google Calendar API çağrısı yapar.
+n8n workflow'unda `Calendar Guard` adlı bir IF node:
+- Payload'da `interview_start` (ISO UTC datetime) varsa → **Google Calendar: Görüşme Oluştur** node'unu çalıştırır.
+- `interview_start` eksikse → **Calendar Missing Details** Set node'unu çalıştırır; panelde **"Tarih ve saat bekleniyor"** görünür.
+
+### Google OAuth Credential Kurulumu (n8n)
+
+> **Önemli:** OAuth token, client secret veya refresh token değerlerini `.env`, `hr_workflow.json` ya da git'e izlenen herhangi bir dosyaya yazmayın.
+
+1. [Google Cloud Console](https://console.cloud.google.com) → **APIs & Services → Credentials** → **Create Credentials → OAuth 2.0 Client ID**.
+2. Uygulama türü: **Web application**.
+3. Authorized redirect URI olarak n8n'nin OAuth callback adresini ekleyin:
+   ```
+   http://localhost:5678/rest/oauth2-credential/callback
+   ```
+4. Oluşturulan **Client ID** ve **Client Secret**'i kopyalayın.
+5. **Google Calendar API**'yi etkinleştirin: APIs & Services → Library → "Google Calendar API" → Enable.
+6. n8n UI → **Credentials → New Credential → Google Calendar OAuth2 API**.
+7. Client ID ve Client Secret'i yapıştırın, **Connect** butonuna tıklayın. Google izin ekranı açılacaktır.
+8. İzin verin; token n8n'in kendi veritabanında güvenli şekilde saklanır.
+
+### Workflow'da Credential Bağlama
+
+1. n8n UI'da workflow'u açın.
+2. **Google Calendar: Görüşme Oluştur** node'una tıklayın.
+3. **Credential** alanından az önce oluşturduğunuz credential'ı seçin.
+4. Workflow'u **Save** edin, ardından **Activate/Publish** edin.
+
+> Workflow JSON'undaki `"id": "GOOGLE_CALENDAR_CREDENTIAL_ID"` değeri bir yer tutucudur.
+> n8n UI'dan credential seçildiğinde otomatik güncellenir; JSON dosyasını elle düzenlemeyin.
+
+### Takvim Etkinliği Parametreleri
+
+| Alan | Değer |
+|---|---|
+| Takvim | primary (giriş yapan hesabın ana takvimi) |
+| Başlık | `Görüşme: <candidate_name> - <job_title>` |
+| Açıklama | Aday, pozisyon, karar, puan, kaynak, oturum ID |
+| Başlangıç | `interview_start` (ISO UTC, backend'den gelir) |
+| Bitiş | `interview_end` (başlangıç + 45 dakika) |
+| Saat dilimi | Europe/Istanbul |
+
+### Backend Datetime Çıkarımı
+
+Backend, kullanıcı metninden tarih ve saati otomatik çıkarır:
+
+```
+"30 Nisan 2026 saat 14:00 için görüşme planı oluştur."
+→ interview_start: 2026-04-30T14:00:00+00:00
+→ interview_end:   2026-04-30T14:45:00+00:00
+```
+
+Desteklenen formatlar:
+- `30 Nisan 2026 saat 14:00`
+- `yarın saat 10:00`
+- `bugün 15:30`
+
+Tarih veya saat eksikse:
+- Takvim etkinliği oluşturulmaz (n8n guard node saptırtır).
+- Panel'de **"Tarih ve saat bekleniyor"** badgei gösterilir.
+- Recruiter'a: "Görüşme planı için tarih ve saat bilgisi gerekli." mesajı iletilir.
+
+### Örnek Prompt
+
+HR Panel'de veya LibreChat HR workspace'te şunu yazın:
+
+> "Derya Aksu adayını Backend Developer pozisyonu için değerlendir. Uygunsa 30 Nisan 2026 saat 14:00 için görüşme planı oluştur."
+
+Beklenen davranış:
+1. Backend `candidate_match` intentini algılar.
+2. `create_calendar_event` aksiyonu, hint regex ile seçilir.
+3. `interview_start = 2026-04-30T14:00:00+00:00` ve `interview_end = 2026-04-30T14:45:00+00:00` hesaplanır.
+4. n8n webhook tetiklenir; `Calendar Guard` node'u `interview_start` dolu olduğu için Google Calendar node'una yönlendirir.
+5. Google Calendar API bir etkinlik oluşturur.
+6. Panel **Takvim** sayfasında **"Takvime eklendi"** badgei görünür.
+
+### create_calendar_event Testi (curl)
+
+```bash
+curl -s -X POST http://localhost:5678/webhook-test/hr-action \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action_type": "create_calendar_event",
+    "intent": "candidate_match",
+    "recruiter_id": "recruiter-test01",
+    "session_id": "test-session-cal-001",
+    "decision": "Önerilir",
+    "candidate_name": "Derya Aksu",
+    "job_title": "Backend Developer",
+    "score": 88.0,
+    "interview_start": "2026-04-30T11:00:00+00:00",
+    "interview_end": "2026-04-30T11:45:00+00:00",
+    "calendar_status": "scheduled",
+    "source": "cognitwin_hr_agent",
+    "triggered_at": "2026-04-30T10:00:00+00:00"
+  }'
+```
+
+Beklenen sonuç: n8n Executions ekranında `Calendar Guard → Google Calendar: Görüşme Oluştur` zinciri çalışmalıdır. Google credential yapılandırıldıysa takvim etkinliği oluşturulur.

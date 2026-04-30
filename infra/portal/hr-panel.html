@@ -185,6 +185,7 @@
           <button class="chip" onclick="fillEvalChip('Bu adayı değerlendir ve uygunsa kısa listeye ekle')">Değerlendir + kısa listeye ekle</button>
           <button class="chip" onclick="fillEvalChip('Mülakat özeti çıkar ve güçlü/zayıf yönleri listele')">Mülakat özeti çıkar</button>
           <button class="chip" onclick="fillEvalChip('Adayın teknik yetkinliklerini pozisyon gereksinimleriyle karşılaştır')">Teknik uygunluk karşılaştır</button>
+          <button class="chip" onclick="fillEvalChip('Uygunsa görüşme planı oluştur.')">Görüşme planı oluştur</button>
         </div>
         <textarea id="agentCmd" style="min-height:90px" placeholder="Örn: Bu adayı değerlendir. Uygunsa ekibe bildir ve kısa listeye ekle."></textarea>
         <div class="btns" style="margin-top:12px">
@@ -280,7 +281,7 @@
     <section class="page" data-page="calendar"><div class="wrap">
       <div class="head"><div><h2>Görüşme Planları</h2><div class="sub">Değerlendirmeden sonra oluşturulan görüşme kayıtları.</div></div><button class="btn s" onclick="loadCalendar()">Yenile</button></div>
       <div id="calendarError"></div>
-      <div class="notice" style="margin-bottom:12px">Burada listelenen kayıtlar, değerlendirme sırasında "Görüşme planı oluştur" seçildiğinde otomatik oluşturulur. Kayıtlar bir görüşme planı talebi olarak saklanır; gerçek zamanlı takvim entegrasyonu yakında eklenecek.</div>
+      <div class="notice" style="margin-bottom:12px">Değerlendirme sırasında "Görüşme planı oluştur" seçildiğinde kayıtlar buraya eklenir. <strong>Takvime eklendi</strong> durumu Google Calendar'a başarılı iletimi, <strong>Tarih ve saat bekleniyor</strong> ise takvim oluşturmak için tarih/saat bilgisi eksik olduğunu gösterir.</div>
       <div class="card" style="margin-bottom:0"><div id="calendarContent"><div class="empty">Henüz planlanmış görüşme yok.</div></div></div>
     </div></section>
 
@@ -371,6 +372,12 @@ function statusBadge(s){
   if(s==='dispatched'||s==='triggered')return '<span class="badge b-g">Tamamlandı</span>';
   if(s==='skipped')return '<span class="badge b-y">Planlandı</span>';
   return '<span class="badge b-b">Başlatıldı</span>';
+}
+function calendarStatusBadge(s){
+  if(s==='dispatched'||s==='triggered')return '<span class="badge b-g">Takvime eklendi</span>';
+  if(s==='needs_schedule_details')return '<span class="badge b-y">Tarih ve saat bekleniyor</span>';
+  if(s==='failed')return '<span class="badge b-r">Takvime eklenemedi</span>';
+  return '<span class="badge b-b">İletildi</span>';
 }
 
 const ACTION_LABELS={
@@ -563,8 +570,19 @@ async function loadCalendar(){
   try{
     const d=await apiFetch('GET','/api/hr/automation-history/me');
     const rows=(d.automation_history||[]).filter(a=>a.action_type==='create_calendar_event').slice().reverse();
-    if(!rows.length){$('calendarContent').innerHTML=emptyState('Henüz planlanmış görüşme yok. Aday değerlendirmesinden sonra "Görüşme planı oluştur" seçeneğini kullanabilirsiniz.'); return;}
-    $('calendarContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Kayıt Durumu</th><th>Tarih</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(a.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(a.job_title||'Pozisyon belirtilmedi')}</td><td>${statusBadge(a.status)}</td><td>${fmtDate(a.created_at)}</td></tr>`).join('')}</tbody></table>`;
+    if(!rows.length){
+      $('calendarContent').innerHTML=emptyState('Henüz planlanmış görüşme yok.')+
+        '<div class="notice" style="margin:12px 0 0">Değerlendirme sayfasında "Görüşme planı oluştur" butonuna tıklayın veya görev alanına tarih ve saat ekleyerek agentı çalıştırın. Örnek: "30 Nisan 2026 saat 14:00 için görüşme planı oluştur."</div>';
+      return;
+    }
+    $('calendarContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Takvim Durumu</th><th>Kayıt Zamanı</th></tr></thead><tbody>${
+      rows.map(a=>`<tr>
+        <td>${esc(a.candidate_name||'Aday adı çıkarılamadı')}</td>
+        <td>${esc(a.job_title||'Pozisyon belirtilmedi')}</td>
+        <td>${calendarStatusBadge(a.status)}</td>
+        <td>${fmtDate(a.created_at)}</td>
+      </tr>`).join('')
+    }</tbody></table>`;
   }catch(e){showErr('calendarError',e.message);}
 }
 

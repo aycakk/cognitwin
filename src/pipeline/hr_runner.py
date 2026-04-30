@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ollama import chat
@@ -60,7 +60,8 @@ _AUTOMATION_SIGNAL_RE = re.compile(
     r"|slack.{0,6}bildir|ekib[ei].{0,8}bildir|haber ver"
     r"|kısa listeye ekle|kısa listeye al|kısa listeye yaz|shortlist.{0,4}(ekle|al)"
     r"|mail hazırla|e.?posta hazırla|outreach"
-    r"|takvim.{0,15}(oluştur|ekle|planla)|görüşme planla|mülakat planla"
+    r"|takvim.{0,15}(oluştur|ekle|planla)|g[öo]r[üu][şs]me plan"
+    r"|m[üu]lakat planla|m[üu]lakat i[çc]in takvim|g[öo]r[üu][şs]me i[çc]in takvim"
     r"|ats.{0,6}kaydet|aday kaydını işle",
     re.I | re.UNICODE,
 )
@@ -152,8 +153,11 @@ _ACTION_HINT_RE: dict[str, re.Pattern] = {
         re.I | re.UNICODE,
     ),
     "create_calendar_event": re.compile(
-        r"m[üu]lakat (takvim|planla|etkinlik)|takvim etkinli"
-        r"|görüşme planla|interview planla|randevu|calendar",
+        r"m[üu]lakat\s+(takvim|planla|etkinlik|i[çc]in\s+takvim)"
+        r"|takvim\s+etkinli"
+        r"|g[öo]r[üu][şs]me\s+plan"
+        r"|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
+        r"|interview\s+planla|randevu|calendar",
         re.I | re.UNICODE,
     ),
     "log_to_ats": re.compile(
@@ -170,6 +174,65 @@ _AUTOMATION_TR: dict[str, str] = {
     "create_calendar_event": "Takvim etkinliği",
     "log_to_ats":            "Aday takip sistemine kayıt",
 }
+
+
+# ── Interview datetime extraction ──────────────────────────────────────────────
+
+_TR_MONTHS: dict[str, int] = {
+    "ocak": 1, "şubat": 2, "mart": 3, "nisan": 4,
+    "mayıs": 5, "haziran": 6, "temmuz": 7, "ağustos": 8,
+    "eylül": 9, "ekim": 10, "kasım": 11, "aralık": 12,
+}
+_DATE_EXPLICIT_RE = re.compile(
+    r"(\d{1,2})\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)"
+    r"(?:\s+(\d{4}))?",
+    re.I | re.UNICODE,
+)
+_TIME_OF_DAY_RE = re.compile(r"saat\s+(\d{1,2})[:\.](\d{2})", re.I)
+_RELATIVE_DAY_RE = re.compile(r"\b(bugün|yarın)\b", re.I | re.UNICODE)
+
+
+def _parse_interview_datetime(text: str) -> tuple[str, str]:
+    """Extract (iso_start, iso_end) from Turkish natural-language text.
+
+    Handles:
+      - "30 Nisan 2026 saat 14:00"
+      - "yarın saat 10:00"
+      - "bugün 15:30"
+    Returns ("", "") when no date or no time is found — caller must guard.
+    End time defaults to start + 45 minutes.
+    """
+    now = datetime.now(timezone.utc)
+    year, day, month = now.year, None, None
+
+    date_m = _DATE_EXPLICIT_RE.search(text)
+    if date_m:
+        day = int(date_m.group(1))
+        month = _TR_MONTHS.get(date_m.group(2).lower(), 0)
+        if date_m.group(3):
+            year = int(date_m.group(3))
+    else:
+        rel_m = _RELATIVE_DAY_RE.search(text)
+        if rel_m:
+            delta = 1 if rel_m.group(1).lower() == "yarın" else 0
+            ref = now + timedelta(days=delta)
+            day, month, year = ref.day, ref.month, ref.year
+
+    time_m = _TIME_OF_DAY_RE.search(text)
+    if time_m:
+        hour, minute = int(time_m.group(1)), int(time_m.group(2))
+    else:
+        hour, minute = None, None
+
+    if day is None or not month or hour is None:
+        return "", ""
+
+    try:
+        start_dt = datetime(year, month, day, hour, minute, tzinfo=timezone.utc)
+        end_dt = start_dt + timedelta(minutes=45)
+        return start_dt.isoformat(), end_dt.isoformat()
+    except ValueError:
+        return "", ""
 
 
 def _automation_note(actions: list[str]) -> str:
@@ -222,6 +285,16 @@ _INTENT_PATTERNS: list[tuple[str, re.Pattern]] = [
     ("interview_questions",  re.compile(
         r"mülakat soru|hangi soru.*soray|soru.*hazırla"
         r"|mülakat.*hazırla|\d+ soru|soru öner", re.I)),
+    # Görüşme / mülakat planlama (takvim etkinliği)
+    ("schedule_interview",   re.compile(
+        r"g[öo]r[üu][şs]me\s+plan[ıiı]\s+olu[şs]tur"
+        r"|g[öo]r[üu][şs]me\s+planla\b"
+        r"|m[üu]lakat\s+planla\b"
+        r"|m[üu]lakat\s+i[çc]in\s+takvim"
+        r"|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
+        r"|takvim\s+etkinli[gğ]i\s+olu[şs]tur",
+        re.I | re.UNICODE,
+    )),
     # İşe davet mesajı
     ("outreach_draft",      re.compile(
         r"e.?posta yaz|mesaj yaz|davet.*yaz|davet mesajı"
@@ -510,6 +583,12 @@ def _build_structured_response(
     if not decision and candidate_skills:
         decision = _auto_decision(score)
 
+    # Interview scheduling fields
+    int_start, int_end, cal_status = "", "", ""
+    if "create_calendar_event" in selected_actions:
+        int_start, int_end = _parse_interview_datetime(user_input)
+        cal_status = "scheduled" if int_start else "needs_schedule_details"
+
     return HRStructuredResponse(
         intent=intent,
         decision=decision,
@@ -528,6 +607,9 @@ def _build_structured_response(
         token_cost=token_cost,
         remaining_budget=remaining_budget,
         text_response=draft,
+        interview_start=int_start,
+        interview_end=int_end,
+        calendar_status=cal_status,
     )
 
 
@@ -881,6 +963,22 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
     elif intent == "missing_skills":
         draft = _handle_missing_skills(user_input, session, profile_summary, ledger, session_id)
 
+    elif intent == "schedule_interview":
+        int_start, _ = _parse_interview_datetime(user_input)
+        if int_start:
+            draft = (
+                "Görüşme planı talebi alındı.\n\n"
+                f"Tarih ve saat: {int_start[:10]} {int_start[11:16]} (UTC)\n\n"
+                "Takvim etkinliği n8n üzerinden Google Calendar'a iletilecek."
+            )
+        else:
+            draft = (
+                "Görüşme planı için tarih ve saat bilgisi gerekli.\n\n"
+                "Lütfen şu formatta belirtin:\n"
+                "Örnek: '30 Nisan 2026 saat 14:00 için görüşme planı oluştur.'"
+            )
+        log_action(recruiter_id, "schedule_interview", session_id, token_cost=0, token_remaining=ledger.remaining)
+
     else:
         # If input is only automation directives (e.g. "Aksiyon: notify_slack"),
         # skip the LLM entirely and return a deterministic acknowledgement.
@@ -919,6 +1017,13 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
         token_cost=token_cost,
         remaining_budget=ledger.remaining,
     )
+    # If calendar was requested but no date/time found, surface a clear message
+    if structured.calendar_status == "needs_schedule_details":
+        draft += (
+            "\n\n📅 Görüşme planı için tarih ve saat bilgisi gerekli. "
+            "Lütfen şu formatta belirtin: '30 Nisan 2026 saat 14:00 için görüşme planı oluştur.'"
+        )
+
     logger.info(
         "HR automation check  session=%s intent=%s should_trigger=%s actions=%s n8n_enabled=%s",
         session_id, intent,

@@ -263,6 +263,9 @@ class HRStructuredResponse:
     token_cost:                int        = 0
     remaining_budget:          int        = 0
     text_response:             str        = ""   # full Turkish LLM text for LibreChat
+    interview_start:           str        = ""   # ISO UTC datetime, e.g. "2026-04-30T11:00:00+00:00"
+    interview_end:             str        = ""   # ISO UTC datetime (start + 45 min if not provided)
+    calendar_status:           str        = ""   # "scheduled" | "needs_schedule_details" | ""
 
 
 @dataclass
@@ -293,6 +296,9 @@ class N8nWebhookPayload:
     source:           str        = "cognitwin_hr_agent"
     slack_text:       str        = ""
     extra:            dict       = field(default_factory=dict)
+    interview_start:  str        = ""   # ISO UTC datetime for create_calendar_event
+    interview_end:    str        = ""   # ISO UTC datetime (start + 45 min)
+    calendar_status:  str        = ""   # "scheduled" | "needs_schedule_details"
 
 
 @dataclass
@@ -313,7 +319,8 @@ INTENT_AUTOMATION_MAP: dict[str, list[str]] = {
     "shortlist":           ["shortlist_to_sheets", "notify_slack"],
     "outreach_draft":      ["send_outreach_email"],
     "interview_questions": ["create_calendar_event"],
-    "candidate_match":     ["log_to_ats", "notify_slack"],
+    "schedule_interview":  ["create_calendar_event"],
+    "candidate_match":     ["log_to_ats", "notify_slack", "create_calendar_event"],
     "cv_analyze":          [],
     "req_parse":           [],
     "missing_skills":      [],

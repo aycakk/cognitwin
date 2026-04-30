@@ -164,6 +164,10 @@ def trigger_automation(payload: "N8nWebhookPayload") -> None:
         "slack_text":       payload.slack_text,
         "triggered_at":     datetime.now(timezone.utc).isoformat(),
         "extra":            payload.extra or {},
+        # Calendar event scheduling fields
+        "interview_start":  payload.interview_start,
+        "interview_end":    payload.interview_end,
+        "calendar_status":  payload.calendar_status,
     }
 
     thread = threading.Thread(
@@ -249,6 +253,9 @@ def build_payloads(
                 token_cost=structured.token_cost,
                 remaining_budget=structured.remaining_budget,
                 extra=_build_extra_fields(structured),
+                interview_start=structured.interview_start if action == "create_calendar_event" else "",
+                interview_end=structured.interview_end if action == "create_calendar_event" else "",
+                calendar_status=structured.calendar_status if action == "create_calendar_event" else "",
             )
         )
     # Build slack_text for each payload after all fields are populated
