@@ -46,10 +46,11 @@
     .head h2 { margin:0; font-size:24px; }
     .sub { margin-top:3px; color:var(--muted); font-size:14px; }
 
-    .notice    { background:#e0f2fe; border:1px solid #bae6fd; border-radius:10px; padding:10px 12px; color:#0c4a6e; font-size:14px; margin-bottom:8px; }
-    .notice-ok { background:#dcfce7; border:1px solid #86efac; border-radius:10px; padding:10px 12px; color:#166534; font-size:14px; margin-bottom:8px; }
-    .notice-warn { background:#fef3c7; border:1px solid #fde68a; border-radius:10px; padding:10px 12px; color:#92400e; font-size:14px; margin-bottom:8px; }
-    .error { background:#fee2e2; border:1px solid #fecaca; color:#991b1b; border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+    .notice     { background:#e0f2fe; border:1px solid #bae6fd; border-radius:10px; padding:10px 12px; color:#0c4a6e; font-size:14px; margin-bottom:8px; }
+    .notice-ok  { background:#dcfce7; border:1px solid #86efac; border-radius:10px; padding:10px 12px; color:#166534; font-size:14px; margin-bottom:8px; }
+    .notice-warn{ background:#fef3c7; border:1px solid #fde68a; border-radius:10px; padding:10px 12px; color:#92400e; font-size:14px; margin-bottom:8px; }
+    .error      { background:#fee2e2; border:1px solid #fecaca; color:#991b1b; border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+    .safe-notice{ background:#fef9c3; border:1px solid #fde68a; border-radius:8px; padding:8px 10px; font-size:12px; color:#854d0e; margin-top:8px; }
 
     .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:12px; }
     .kpi { background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:14px; box-shadow:var(--shadow); }
@@ -60,7 +61,6 @@
     .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
     .card { background:#fff; border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; margin-bottom:12px; }
     .ct { font-size:16px; font-weight:700; margin-bottom:8px; }
-    .step-label { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--blue2); margin-bottom:2px; }
     .hint { color:var(--muted); font-size:12px; }
     .field-label { font-size:13px; font-weight:600; color:#374151; display:block; margin-top:10px; margin-bottom:4px; }
     .field-label:first-child { margin-top:0; }
@@ -87,6 +87,9 @@
     .b-y { background:#fef3c7; color:#92400e; }
     .b-r { background:#fee2e2; color:#991b1b; }
     .b-b { background:#dbeafe; color:#1e3a8a; }
+    .b-t { background:#ccfbf1; color:#0f766e; }
+    .b-p { background:#ede9fe; color:#6d28d9; }
+    .b-o { background:#ffedd5; color:#c2410c; }
     .empty { color:var(--muted); text-align:center; padding:24px; }
 
     .toggles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
@@ -96,9 +99,13 @@
     .toggle-text .th { font-size:12px; color:var(--muted); }
 
     .result-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
-    .rf { }
     .rf .rf-label { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:700; margin-bottom:3px; }
     .rf .rf-value { font-size:14px; font-weight:500; }
+
+    .status-cycle { cursor:pointer; user-select:none; }
+    .status-cycle:hover { opacity:.8; }
+
+    .email-draft-box { background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:14px; margin-top:8px; }
 
     details summary { cursor:pointer; font-weight:700; color:#374151; padding:4px 0; }
     details[open] summary { margin-bottom:8px; }
@@ -227,6 +234,20 @@
         <div style="margin-bottom:8px"><div class="rf-label">Güçlü Yönler</div><div id="rStrengths" style="margin-top:4px"></div></div>
         <div style="margin-bottom:8px"><div class="rf-label">Eksik Yetkinlikler</div><div id="rMissing" style="margin-top:4px"></div></div>
         <div><div class="rf-label">Değerlendirme Özeti</div><div id="rText" style="white-space:pre-wrap;font-size:13px;color:#374151;line-height:1.6;margin-top:4px"></div></div>
+
+        <!-- Email draft preview (shown when email draft was requested) -->
+        <div id="emailDraftSection" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+          <div class="rf-label" style="margin-bottom:6px">E-posta Taslağı</div>
+          <div class="email-draft-box">
+            <textarea id="emailDraftBody" style="min-height:130px;font-size:13px;background:#fff;font-family:var(--font)"></textarea>
+            <div class="safe-notice">Bu taslak gönderilmedi. İK onayı sonrası gönderime hazırlanabilir.</div>
+            <div class="btns" style="margin-top:8px">
+              <button class="btn s" id="emailCopyBtn" onclick="copyEmailDraft()">Taslağı Kopyala</button>
+              <button class="btn s" onclick="$('emailDraftSection').style.display='none'">Kapat</button>
+            </div>
+          </div>
+        </div>
+
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" class="btns">
           <button class="btn s" onclick="nav('candidates')">Adaylar →</button>
           <button class="btn s" onclick="nav('automations')">İşlem Geçmişi →</button>
@@ -236,9 +257,8 @@
 
     <!-- CANDIDATES -->
     <section class="page" data-page="candidates"><div class="wrap">
-      <div class="head"><div><h2>Adaylar</h2><div class="sub">Değerlendirilen adayların kayıtları.</div></div><button class="btn s" onclick="loadCandidates()">Yenile</button></div>
+      <div class="head"><div><h2>Adaylar</h2><div class="sub">Değerlendirilen adayların kayıtları. Duruma tıklayarak aday statüsünü güncelleyebilirsiniz.</div></div><button class="btn s" onclick="loadCandidates()">Yenile</button></div>
       <div id="candidateError"></div>
-      <div id="candidateHidden" style="display:none" class="notice-warn"></div>
       <div class="card" style="margin-bottom:0"><div id="candidateContent"></div></div>
     </div></section>
 
@@ -251,15 +271,16 @@
 
     <!-- REPORTS -->
     <section class="page" data-page="reports"><div class="wrap">
-      <div class="head"><div><h2>Raporlar</h2></div></div>
-      <div class="card"><div class="empty">Raporlar yakında bu alanda.</div></div>
+      <div class="head"><div><h2>Raporlar</h2><div class="sub">Değerlendirme özeti ve istatistikler.</div></div><button class="btn s" onclick="loadReports()">Yenile</button></div>
+      <div id="reportError"></div>
+      <div id="reportContent"><div class="empty">Veriler yükleniyor...</div></div>
     </div></section>
 
     <!-- CALENDAR -->
     <section class="page" data-page="calendar"><div class="wrap">
-      <div class="head"><div><h2>Takvim</h2><div class="sub">Planlanmış görüşmeler.</div></div><button class="btn s" onclick="loadCalendar()">Yenile</button></div>
+      <div class="head"><div><h2>Görüşme Planları</h2><div class="sub">Değerlendirmeden sonra oluşturulan görüşme kayıtları.</div></div><button class="btn s" onclick="loadCalendar()">Yenile</button></div>
       <div id="calendarError"></div>
-      <div class="notice" style="margin-bottom:12px">Görüşme planları, değerlendirme sırasında "Görüşme Planı Oluştur" seçildiğinde burada listelenir. Gerçek zamanlı takvim entegrasyonu yakında eklenecek.</div>
+      <div class="notice" style="margin-bottom:12px">Burada listelenen kayıtlar, değerlendirme sırasında "Görüşme planı oluştur" seçildiğinde otomatik oluşturulur. Kayıtlar bir görüşme planı talebi olarak saklanır; gerçek zamanlı takvim entegrasyonu yakında eklenecek.</div>
       <div class="card" style="margin-bottom:0"><div id="calendarContent"><div class="empty">Henüz planlanmış görüşme yok.</div></div></div>
     </div></section>
 
@@ -315,6 +336,7 @@ function nav(page){
   if(page==='automations')loadAutomations();
   if(page==='settings')loadProfile();
   if(page==='calendar')loadCalendar();
+  if(page==='reports')loadReports();
 }
 
 function hdrs(){return{'Content-Type':'application/json','X-Recruiter-ID':S.rid};}
@@ -363,6 +385,48 @@ function fmtDate(iso){return iso?iso.replace('T',' ').slice(0,16):'—';}
 function emptyState(msg){return `<div class="empty">${esc(msg)}</div>`;}
 function fillEvalChip(t){const ta=$('agentCmd'); ta.value=ta.value?ta.value+'\n'+t:t; ta.focus();}
 
+// ── Candidate pipeline status ─────────────────────────────────────────────────
+const PIPELINE_STATUSES=['Değerlendirildi','Kısa Liste','Görüşme','Teklif','Reddedildi'];
+const PIPELINE_COLORS={'Değerlendirildi':'b-b','Kısa Liste':'b-t','Görüşme':'b-p','Teklif':'b-o','Reddedildi':'b-r'};
+
+function cStatusKey(c){
+  const raw=(c.candidate_name||'')+'|'+(c.job_title||'')+'|'+(c.created_at||'');
+  return 'hr_s_'+raw.split('').reduce((a,ch)=>((a*31)+ch.charCodeAt(0))&0xfffffff,0).toString(36);
+}
+function getCStatus(c){return localStorage.getItem(cStatusKey(c))||'Değerlendirildi';}
+function pipelineBadge(status){
+  const cls=PIPELINE_COLORS[status]||'b-b';
+  return `<span class="badge ${cls} status-cycle" title="Tıklayarak durumu değiştir">${esc(status)} ▾</span>`;
+}
+
+let _candidateRows=[];
+function cycleCStatus(idx){
+  const c=_candidateRows[idx]; if(!c)return;
+  const cur=getCStatus(c);
+  const next=PIPELINE_STATUSES[(PIPELINE_STATUSES.indexOf(cur)+1)%PIPELINE_STATUSES.length];
+  localStorage.setItem(cStatusKey(c),next);
+  renderCandidateTable();
+}
+function renderCandidateTable(){
+  if(!_candidateRows.length){$('candidateContent').innerHTML=emptyState('Henüz aday kaydı yok.'); return;}
+  $('candidateContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Karar</th><th>Puan</th><th>Tarih</th><th>Aday Durumu</th></tr></thead><tbody>${_candidateRows.map((c,i)=>`<tr><td>${esc(c.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(c.job_title||'Pozisyon belirtilmedi')}</td><td>${decBadge(c.decision)}</td><td>${c.score>0?Math.round(c.score):'—'}</td><td>${fmtDate(c.created_at)}</td><td onclick="cycleCStatus(${i})">${pipelineBadge(getCStatus(c))}</td></tr>`).join('')}</tbody></table>`;
+}
+
+// ── Email draft ───────────────────────────────────────────────────────────────
+function generateEmailDraft(name,position,decision){
+  const g=name?`Sayın ${name},`:'Merhaba,';
+  const pos=position||'başvurduğunuz pozisyon';
+  const positive=decision&&decision.toLowerCase().includes('önerilir')&&!decision.toLowerCase().includes('önerilmez');
+  return `${g}\n\n${pos} pozisyonuna yönelik başvurunuzu değerlendirdik.\n\n${positive?'Başvurunuz olumlu değerlendirilmiş olup sizinle en kısa sürede iletişime geçeceğiz.':'Başvurunuzu inceleme fırsatı bulduk; değerlendirme süreci tamamlandığında bilgi vereceğiz.'}\n\nSaygılarımızla,\nİşe Alım Ekibi`;
+}
+function copyEmailDraft(){
+  navigator.clipboard.writeText($('emailDraftBody').value).then(()=>{
+    $('emailCopyBtn').textContent='Kopyalandı ✓';
+    setTimeout(()=>{$('emailCopyBtn').textContent='Taslağı Kopyala';},2000);
+  }).catch(()=>{$('emailCopyBtn').textContent='Kopyalanamadı';});
+}
+
+// ── buildPrompt ───────────────────────────────────────────────────────────────
 function buildPrompt(baseText){
   const lines=[(baseText??$('agentCmd').value).trim()];
   if($('togSlack').checked)lines.push('Aksiyon: notify_slack');
@@ -373,6 +437,7 @@ function buildPrompt(baseText){
   return lines.join('\n');
 }
 
+// ── Dashboard ─────────────────────────────────────────────────────────────────
 async function initDashboard(){
   clearNotice('dashError');
   try{
@@ -406,6 +471,7 @@ async function initDashboard(){
   }catch(e){showErr('dashError',e.message);}
 }
 
+// ── Evaluation ────────────────────────────────────────────────────────────────
 function hasOnlyShortGenericInput(text){
   return /^(değerlendir|bu adayı değerlendir|degerlendir|incele|analiz et)$/i.test((text||'').trim());
 }
@@ -426,6 +492,7 @@ function mergePromptWithCv(userText){
 async function submitEval(){
   clearNotice('evalError');
   $('evalResult').style.display='none';
+  $('emailDraftSection').style.display='none';
   const candidateName=($('candidateName')?.value||'').trim();
   const candidatePosition=($('candidatePosition')?.value||'').trim();
   const userCmd=($('agentCmd').value||'').trim();
@@ -437,8 +504,10 @@ async function submitEval(){
   try{
     const d=await apiFetch('POST','/api/hr/agent/run',{prompt:mergePromptWithCv(userCmd)});
     const sr=(d.metadata||{}).structured_response||{};
-    $('rName').textContent=sr.candidate_name||candidateName||(S.cvExtractedText?'Yüklenen CV':'Aday adı çıkarılamadı');
-    $('rPos').textContent=sr.job_title||candidatePosition||'Pozisyon belirtilmedi';
+    const displayName=sr.candidate_name||candidateName||(S.cvExtractedText?'Yüklenen CV':'Aday adı çıkarılamadı');
+    const displayPos=sr.job_title||candidatePosition||'Pozisyon belirtilmedi';
+    $('rName').textContent=displayName;
+    $('rPos').textContent=displayPos;
     $('rScore').textContent=sr.score>0?`${Math.round(sr.score)} / 100`:'—';
     $('rDecision').innerHTML=decBadge(sr.decision);
     $('rStrengths').innerHTML=(sr.strengths||[]).length?(sr.strengths||[]).map(x=>`<span class="badge b-g">${esc(x)}</span> `).join(''):'<span class="hint">—</span>';
@@ -451,6 +520,12 @@ async function submitEval(){
     if($('togAts').checked)triggered.push('Aday Kaydı');
     $('rActions').textContent=triggered.length?triggered.join(', '):'Takip işlemi seçilmedi.';
     $('rText').textContent=d.response||'';
+    // Email draft preview
+    const emailRequested=$('togEmail').checked||/mail|e-posta|eposta|taslak/i.test(userCmd);
+    if(emailRequested){
+      $('emailDraftBody').value=generateEmailDraft(displayName,displayPos,sr.decision);
+      $('emailDraftSection').style.display='block';
+    }
     $('evalResult').style.display='block';
     $('evalResult').scrollIntoView({behavior:'smooth',block:'start'});
     loadCandidates();
@@ -459,17 +534,18 @@ async function submitEval(){
   finally{$('evalBtn').disabled=false; $('evalSpinner').style.display='none';}
 }
 
+// ── Candidates ────────────────────────────────────────────────────────────────
 async function loadCandidates(){
   clearNotice('candidateError');
   $('candidateContent').innerHTML='';
   try{
     const d=await apiFetch('GET','/api/hr/candidates/me');
-    const rows=(d.candidates||[]).slice().reverse();
-    if(!rows.length){$('candidateContent').innerHTML=emptyState('Henüz aday kaydı yok.'); return;}
-    $('candidateContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Karar</th><th>Puan</th><th>Tarih</th><th>Son İşlem</th></tr></thead><tbody>${rows.map(c=>`<tr><td>${esc(c.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(c.job_title||'Pozisyon belirtilmedi')}</td><td>${decBadge(c.decision)}</td><td>${c.score>0?Math.round(c.score):'—'}</td><td>${fmtDate(c.created_at)}</td><td>${actionLabel(c.action_type)}</td></tr>`).join('')}</tbody></table>`;
+    _candidateRows=(d.candidates||[]).slice().reverse();
+    renderCandidateTable();
   }catch(e){showErr('candidateError',e.message);}
 }
 
+// ── Automations ───────────────────────────────────────────────────────────────
 async function loadAutomations(){
   clearNotice('automationError');
   $('automationContent').innerHTML='';
@@ -481,16 +557,61 @@ async function loadAutomations(){
   }catch(e){showErr('automationError',e.message);}
 }
 
+// ── Calendar ──────────────────────────────────────────────────────────────────
 async function loadCalendar(){
   clearNotice('calendarError');
   try{
     const d=await apiFetch('GET','/api/hr/automation-history/me');
     const rows=(d.automation_history||[]).filter(a=>a.action_type==='create_calendar_event').slice().reverse();
-    if(!rows.length){$('calendarContent').innerHTML=emptyState('Henüz planlanmış görüşme yok.'); return;}
-    $('calendarContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Durum</th><th>Tarih</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(a.candidate_name||'—')}</td><td>${esc(a.job_title||'—')}</td><td>${statusBadge(a.status)}</td><td>${fmtDate(a.created_at)}</td></tr>`).join('')}</tbody></table>`;
+    if(!rows.length){$('calendarContent').innerHTML=emptyState('Henüz planlanmış görüşme yok. Aday değerlendirmesinden sonra "Görüşme planı oluştur" seçeneğini kullanabilirsiniz.'); return;}
+    $('calendarContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Kayıt Durumu</th><th>Tarih</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${esc(a.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(a.job_title||'Pozisyon belirtilmedi')}</td><td>${statusBadge(a.status)}</td><td>${fmtDate(a.created_at)}</td></tr>`).join('')}</tbody></table>`;
   }catch(e){showErr('calendarError',e.message);}
 }
 
+// ── Reports ───────────────────────────────────────────────────────────────────
+async function loadReports(){
+  clearNotice('reportError');
+  $('reportContent').innerHTML=emptyState('Yükleniyor...');
+  try{
+    const [cands,autos]=await Promise.all([
+      apiFetch('GET','/api/hr/candidates/me'),
+      apiFetch('GET','/api/hr/automation-history/me')
+    ]);
+    const rows=cands.candidates||[];
+    const arows=autos.automation_history||[];
+    const total=rows.length;
+    const rec=rows.filter(c=>(c.decision||'').toLowerCase().includes('önerilir')&&!(c.decision||'').toLowerCase().includes('önerilmez')&&!(c.decision||'').toLowerCase().includes('şartlı')).length;
+    const shortlisted=arows.filter(a=>a.action_type==='shortlist_to_sheets').length;
+    const interviews=arows.filter(a=>a.action_type==='create_calendar_event').length;
+    const scored=rows.filter(c=>c.score>0);
+    const avgScore=scored.length?Math.round(scored.reduce((s,c)=>s+c.score,0)/scored.length):null;
+    const posMap={};
+    rows.forEach(c=>{const p=c.job_title||'Pozisyon belirtilmedi'; posMap[p]=(posMap[p]||0)+1;});
+    const posRows=Object.entries(posMap).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    const recent=arows.slice().reverse().slice(0,5);
+    $('reportContent').innerHTML=`
+      <div class="kpis">
+        <div class="kpi"><div class="l">Değerlendirilen</div><div class="v">${total}</div></div>
+        <div class="kpi"><div class="l">Önerilen</div><div class="v">${rec}</div></div>
+        <div class="kpi"><div class="l">Kısa Listeye Alınan</div><div class="v">${shortlisted}</div></div>
+        <div class="kpi"><div class="l">Görüşme Planı</div><div class="v">${interviews}</div></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <div class="ct">Pozisyona Göre Aday Dağılımı</div>
+          ${posRows.length?`<table><thead><tr><th>Pozisyon</th><th>Aday Sayısı</th></tr></thead><tbody>${posRows.map(([p,n])=>`<tr><td>${esc(p)}</td><td><strong>${n}</strong></td></tr>`).join('')}</tbody></table>`+
+            (avgScore!==null?`<div class="hint" style="margin-top:10px">Ortalama uygunluk puanı: <strong>${avgScore} / 100</strong></div>`:'')
+          :emptyState('Henüz değerlendirme verisi yok.')}
+        </div>
+        <div class="card">
+          <div class="ct">Son İşlemler</div>
+          ${recent.length?`<table><thead><tr><th>İşlem</th><th>Aday</th><th>Durum</th></tr></thead><tbody>${recent.map(a=>`<tr><td>${actionLabel(a.action_type)}</td><td>${esc(a.candidate_name||'—')}</td><td>${statusBadge(a.status)}</td></tr>`).join('')}</tbody></table>`:emptyState('Henüz işlem geçmişi yok.')}
+        </div>
+      </div>`;
+  }catch(e){showErr('reportError',e.message);}
+}
+
+// ── Settings ──────────────────────────────────────────────────────────────────
 async function loadProfile(){
   clearNotice('profileError');
   $('advApi').value=S.api;
@@ -526,6 +647,7 @@ function applyAdvanced(){
   $('advInline').textContent='Uygulandı';
 }
 
+// ── CV upload ─────────────────────────────────────────────────────────────────
 S.cvExtractedText='';
 let uploadedFiles=[];
 
@@ -561,8 +683,6 @@ async function addFiles(files){
       const data=await extractCv(f);
       S.cvExtractedText=data.extracted_text||'';
       item.status='İçerik okundu ✓';
-
-      // Auto-fill Step 2 fields from inferred metadata
       const nameField=$('candidateName');
       const posField=$('candidatePosition');
       const infoField=$('candidateInfo');
@@ -574,14 +694,13 @@ async function addFiles(files){
         if(data.skills&&data.skills.length) parts.push('Yetkinlikler: '+data.skills.join(', '));
         if(parts.length) infoField.value=parts.join('\n');
       }
-
       const filledName=!!(nameField.value||'').trim();
       const filledPos=!!(posField.value||'').trim();
-      const note=(!filledName||!filledPos)?'<div class="hint" style="margin-top:4px">Bazı bilgiler net çıkarılamadı; isterseniz Adım 2\'den düzeltebilirsiniz.</div>':'';
+      const note=(!filledName||!filledPos)?'<div class="hint" style="margin-top:4px">Bazı bilgiler net çıkarılamadı; isterseniz "Bilgileri düzenle" bölümünden tamamlayabilirsiniz.</div>':'';
       setCvStatus('<div class="notice-ok">CV içeriği okundu. Agent değerlendirme için hazır.</div>'+note);
     }catch(_e){
       item.status='Okunamadı';
-      setCvStatus('<div class="notice-warn">Dosya içeriği okunamadı. Aday bilgilerini Adım 2\'ye manuel olarak girebilirsiniz.</div>');
+      setCvStatus('<div class="notice-warn">Dosya içeriği okunamadı. "Bilgileri düzenle" bölümünden aday bilgilerini girebilirsiniz.</div>');
     }
     renderUploadedFiles();
   }
