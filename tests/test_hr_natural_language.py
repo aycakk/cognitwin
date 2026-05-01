@@ -333,8 +333,15 @@ def test_degerlendir_alone_does_not_trigger_calendar():
 
 def test_parse_explicit_date_and_time():
     start, end = _parse_interview_datetime("30 Nisan 2026 saat 14:00 için görüşme planı oluştur.")
-    assert start.startswith("2026-04-30T14:00")
-    assert end.startswith("2026-04-30T14:45")
+    assert start == "2026-04-30T14:00:00+03:00"
+    assert end == "2026-04-30T14:45:00+03:00"
+
+
+def test_parse_uses_istanbul_timezone():
+    """Parsed datetimes must carry +03:00, not UTC."""
+    start, end = _parse_interview_datetime("30 Nisan 2026 saat 14:00 için görüşme planı oluştur.")
+    assert "+03:00" in start
+    assert "+03:00" in end
 
 
 def test_parse_missing_time_returns_empty():
@@ -359,8 +366,8 @@ def test_parse_yarin_with_time():
     start, end = _parse_interview_datetime("Yarın saat 10:00 için görüşme planla.")
     assert start != ""
     assert end != ""
-    # end should be 45 minutes after start
-    from datetime import datetime, timezone
+    assert "+03:00" in start, "Relative-day datetimes must use Istanbul timezone"
+    from datetime import datetime
     s = datetime.fromisoformat(start)
     e = datetime.fromisoformat(end)
     assert (e - s).seconds == 45 * 60
@@ -375,3 +382,21 @@ def test_panel_calendar_action_label_is_gorusme_plani():
         "notify_slack", "shortlist_to_sheets", "send_outreach_email",
         "create_calendar_event", "log_to_ats",
     }
+
+
+def test_panel_html_merges_backend_recommended_actions():
+    """hr-panel.html must fall back to sr.recommended_actions when no toggle is checked.
+
+    This guards the fix that prevents 'Takip işlemi seçilmedi.' showing up
+    when interview planning is triggered via natural language rather than the
+    toggle checkbox.
+    """
+    import pathlib
+    html = pathlib.Path(__file__).parent.parent / "infra" / "portal" / "hr-panel.html"
+    content = html.read_text(encoding="utf-8")
+    # The JS block must read recommended_actions from the structured response
+    assert "sr.recommended_actions" in content, (
+        "hr-panel.html must merge sr.recommended_actions into the triggered list"
+    )
+    # And must map create_calendar_event to 'Görüşme Planı'
+    assert "create_calendar_event" in content and "Görüşme Planı" in content

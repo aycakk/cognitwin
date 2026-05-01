@@ -525,6 +525,11 @@ async function submitEval(){
     if($('togEmail').checked)triggered.push('E-posta Taslağı');
     if($('togCalendar').checked)triggered.push('Görüşme Planı');
     if($('togAts').checked)triggered.push('Aday Kaydı');
+    // Include backend-detected actions (e.g. from natural-language calendar phrases)
+    (sr.recommended_actions||sr.follow_up_actions||[]).forEach(a=>{
+      const label=ACTION_LABELS[a];
+      if(label&&!triggered.includes(label))triggered.push(label);
+    });
     $('rActions').textContent=triggered.length?triggered.join(', '):'Takip işlemi seçilmedi.';
     $('rText').textContent=d.response||'';
     // Email draft preview

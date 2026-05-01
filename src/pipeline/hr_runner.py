@@ -50,6 +50,8 @@ from src.pipeline.hr.n8n_client import build_payloads, trigger_all, _is_enabled 
 
 logger = logging.getLogger(__name__)
 
+_ISTANBUL_TZ = timezone(timedelta(hours=3))
+
 _agent = HRAgent()
 
 # ── Session store (in-memory; sessions are short-lived) ──────────────────────
@@ -202,7 +204,7 @@ def _parse_interview_datetime(text: str) -> tuple[str, str]:
     Returns ("", "") when no date or no time is found — caller must guard.
     End time defaults to start + 45 minutes.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(_ISTANBUL_TZ)
     year, day, month = now.year, None, None
 
     date_m = _DATE_EXPLICIT_RE.search(text)
@@ -228,7 +230,7 @@ def _parse_interview_datetime(text: str) -> tuple[str, str]:
         return "", ""
 
     try:
-        start_dt = datetime(year, month, day, hour, minute, tzinfo=timezone.utc)
+        start_dt = datetime(year, month, day, hour, minute, tzinfo=_ISTANBUL_TZ)
         end_dt = start_dt + timedelta(minutes=45)
         return start_dt.isoformat(), end_dt.isoformat()
     except ValueError:
