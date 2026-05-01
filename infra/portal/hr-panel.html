@@ -7,82 +7,118 @@
   <style>
     * { box-sizing: border-box; }
     :root {
-      --bg:#f3f6fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb;
-      --blue:#1f4ed8; --blue2:#2563eb; --green:#16a34a; --amber:#d97706; --red:#dc2626;
-      --shadow:0 6px 20px rgba(15,23,42,.08); --radius:14px; --sidebar:260px; --top:68px;
-      --font:"Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+      --bg:#f0f4fa; --card:#fff; --text:#111827; --muted:#6b7280; --line:#e5e7eb;
+      --blue:#1e40af; --blue2:#2563eb; --green:#16a34a; --amber:#d97706; --red:#dc2626;
+      --shadow:0 2px 8px rgba(15,23,42,.07),0 0 0 1px rgba(15,23,42,.04);
+      --shadow-md:0 4px 16px rgba(15,23,42,.10),0 0 0 1px rgba(15,23,42,.04);
+      --radius:14px; --sidebar:264px; --top:64px;
+      --font:"Segoe UI","Inter","Helvetica Neue",Arial,sans-serif;
     }
-    html, body { height:100%; margin:0; font-family:var(--font); color:var(--text); background:var(--bg); }
+    html,body { height:100%; margin:0; font-family:var(--font); color:var(--text); background:var(--bg); }
     body { display:flex; }
 
-    #sidebar { width:var(--sidebar); position:fixed; inset:0 auto 0 0; background:#fff; border-right:1px solid var(--line); padding:18px 14px; display:flex; flex-direction:column; gap:14px; }
-    .brand { display:flex; align-items:center; gap:10px; padding:8px; }
-    .brand-badge { width:38px; height:38px; border-radius:10px; background:var(--blue); color:#fff; display:grid; place-items:center; font-weight:700; }
-    .brand h1 { font-size:16px; margin:0; }
-    .brand p { font-size:12px; margin:2px 0 0; color:var(--muted); }
-    .profile { border:1px solid #dbeafe; background:#eff6ff; border-radius:12px; padding:10px; display:flex; gap:10px; align-items:center; }
-    .avatar { width:38px; height:38px; border-radius:50%; background:var(--blue2); color:#fff; display:grid; place-items:center; font-weight:700; position:relative; }
-    .avatar::after { content:""; position:absolute; right:1px; bottom:1px; width:9px; height:9px; border-radius:50%; background:#22c55e; border:2px solid #fff; }
-    .profile .name { font-size:13px; font-weight:600; }
-    .profile .role { font-size:12px; color:var(--muted); }
-    .menu { display:flex; flex-direction:column; gap:5px; }
-    .nav-btn { border:0; border-radius:10px; background:transparent; text-align:left; padding:10px 12px; cursor:pointer; color:#374151; font-size:14px; }
-    .nav-btn:hover { background:#f3f4f6; }
+    /* ── Sidebar ─────────────────────────────────────────── */
+    #sidebar { width:var(--sidebar); position:fixed; inset:0 auto 0 0; background:#fff; border-right:1px solid var(--line); padding:20px 14px 16px; display:flex; flex-direction:column; gap:16px; }
+    .brand { display:flex; align-items:center; gap:10px; padding:4px 6px 8px; border-bottom:1px solid var(--line); }
+    .brand-badge { width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,#1e40af,#3b82f6); color:#fff; display:grid; place-items:center; font-weight:800; font-size:14px; box-shadow:0 2px 8px rgba(37,99,235,.3); flex-shrink:0; }
+    .brand h1 { font-size:15px; font-weight:700; margin:0; letter-spacing:-.2px; }
+    .brand p { font-size:11px; margin:2px 0 0; color:var(--muted); }
+    .profile { border:1px solid #dbeafe; background:linear-gradient(135deg,#eff6ff,#f0f7ff); border-radius:12px; padding:10px 12px; display:flex; gap:10px; align-items:center; }
+    .avatar { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; display:grid; place-items:center; font-weight:700; font-size:13px; position:relative; flex-shrink:0; }
+    .avatar::after { content:""; position:absolute; right:0; bottom:0; width:10px; height:10px; border-radius:50%; background:#22c55e; border:2px solid #fff; }
+    .profile .name { font-size:13px; font-weight:600; line-height:1.3; }
+    .profile .role { font-size:11px; color:var(--muted); margin-top:1px; }
+    .menu { display:flex; flex-direction:column; gap:2px; }
+    .nav-btn { border:0; border-radius:10px; background:transparent; text-align:left; padding:9px 12px; cursor:pointer; color:#374151; font-size:13.5px; display:flex; align-items:center; gap:9px; font-family:var(--font); transition:background .12s,color .12s; width:100%; }
+    .nav-btn:hover { background:#f3f4f6; color:#111827; }
     .nav-btn.active { background:#dbeafe; color:#1d4ed8; font-weight:600; }
+    .nav-icon { width:18px; text-align:center; font-size:15px; flex-shrink:0; opacity:.7; }
+    .nav-btn.active .nav-icon { opacity:1; }
 
-    #topbar { position:fixed; left:var(--sidebar); right:0; top:0; height:var(--top); background:linear-gradient(90deg,#1f4ed8,#2563eb); color:#fff; display:flex; align-items:center; gap:12px; padding:0 20px; z-index:9; }
-    .search { flex:1; max-width:540px; position:relative; }
-    .search input { width:100%; border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.14); color:#fff; border-radius:12px; padding:10px 12px 10px 36px; }
-    .search input::placeholder { color:rgba(255,255,255,.75); }
-    .search i { position:absolute; left:12px; top:50%; transform:translateY(-50%); opacity:.8; }
-    .icon-btn { width:36px; height:36px; border-radius:10px; border:0; background:rgba(255,255,255,.16); color:#fff; }
-    .quick { border:0; border-radius:10px; background:#fff; color:#1d4ed8; font-weight:700; padding:10px 12px; }
+    /* ── Topbar ───────────────────────────────────────────── */
+    #topbar { position:fixed; left:var(--sidebar); right:0; top:0; height:var(--top); background:linear-gradient(90deg,#1e3a8a 0%,#2563eb 100%); color:#fff; display:flex; align-items:center; gap:12px; padding:0 22px; z-index:9; box-shadow:0 2px 12px rgba(30,58,138,.25); }
+    #topbarTitle { font-size:15px; font-weight:600; white-space:nowrap; }
+    .search { flex:1; max-width:460px; position:relative; }
+    .search input { width:100%; border:1px solid rgba(255,255,255,.22); background:rgba(255,255,255,.12); color:#fff; border-radius:10px; padding:8px 12px 8px 34px; font-size:13px; font-family:var(--font); outline:none; transition:background .15s,border-color .15s; }
+    .search input:focus { background:rgba(255,255,255,.2); border-color:rgba(255,255,255,.4); }
+    .search input::placeholder { color:rgba(255,255,255,.6); }
+    .search-icon { position:absolute; left:11px; top:50%; transform:translateY(-50%); font-size:13px; pointer-events:none; }
+    .icon-btn { width:34px; height:34px; border-radius:9px; border:0; background:rgba(255,255,255,.14); color:#fff; cursor:pointer; font-size:15px; display:grid; place-items:center; transition:background .12s; }
+    .icon-btn:hover { background:rgba(255,255,255,.24); }
+    .quick { border:0; border-radius:10px; background:#fff; color:#1d4ed8; font-weight:700; padding:9px 14px; cursor:pointer; font-size:13px; white-space:nowrap; transition:background .12s,transform .06s; box-shadow:0 2px 6px rgba(0,0,0,.12); }
+    .quick:hover { background:#eff6ff; }
+    .quick:active { transform:scale(.98); }
 
+    /* ── Layout ───────────────────────────────────────────── */
     #content { margin-left:var(--sidebar); padding-top:var(--top); width:calc(100% - var(--sidebar)); }
-    .wrap { padding:18px; max-width:1400px; }
+    .wrap { padding:22px; max-width:1280px; }
     .page { display:none; }
     .page.active { display:block; }
-    .head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px; }
-    .head h2 { margin:0; font-size:24px; }
-    .sub { margin-top:3px; color:var(--muted); font-size:14px; }
+    .head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:18px; }
+    .head h2 { margin:0; font-size:22px; font-weight:700; letter-spacing:-.3px; }
+    .sub { margin-top:4px; color:var(--muted); font-size:13px; }
 
-    .notice     { background:#e0f2fe; border:1px solid #bae6fd; border-radius:10px; padding:10px 12px; color:#0c4a6e; font-size:14px; margin-bottom:8px; }
-    .notice-ok  { background:#dcfce7; border:1px solid #86efac; border-radius:10px; padding:10px 12px; color:#166534; font-size:14px; margin-bottom:8px; }
-    .notice-warn{ background:#fef3c7; border:1px solid #fde68a; border-radius:10px; padding:10px 12px; color:#92400e; font-size:14px; margin-bottom:8px; }
-    .error      { background:#fee2e2; border:1px solid #fecaca; color:#991b1b; border-radius:10px; padding:10px 12px; margin-bottom:10px; }
-    .safe-notice{ background:#fef9c3; border:1px solid #fde68a; border-radius:8px; padding:8px 10px; font-size:12px; color:#854d0e; margin-top:8px; }
+    /* ── Alerts ───────────────────────────────────────────── */
+    .notice     { background:#e0f2fe; border:1px solid #bae6fd; border-radius:10px; padding:10px 14px; color:#0c4a6e; font-size:13px; margin-bottom:12px; }
+    .notice-ok  { background:#dcfce7; border:1px solid #86efac; border-radius:10px; padding:10px 14px; color:#166534; font-size:13px; margin-bottom:12px; }
+    .notice-warn{ background:#fef3c7; border:1px solid #fde68a; border-radius:10px; padding:10px 14px; color:#92400e; font-size:13px; margin-bottom:12px; }
+    .error      { background:#fee2e2; border:1px solid #fecaca; color:#991b1b; border-radius:10px; padding:10px 14px; margin-bottom:12px; font-size:13px; }
+    .safe-notice{ background:#fefce8; border:1px solid #fef08a; border-radius:8px; padding:8px 12px; font-size:12px; color:#713f12; margin-top:10px; line-height:1.5; }
 
-    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:12px; }
-    .kpi { background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:14px; box-shadow:var(--shadow); }
-    .kpi .l { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; }
-    .kpi .v { font-size:30px; font-weight:800; margin-top:5px; }
+    /* ── KPI cards ────────────────────────────────────────── */
+    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:13px; margin-bottom:16px; }
+    .kpi { background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:16px 16px 14px; box-shadow:var(--shadow); position:relative; overflow:hidden; }
+    .kpi::after { content:''; position:absolute; top:0; left:0; right:0; height:3px; border-radius:var(--radius) var(--radius) 0 0; }
+    .kpi.k-blue::after  { background:linear-gradient(90deg,#2563eb,#93c5fd); }
+    .kpi.k-green::after { background:linear-gradient(90deg,#16a34a,#4ade80); }
+    .kpi.k-amber::after { background:linear-gradient(90deg,#d97706,#fbbf24); }
+    .kpi.k-purple::after{ background:linear-gradient(90deg,#7c3aed,#c4b5fd); }
+    .kpi .l { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; font-weight:600; }
+    .kpi .v { font-size:28px; font-weight:800; margin-top:6px; line-height:1; }
+    .kpi .hint { margin-top:3px; }
 
-    .grid2 { display:grid; grid-template-columns:1.4fr 1fr; gap:12px; }
-    .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
-    .card { background:#fff; border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; margin-bottom:12px; }
-    .ct { font-size:16px; font-weight:700; margin-bottom:8px; }
+    /* ── Cards ────────────────────────────────────────────── */
+    .grid2 { display:grid; grid-template-columns:1.4fr 1fr; gap:14px; }
+    .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px; margin-bottom:14px; }
+    .ct { font-size:15px; font-weight:700; margin-bottom:12px; color:#111827; letter-spacing:-.1px; }
+    .ct-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
     .hint { color:var(--muted); font-size:12px; }
-    .field-label { font-size:13px; font-weight:600; color:#374151; display:block; margin-top:10px; margin-bottom:4px; }
+
+    /* ── Forms ────────────────────────────────────────────── */
+    .field-label { font-size:11px; font-weight:700; color:#6b7280; display:block; margin-top:12px; margin-bottom:4px; text-transform:uppercase; letter-spacing:.4px; }
     .field-label:first-child { margin-top:0; }
-    textarea, input[type=text], input[type=number], select { width:100%; border:1px solid #d1d5db; border-radius:10px; padding:10px 11px; font-family:var(--font); font-size:14px; }
+    textarea,input[type=text],input[type=number],select { width:100%; border:1px solid #d1d5db; border-radius:9px; padding:9px 11px; font-family:var(--font); font-size:14px; color:var(--text); outline:none; transition:border-color .15s,box-shadow .15s; background:#fff; }
+    textarea:focus,input[type=text]:focus,input[type=number]:focus,select:focus { border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,.1); }
     textarea { min-height:100px; resize:vertical; }
-    .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
-    .btn { border:0; border-radius:10px; padding:10px 14px; font-weight:600; cursor:pointer; font-size:14px; }
-    .btn.p { background:var(--blue2); color:#fff; }
-    .btn.s { background:#f3f4f6; color:#1f2937; border:1px solid #d1d5db; }
-    .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
-    .chip { border:1px solid #dbeafe; background:#eff6ff; color:#1e40af; border-radius:999px; padding:6px 10px; font-size:12px; cursor:pointer; }
-    .chip:hover { background:#dbeafe; }
 
-    .upload { border:2px dashed #bfdbfe; background:#f8fbff; border-radius:12px; padding:24px; text-align:center; cursor:pointer; transition:border-color .15s,background .15s; }
-    .upload:hover, .upload.dragover { border-color:#2563eb; background:#eef4ff; }
-    .file-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-    .file-item { border:1px solid var(--line); border-radius:10px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; background:#fff; font-size:13px; }
+    /* ── Buttons ──────────────────────────────────────────── */
+    .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+    .btn { border:0; border-radius:9px; padding:9px 16px; font-weight:600; cursor:pointer; font-size:13.5px; font-family:var(--font); transition:background .12s,opacity .1s,transform .06s,box-shadow .12s; display:inline-flex; align-items:center; gap:6px; }
+    .btn:active { transform:scale(.97); }
+    .btn.p { background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; box-shadow:0 2px 8px rgba(37,99,235,.3); }
+    .btn.p:hover { background:linear-gradient(135deg,#1d4ed8,#1e3a8a); box-shadow:0 3px 12px rgba(37,99,235,.4); }
+    .btn.p:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+    .btn.s { background:#f3f4f6; color:#374151; border:1px solid #e5e7eb; }
+    .btn.s:hover { background:#e5e7eb; }
+    .btn-lg { padding:12px 24px; font-size:15px; border-radius:11px; }
 
-    table { width:100%; border-collapse:collapse; }
-    th, td { border-bottom:1px solid var(--line); padding:10px; font-size:13px; text-align:left; }
-    th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.4px; background:#f9fafb; }
-    .badge { display:inline-block; border-radius:999px; padding:3px 8px; font-size:11px; font-weight:700; }
+    /* ── Chips ────────────────────────────────────────────── */
+    .chips { display:flex; gap:7px; flex-wrap:wrap; }
+    .chip { border:1px solid #dbeafe; background:#eff6ff; color:#1e40af; border-radius:999px; padding:5px 12px; font-size:12px; font-weight:500; cursor:pointer; transition:background .12s,border-color .12s; font-family:var(--font); }
+    .chip:hover { background:#dbeafe; border-color:#93c5fd; }
+
+    /* ── Upload ───────────────────────────────────────────── */
+    .upload { border:2px dashed #bfdbfe; background:linear-gradient(160deg,#f8fbff,#eef4ff); border-radius:14px; padding:38px 24px; text-align:center; cursor:pointer; transition:border-color .15s,background .15s; }
+    .upload:hover,.upload.dragover { border-color:#2563eb; background:linear-gradient(160deg,#eef4ff,#e0ecff); }
+    .upload-icon { font-size:38px; display:block; margin-bottom:10px; }
+    .upload-title { font-size:15px; font-weight:700; color:#1e3a8a; margin-bottom:4px; }
+    .file-list { display:flex; flex-direction:column; gap:7px; margin-top:10px; }
+    .file-item { border:1px solid var(--line); border-radius:10px; padding:9px 12px; display:flex; justify-content:space-between; align-items:center; background:#fafafa; font-size:13px; }
+
+    /* ── Badges ───────────────────────────────────────────── */
+    .badge { display:inline-flex; align-items:center; border-radius:999px; padding:3px 9px; font-size:11px; font-weight:700; white-space:nowrap; }
+    .badge-lg { padding:5px 14px; font-size:13px; }
     .b-g { background:#dcfce7; color:#166534; }
     .b-y { background:#fef3c7; color:#92400e; }
     .b-r { background:#fee2e2; color:#991b1b; }
@@ -90,48 +126,114 @@
     .b-t { background:#ccfbf1; color:#0f766e; }
     .b-p { background:#ede9fe; color:#6d28d9; }
     .b-o { background:#ffedd5; color:#c2410c; }
-    .empty { color:var(--muted); text-align:center; padding:24px; }
+    .empty { color:var(--muted); text-align:center; padding:36px 16px; font-size:13px; line-height:1.7; }
+    .empty-icon { font-size:34px; display:block; margin-bottom:8px; }
 
+    /* ── Tables ───────────────────────────────────────────── */
+    table { width:100%; border-collapse:collapse; }
+    th,td { border-bottom:1px solid var(--line); padding:11px 12px; font-size:13px; text-align:left; }
+    th { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.5px; background:#f9fafb; font-weight:700; }
+    tbody tr { transition:background .1s; }
+    tbody tr:hover { background:#f8fafc; }
+    tbody tr:last-child td { border-bottom:0; }
+
+    /* ── Toggles ──────────────────────────────────────────── */
     .toggles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .toggle { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fafafa; display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+    .toggle { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fafafa; display:flex; gap:10px; align-items:flex-start; cursor:pointer; transition:border-color .12s,background .12s; }
+    .toggle:hover { border-color:#93c5fd; background:#f0f7ff; }
     .toggle input[type=checkbox] { margin-top:2px; width:16px; height:16px; flex-shrink:0; cursor:pointer; accent-color:var(--blue2); }
     .toggle-text .tl { font-size:13px; font-weight:600; display:block; margin-bottom:2px; }
-    .toggle-text .th { font-size:12px; color:var(--muted); }
+    .toggle-text .th { font-size:11px; color:var(--muted); }
 
-    .result-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
-    .rf .rf-label { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:700; margin-bottom:3px; }
+    /* ── Result card ──────────────────────────────────────── */
+    .result-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding-bottom:16px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+    .result-meta { flex:1; }
+    .result-score-box { text-align:center; background:linear-gradient(135deg,#eff6ff,#dbeafe); border:2px solid #bfdbfe; border-radius:14px; padding:16px 20px; min-width:100px; flex-shrink:0; }
+    .score-val { font-size:34px; font-weight:900; color:#1d4ed8; line-height:1; }
+    .score-denom { font-size:12px; color:var(--muted); font-weight:600; margin-top:3px; letter-spacing:.5px; }
+    .result-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+    .rf .rf-label { font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:700; margin-bottom:4px; }
     .rf .rf-value { font-size:14px; font-weight:500; }
-
-    .status-cycle { cursor:pointer; user-select:none; }
-    .status-cycle:hover { opacity:.8; }
-
+    .result-section { margin-bottom:14px; }
+    .result-section-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin-bottom:6px; }
+    .skill-tags { display:flex; gap:5px; flex-wrap:wrap; }
+    .result-text { font-size:13px; color:#374151; line-height:1.65; white-space:pre-wrap; background:#f9fafb; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+    .actions-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
     .email-draft-box { background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:14px; margin-top:8px; }
 
-    details summary { cursor:pointer; font-weight:700; color:#374151; padding:4px 0; }
-    details[open] summary { margin-bottom:8px; }
+    /* ── Activity feed ────────────────────────────────────── */
+    .activity-list { display:flex; flex-direction:column; }
+    .activity-row { display:flex; gap:12px; align-items:flex-start; padding:13px 0; border-bottom:1px solid var(--line); }
+    .activity-row:last-child { border-bottom:0; }
+    .activity-icon { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; font-size:17px; flex-shrink:0; }
+    .act-slack { background:#ede9fe; }
+    .act-sheet { background:#dcfce7; }
+    .act-email { background:#dbeafe; }
+    .act-cal   { background:#ccfbf1; }
+    .act-ats   { background:#ffedd5; }
+    .act-def   { background:#f3f4f6; }
+    .activity-body { flex:1; min-width:0; }
+    .activity-title { font-size:13px; font-weight:600; margin-bottom:2px; }
+    .activity-sub { font-size:12px; color:var(--muted); }
+    .activity-right { display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex-shrink:0; }
+
+    /* ── Step labels ──────────────────────────────────────── */
+    .step-label { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:700; margin-bottom:12px; color:#1e3a8a; }
+    .step-num { width:24px; height:24px; border-radius:50%; background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; display:grid; place-items:center; font-size:11px; font-weight:800; flex-shrink:0; box-shadow:0 2px 5px rgba(37,99,235,.3); }
+
+    /* ── Pipeline status ──────────────────────────────────── */
+    .status-cycle { cursor:pointer; user-select:none; }
+    .status-cycle:hover { opacity:.82; }
+
+    /* ── Integration rows ─────────────────────────────────── */
+    .integ-list { display:flex; flex-direction:column; gap:10px; margin-bottom:14px; }
+    .integ-row { border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:14px; transition:border-color .12s; }
+    .integ-row:hover { border-color:#bfdbfe; }
+    .integ-title { font-size:14px; font-weight:600; margin-bottom:3px; }
+    .integ-desc { font-size:12px; color:var(--muted); line-height:1.4; }
+
+    /* ── Budget bar ───────────────────────────────────────── */
+    .budget-wrap { margin:6px 0 14px; }
+    .budget-label { font-size:12px; color:var(--muted); margin-bottom:5px; display:flex; justify-content:space-between; }
+    .budget-track { height:7px; background:#f3f4f6; border-radius:999px; overflow:hidden; border:1px solid var(--line); }
+    .budget-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#2563eb,#60a5fa); transition:width .4s; }
+
+    details summary { cursor:pointer; font-weight:600; color:#374151; padding:5px 0; font-size:13px; list-style:none; display:flex; justify-content:space-between; align-items:center; }
+    details summary::after { content:"›"; font-size:16px; color:var(--muted); transition:transform .2s; }
+    details[open] summary::after { transform:rotate(90deg); }
+    details[open] summary { color:#1d4ed8; margin-bottom:10px; }
 
     @media (max-width:1100px){ .kpis{grid-template-columns:repeat(2,1fr);} .grid2,.grid3,.toggles,.result-grid{grid-template-columns:1fr;} }
-    @media (max-width:820px){ #sidebar{display:none;} #topbar{left:0;} #content{margin-left:0; width:100%;} }
+    @media (max-width:820px){ #sidebar{display:none;} #topbar{left:0;} #content{margin-left:0;width:100%;} }
   </style>
 </head>
 <body>
   <aside id="sidebar">
-    <div class="brand"><div class="brand-badge">İK</div><div><h1>CogniTwin İK</h1><p>Kişisel İK Çalışma Alanı</p></div></div>
-    <div class="profile"><div class="avatar" id="sidebarAvatar">?</div><div><div class="name" id="sidebarUserName">Yükleniyor</div><div class="role">İK Uzmanı · Çevrimiçi</div></div></div>
+    <div class="brand">
+      <div class="brand-badge">İK</div>
+      <div><h1>CogniTwin İK</h1><p>AI Recruiter Workspace</p></div>
+    </div>
+    <div class="profile">
+      <div class="avatar" id="sidebarAvatar">?</div>
+      <div><div class="name" id="sidebarUserName">Yükleniyor</div><div class="role">İK Uzmanı · Çevrimiçi</div></div>
+    </div>
     <div class="menu">
-      <button class="nav-btn active" data-target="dashboard" onclick="nav('dashboard')">Anasayfa</button>
-      <button class="nav-btn" data-target="evaluation" onclick="nav('evaluation')">Yeni Değerlendirme</button>
-      <button class="nav-btn" data-target="candidates" onclick="nav('candidates')">Adaylar</button>
-      <button class="nav-btn" data-target="automations" onclick="nav('automations')">İşlem Geçmişi</button>
-      <button class="nav-btn" data-target="reports" onclick="nav('reports')">Raporlar</button>
-      <button class="nav-btn" data-target="calendar" onclick="nav('calendar')">Takvim</button>
-      <button class="nav-btn" data-target="settings" onclick="nav('settings')">Ayarlar</button>
+      <button class="nav-btn active" data-target="dashboard"   onclick="nav('dashboard')">  <span class="nav-icon">🏠</span>Anasayfa</button>
+      <button class="nav-btn" data-target="evaluation"         onclick="nav('evaluation')"> <span class="nav-icon">✦</span>Yeni Değerlendirme</button>
+      <button class="nav-btn" data-target="candidates"         onclick="nav('candidates')"> <span class="nav-icon">👥</span>Adaylar</button>
+      <button class="nav-btn" data-target="automations"        onclick="nav('automations')"><span class="nav-icon">⚡</span>İşlem Geçmişi</button>
+      <button class="nav-btn" data-target="reports"            onclick="nav('reports')">    <span class="nav-icon">📊</span>Raporlar</button>
+      <button class="nav-btn" data-target="calendar"           onclick="nav('calendar')">   <span class="nav-icon">📅</span>Takvim</button>
+      <button class="nav-btn" data-target="settings"           onclick="nav('settings')">   <span class="nav-icon">⚙</span>Ayarlar</button>
     </div>
   </aside>
 
   <header id="topbar">
     <div id="topbarTitle">Anasayfa</div>
-    <div class="search"><i>🔍</i><input id="topbarSearch" type="text" placeholder="Ara (aday, pozisyon...)"/></div>
+    <div class="search">
+      <span class="search-icon">🔍</span>
+      <input id="topbarSearch" type="text" placeholder="Aday veya pozisyon ara…"/>
+    </div>
     <button class="icon-btn" title="Bildirimler">🔔</button>
     <button class="icon-btn" title="Kullanıcı">👤</button>
     <button class="quick" onclick="nav('evaluation')">+ Yeni Değerlendirme</button>
@@ -139,157 +241,207 @@
 
   <main id="content">
 
-    <!-- DASHBOARD -->
+    <!-- ── DASHBOARD ─────────────────────────────────────── -->
     <section class="page active" data-page="dashboard"><div class="wrap">
-      <div class="head"><div><h2 id="dashGreeting">Merhaba</h2><div class="sub">Genel bakış ve son aktiviteler.</div></div><button class="btn s" onclick="initDashboard()">Yenile</button></div>
+      <div class="head">
+        <div><h2 id="dashGreeting">Merhaba</h2><div class="sub">Genel bakış ve son aktiviteler.</div></div>
+        <button class="btn s" onclick="initDashboard()">Yenile</button>
+      </div>
       <div id="dashError"></div>
       <div class="kpis">
-        <div class="kpi"><div class="l">Toplam Aday</div><div class="v" id="kpiTotal">—</div></div>
-        <div class="kpi"><div class="l">Önerilen Aday</div><div class="v" id="kpiRec">—</div></div>
-        <div class="kpi"><div class="l">Başlatılan İşlem</div><div class="v" id="kpiAuto">—</div></div>
-        <div class="kpi"><div class="l">Kalan Bütçe</div><div class="v" id="kpiBudget">—</div><div class="hint" id="kpiBudgetSub"></div></div>
+        <div class="kpi k-blue">  <div class="l">Toplam Aday</div>   <div class="v" id="kpiTotal">—</div></div>
+        <div class="kpi k-green"> <div class="l">Önerilen Aday</div> <div class="v" id="kpiRec">—</div></div>
+        <div class="kpi k-amber"> <div class="l">Başlatılan İşlem</div><div class="v" id="kpiAuto">—</div></div>
+        <div class="kpi k-purple"><div class="l">Kalan Bütçe</div>   <div class="v" id="kpiBudget">—</div><div class="hint" id="kpiBudgetSub"></div></div>
       </div>
-      <div class="card">
-        <div class="ct">Hızlı Başlangıç</div>
-        <div class="hint" style="margin-bottom:10px">Yeni bir aday değerlendirmesi başlatmak için tıklayın.</div>
-        <button class="btn p" onclick="nav('evaluation')">Yeni Değerlendirme Başlat</button>
+      <div class="card" style="background:linear-gradient(135deg,#1e3a8a,#2563eb);border:none;color:#fff">
+        <div style="font-size:15px;font-weight:700;margin-bottom:6px;color:#fff">Yeni bir değerlendirme başlatın</div>
+        <div style="font-size:13px;color:rgba(255,255,255,.75);margin-bottom:12px">CV yükleyin, agenta görevi yazın ve saniyeler içinde karar alın.</div>
+        <button class="btn" style="background:#fff;color:#1d4ed8;font-weight:700;padding:10px 18px" onclick="nav('evaluation')">Yeni Değerlendirme Başlat →</button>
       </div>
       <div class="grid3">
         <div class="card"><div class="ct">Son Değerlendirmeler</div><div id="dashCandidates"></div></div>
-        <div class="card"><div class="ct">Son İşlem Geçmişi</div><div id="dashAutomations"></div></div>
-        <div class="card"><div class="ct">Aday Dağılımı</div><div class="hint" style="line-height:2">Önerilen: <strong id="donutGreenVal">0</strong><br>Şartlı: <strong id="donutYellowVal">0</strong><br>Önerilmez: <strong id="donutRedVal">0</strong><br>Diğer: <strong id="donutGrayVal">0</strong></div></div>
+        <div class="card"><div class="ct">Son İşlemler</div><div id="dashAutomations"></div></div>
+        <div class="card"><div class="ct">Aday Dağılımı</div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+            <div style="display:flex;justify-content:space-between;align-items:center"><span class="badge b-g">Önerilen</span><strong id="donutGreenVal">0</strong></div>
+            <div style="display:flex;justify-content:space-between;align-items:center"><span class="badge b-y">Şartlı</span><strong id="donutYellowVal">0</strong></div>
+            <div style="display:flex;justify-content:space-between;align-items:center"><span class="badge b-r">Önerilmez</span><strong id="donutRedVal">0</strong></div>
+            <div style="display:flex;justify-content:space-between;align-items:center"><span class="badge b-b">Diğer</span><strong id="donutGrayVal">0</strong></div>
+          </div>
+        </div>
       </div>
     </div></section>
 
-    <!-- NEW EVALUATION -->
+    <!-- ── YENİ DEĞERLENDİRME ─────────────────────────────── -->
     <section class="page" data-page="evaluation"><div class="wrap">
-      <div class="head"><div><h2>Yeni Değerlendirme</h2><div class="sub">CV yükle · görevi yaz · agentı çalıştır.</div></div></div>
+      <div class="head">
+        <div><h2>Yeni Değerlendirme</h2><div class="sub">CV yükle · görevi yaz · agentı çalıştır</div></div>
+      </div>
       <div id="evalError"></div>
 
-      <!-- A: CV Upload -->
+      <!-- 1: CV Upload -->
       <div class="card">
-        <div class="ct">Aday CV'sini Yükle</div>
+        <div class="step-label"><div class="step-num">1</div>Aday CV'sini Yükle</div>
         <div id="dropZone" class="upload" onclick="$('cvFileInput').click()" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)">
-          <div style="font-size:15px;font-weight:600;margin-bottom:4px">CV veya belgeyi buraya bırakın</div>
-          <div class="hint">PDF, DOCX veya TXT · Tıklayarak da seçebilirsiniz</div>
+          <span class="upload-icon">📄</span>
+          <div class="upload-title">CV veya belgeyi buraya bırakın</div>
+          <div class="hint" style="margin-top:4px">PDF, DOCX veya TXT · Tıklayarak da seçebilirsiniz</div>
         </div>
         <input id="cvFileInput" type="file" accept=".pdf,.docx,.txt" multiple style="display:none" onchange="handleFileSelect(event)" />
         <div id="uploadedFiles" class="file-list"></div>
         <div id="cvStatus"></div>
       </div>
 
-      <!-- B: Agent Task -->
+      <!-- 2: Agent Task -->
       <div class="card">
-        <div class="ct">Agent'a Görev Ver</div>
-        <div class="chips" style="margin-bottom:8px">
-          <button class="chip" onclick="fillEvalChip('Bu adayı değerlendir ve uygunsa kısa listeye ekle')">Değerlendir + kısa listeye ekle</button>
-          <button class="chip" onclick="fillEvalChip('Mülakat özeti çıkar ve güçlü/zayıf yönleri listele')">Mülakat özeti çıkar</button>
-          <button class="chip" onclick="fillEvalChip('Adayın teknik yetkinliklerini pozisyon gereksinimleriyle karşılaştır')">Teknik uygunluk karşılaştır</button>
-          <button class="chip" onclick="fillEvalChip('Uygunsa görüşme planı oluştur.')">Görüşme planı oluştur</button>
+        <div class="step-label"><div class="step-num">2</div>Agent'a Görev Ver</div>
+        <div class="chips" style="margin-bottom:12px">
+          <button class="chip" onclick="fillEvalChip('Bu adayı değerlendir ve uygunsa kısa listeye ekle')">✦ Değerlendir + kısa listeye ekle</button>
+          <button class="chip" onclick="fillEvalChip('Mülakat özeti çıkar ve güçlü/zayıf yönleri listele')">📝 Mülakat özeti çıkar</button>
+          <button class="chip" onclick="fillEvalChip('Adayın teknik yetkinliklerini pozisyon gereksinimleriyle karşılaştır')">🔍 Teknik uygunluk karşılaştır</button>
+          <button class="chip" onclick="fillEvalChip('Uygunsa görüşme planı oluştur.')">📅 Görüşme planı oluştur</button>
         </div>
-        <textarea id="agentCmd" style="min-height:90px" placeholder="Örn: Bu adayı değerlendir. Uygunsa ekibe bildir ve kısa listeye ekle."></textarea>
-        <div class="btns" style="margin-top:12px">
-          <button class="btn p" id="evalBtn" onclick="submitEval()">Agentı Çalıştır</button>
-          <span id="evalSpinner" class="hint" style="display:none;align-self:center">Çalışıyor, lütfen bekleyin...</span>
+        <textarea id="agentCmd" style="min-height:88px;font-size:14px" placeholder="Örn: Bu adayı değerlendir. Uygunsa ekibe bildir ve kısa listeye ekle."></textarea>
+        <div class="btns" style="margin-top:14px">
+          <button class="btn p btn-lg" id="evalBtn" onclick="submitEval()">▶ Agentı Çalıştır</button>
+          <span id="evalSpinner" class="hint" style="display:none;align-self:center">⏳ Çalışıyor, lütfen bekleyin…</span>
         </div>
-        <div class="hint" style="margin-top:6px">Ctrl + Enter ile de başlatabilirsiniz.</div>
+        <div class="hint" style="margin-top:8px">Ctrl + Enter ile de başlatabilirsiniz.</div>
       </div>
 
-      <!-- C: Optional details (collapsed) -->
+      <!-- 3: Optional details -->
       <div class="card" style="padding:0">
         <details>
-          <summary style="padding:14px 16px;font-size:14px;font-weight:600;color:#374151;list-style:none;display:flex;justify-content:space-between">
-            <span>Bilgileri düzenle</span>
-            <span class="hint" style="font-weight:normal;font-size:12px">opsiyonel — agent otomatik çıkarır</span>
+          <summary style="padding:14px 18px;font-size:13.5px">
+            <span>Bilgileri düzenle <span class="hint" style="font-weight:400">— opsiyonel, agent otomatik çıkarır</span></span>
           </summary>
-          <div style="padding:0 16px 16px;border-top:1px solid var(--line)">
-            <div class="hint" style="margin-bottom:10px;margin-top:10px">Agent CV'den çıkarabildiği bilgileri otomatik kullanır. Düzeltmek isterseniz buradan düzenleyin.</div>
+          <div style="padding:0 18px 18px;border-top:1px solid var(--line)">
+            <div class="hint" style="margin:12px 0 10px;line-height:1.5">Agent CV'den çıkarabildiği bilgileri otomatik kullanır. Düzeltmek isterseniz buradan düzenleyin.</div>
             <label class="field-label" for="candidateName">Aday Adı Soyadı</label>
             <input id="candidateName" type="text" placeholder="CV'den çıkarılamazsa boş bırakabilirsiniz" style="margin-bottom:8px"/>
             <label class="field-label" for="candidatePosition">Başvurulan Pozisyon</label>
             <input id="candidatePosition" type="text" placeholder="CV'den çıkarılamazsa boş bırakabilirsiniz" style="margin-bottom:8px"/>
             <label class="field-label" for="candidateInfo">CV Özeti / Ek Bilgi</label>
-            <textarea id="candidateInfo" style="min-height:80px" placeholder="Deneyim, yetkinlikler, öne çıkan projeler..."></textarea>
-            <div class="field-label" style="margin-top:14px;margin-bottom:8px">Takip İşlemleri <span class="hint">(görevi yazarak da aktif edilir)</span></div>
+            <textarea id="candidateInfo" style="min-height:80px" placeholder="Deneyim, yetkinlikler, öne çıkan projeler…"></textarea>
+            <div class="field-label" style="margin-top:16px;margin-bottom:8px">Takip İşlemleri <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">(görevi yazarak da aktif edilir)</span></div>
             <div class="toggles">
-              <label class="toggle"><input id="togSlack" type="checkbox"/><div class="toggle-text"><span class="tl">Ekibe bildir</span><span class="th">Sonucu ekip kanalına iletir.</span></div></label>
-              <label class="toggle"><input id="togSheets" type="checkbox"/><div class="toggle-text"><span class="tl">Kısa listeye ekle</span><span class="th">Uygun adayı takip listesine kaydeder.</span></div></label>
-              <label class="toggle"><input id="togEmail" type="checkbox"/><div class="toggle-text"><span class="tl">E-posta taslağı hazırla</span><span class="th">Adaya iletişim metni oluşturur.</span></div></label>
-              <label class="toggle"><input id="togCalendar" type="checkbox"/><div class="toggle-text"><span class="tl">Görüşme planı oluştur</span><span class="th">Mülakat için takvim etkinliği hazırlar.</span></div></label>
-              <label class="toggle"><input id="togAts" type="checkbox"/><div class="toggle-text"><span class="tl">Aday kaydını kaydet</span><span class="th">Sonucu aday takip sistemine ekler.</span></div></label>
+              <label class="toggle"><input id="togSlack"    type="checkbox"/><div class="toggle-text"><span class="tl">💬 Ekibe bildir</span><span class="th">Sonucu ekip kanalına iletir.</span></div></label>
+              <label class="toggle"><input id="togSheets"   type="checkbox"/><div class="toggle-text"><span class="tl">📋 Kısa listeye ekle</span><span class="th">Uygun adayı takip listesine kaydeder.</span></div></label>
+              <label class="toggle"><input id="togEmail"    type="checkbox"/><div class="toggle-text"><span class="tl">📧 E-posta taslağı hazırla</span><span class="th">Adaya iletişim metni oluşturur.</span></div></label>
+              <label class="toggle"><input id="togCalendar" type="checkbox"/><div class="toggle-text"><span class="tl">📅 Görüşme planı oluştur</span><span class="th">Mülakat için takvim etkinliği hazırlar.</span></div></label>
+              <label class="toggle"><input id="togAts"      type="checkbox"/><div class="toggle-text"><span class="tl">🗂 Aday kaydını kaydet</span><span class="th">Sonucu aday takip sistemine ekler.</span></div></label>
             </div>
           </div>
         </details>
       </div>
 
-      <!-- D: Result -->
+      <!-- 4: Result panel -->
       <div id="evalResult" class="card" style="display:none">
         <div class="ct">Değerlendirme Sonucu</div>
-        <div id="rDecision" style="margin-bottom:10px"></div>
-        <div class="result-grid">
-          <div class="rf"><div class="rf-label">Aday</div><div class="rf-value" id="rName">—</div></div>
-          <div class="rf"><div class="rf-label">Pozisyon</div><div class="rf-value" id="rPos">—</div></div>
-          <div class="rf"><div class="rf-label">Uygunluk Puanı</div><div class="rf-value" id="rScore">—</div></div>
-          <div class="rf"><div class="rf-label">Agentın Başlattığı İşlemler</div><div class="rf-value" id="rActions">—</div></div>
-        </div>
-        <div style="margin-bottom:8px"><div class="rf-label">Güçlü Yönler</div><div id="rStrengths" style="margin-top:4px"></div></div>
-        <div style="margin-bottom:8px"><div class="rf-label">Eksik Yetkinlikler</div><div id="rMissing" style="margin-top:4px"></div></div>
-        <div><div class="rf-label">Değerlendirme Özeti</div><div id="rText" style="white-space:pre-wrap;font-size:13px;color:#374151;line-height:1.6;margin-top:4px"></div></div>
 
-        <!-- Email draft preview (shown when email draft was requested) -->
-        <div id="emailDraftSection" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-          <div class="rf-label" style="margin-bottom:6px">E-posta Taslağı</div>
+        <div class="result-header">
+          <div class="result-meta">
+            <div id="rDecision" style="margin-bottom:12px"></div>
+            <div class="result-grid">
+              <div class="rf"><div class="rf-label">Aday</div><div class="rf-value" id="rName">—</div></div>
+              <div class="rf"><div class="rf-label">Pozisyon</div><div class="rf-value" id="rPos">—</div></div>
+            </div>
+          </div>
+          <div class="result-score-box">
+            <div class="score-val" id="rScore">—</div>
+            <div class="score-denom">PUAN</div>
+          </div>
+        </div>
+
+        <div class="result-section">
+          <div class="result-section-label">Agentın Başlattığı İşlemler</div>
+          <div class="actions-row" id="rActions"><span class="hint">—</span></div>
+        </div>
+
+        <div class="result-grid">
+          <div class="result-section">
+            <div class="result-section-label">Güçlü Yönler</div>
+            <div class="skill-tags" id="rStrengths"></div>
+          </div>
+          <div class="result-section">
+            <div class="result-section-label">Eksik Yetkinlikler</div>
+            <div class="skill-tags" id="rMissing"></div>
+          </div>
+        </div>
+
+        <div class="result-section">
+          <div class="result-section-label">Değerlendirme Özeti</div>
+          <div class="result-text" id="rText"></div>
+        </div>
+
+        <div id="emailDraftSection" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+          <div class="result-section-label" style="margin-bottom:8px">E-posta Taslağı</div>
           <div class="email-draft-box">
             <textarea id="emailDraftBody" style="min-height:130px;font-size:13px;background:#fff;font-family:var(--font)"></textarea>
             <div class="safe-notice">Bu taslak gönderilmedi. İK onayı sonrası gönderime hazırlanabilir.</div>
-            <div class="btns" style="margin-top:8px">
+            <div class="btns" style="margin-top:10px">
               <button class="btn s" id="emailCopyBtn" onclick="copyEmailDraft()">Taslağı Kopyala</button>
               <button class="btn s" onclick="$('emailDraftSection').style.display='none'">Kapat</button>
             </div>
           </div>
         </div>
 
-        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" class="btns">
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)" class="btns">
           <button class="btn s" onclick="nav('candidates')">Adaylar →</button>
           <button class="btn s" onclick="nav('automations')">İşlem Geçmişi →</button>
         </div>
       </div>
     </div></section>
 
-    <!-- CANDIDATES -->
+    <!-- ── ADAYLAR ─────────────────────────────────────────── -->
     <section class="page" data-page="candidates"><div class="wrap">
-      <div class="head"><div><h2>Adaylar</h2><div class="sub">Değerlendirilen adayların kayıtları. Duruma tıklayarak aday statüsünü güncelleyebilirsiniz.</div></div><button class="btn s" onclick="loadCandidates()">Yenile</button></div>
+      <div class="head">
+        <div><h2>Adaylar</h2><div class="sub">Değerlendirilen adayların kayıtları. Duruma tıklayarak aday statüsünü güncelleyebilirsiniz.</div></div>
+        <button class="btn s" onclick="loadCandidates()">Yenile</button>
+      </div>
       <div id="candidateError"></div>
       <div class="card" style="margin-bottom:0"><div id="candidateContent"></div></div>
     </div></section>
 
-    <!-- PROCESS HISTORY -->
+    <!-- ── İŞLEM GEÇMİŞİ ──────────────────────────────────── -->
     <section class="page" data-page="automations"><div class="wrap">
-      <div class="head"><div><h2>İşlem Geçmişi</h2><div class="sub">Başlatılan süreçlerin zaman çizelgesi.</div></div><button class="btn s" onclick="loadAutomations()">Yenile</button></div>
+      <div class="head">
+        <div><h2>İşlem Geçmişi</h2><div class="sub">Agentın başlattığı işlemlerin zaman çizelgesi.</div></div>
+        <button class="btn s" onclick="loadAutomations()">Yenile</button>
+      </div>
       <div id="automationError"></div>
       <div class="card" style="margin-bottom:0"><div id="automationContent"></div></div>
     </div></section>
 
-    <!-- REPORTS -->
+    <!-- ── RAPORLAR ────────────────────────────────────────── -->
     <section class="page" data-page="reports"><div class="wrap">
-      <div class="head"><div><h2>Raporlar</h2><div class="sub">Değerlendirme özeti ve istatistikler.</div></div><button class="btn s" onclick="loadReports()">Yenile</button></div>
+      <div class="head">
+        <div><h2>Raporlar</h2><div class="sub">Değerlendirme özeti ve istatistikler.</div></div>
+        <button class="btn s" onclick="loadReports()">Yenile</button>
+      </div>
       <div id="reportError"></div>
-      <div id="reportContent"><div class="empty">Veriler yükleniyor...</div></div>
+      <div id="reportContent"><div class="empty"><span class="empty-icon">📊</span>Veriler yükleniyor…</div></div>
     </div></section>
 
-    <!-- CALENDAR -->
+    <!-- ── TAKVİM ──────────────────────────────────────────── -->
     <section class="page" data-page="calendar"><div class="wrap">
-      <div class="head"><div><h2>Görüşme Planları</h2><div class="sub">Değerlendirmeden sonra oluşturulan görüşme kayıtları.</div></div><button class="btn s" onclick="loadCalendar()">Yenile</button></div>
+      <div class="head">
+        <div><h2>Görüşme Planları</h2><div class="sub">Değerlendirmeden sonra oluşturulan görüşme kayıtları.</div></div>
+        <button class="btn s" onclick="loadCalendar()">Yenile</button>
+      </div>
       <div id="calendarError"></div>
-      <div class="notice" style="margin-bottom:12px">Değerlendirme sırasında "Görüşme planı oluştur" seçildiğinde kayıtlar buraya eklenir. <strong>Takvime eklendi</strong> durumu Google Calendar'a başarılı iletimi, <strong>Tarih ve saat bekleniyor</strong> ise takvim oluşturmak için tarih/saat bilgisi eksik olduğunu gösterir.</div>
-      <div class="card" style="margin-bottom:0"><div id="calendarContent"><div class="empty">Henüz planlanmış görüşme yok.</div></div></div>
+      <div class="notice" style="margin-bottom:14px">Değerlendirme sırasında "Görüşme planı oluştur" seçildiğinde kayıtlar buraya eklenir. <strong>Takvime eklendi</strong> durumu Google Calendar'a başarılı iletimi, <strong>Tarih ve saat bekleniyor</strong> ise tarih/saat bilgisi eksikliğini gösterir.</div>
+      <div class="card" style="margin-bottom:0"><div id="calendarContent"><div class="empty"><span class="empty-icon">📅</span>Henüz planlanmış görüşme yok.</div></div></div>
     </div></section>
 
-    <!-- SETTINGS -->
+    <!-- ── AYARLAR ─────────────────────────────────────────── -->
     <section class="page" data-page="settings"><div class="wrap">
-      <div class="head"><div><h2>Ayarlar</h2></div></div>
+      <div class="head"><div><h2>Ayarlar</h2><div class="sub">Profil, tercihler ve entegrasyon durumu.</div></div></div>
       <div id="profileError"></div>
+
       <div class="grid2">
+        <!-- Profile -->
         <div class="card">
           <div class="ct">Profil</div>
           <label class="field-label" for="pName">Ad Soyad</label>
@@ -301,54 +453,46 @@
           <label class="field-label" for="pStrictness">Değerlendirme Hassasiyeti</label>
           <select id="pStrictness" style="margin-bottom:8px"><option value="moderate">Dengeli</option><option value="strict">Katı</option><option value="flexible">Esnek</option></select>
           <label class="field-label" for="pShortlist">Kısa Liste Boyutu</label>
-          <input id="pShortlist" type="number" min="1" max="20" value="5" style="margin-bottom:8px"/>
-          <div class="btns"><button class="btn p" onclick="saveProfile()">Kaydet</button><span id="profileSpinner" style="display:none" class="hint">Kaydediliyor...</span><span id="profileInline"></span></div>
+          <input id="pShortlist" type="number" min="1" max="20" value="5" style="margin-bottom:10px"/>
+          <div class="btns"><button class="btn p" onclick="saveProfile()">Kaydet</button><span id="profileSpinner" style="display:none" class="hint">Kaydediliyor…</span><span id="profileInline" style="font-size:12px;color:var(--green)"></span></div>
         </div>
+
+        <!-- Technical -->
         <div class="card">
-          <div class="ct">Teknik Kurulum</div>
-          <div id="settingsBudget" class="hint" style="margin-bottom:12px">Yükleniyor...</div>
-          <details>
+          <div class="ct">Token Bütçesi</div>
+          <div id="settingsBudget" class="hint" style="margin-bottom:6px">Yükleniyor…</div>
+          <div class="budget-wrap">
+            <div class="budget-track"><div class="budget-fill" id="budgetFillBar" style="width:0%"></div></div>
+          </div>
+          <details style="margin-top:8px">
             <summary>Geliştirici Ayarları</summary>
-            <div class="hint" style="margin:8px 0">Bu alanlar teknik kurulum içindir. Normal kullanımda değiştirmeniz gerekmez.</div>
-            <label class="field-label" for="advApi">API Adresi</label>
-            <input id="advApi" type="text" placeholder="http://localhost:8600" style="margin-bottom:8px"/>
-            <label class="field-label" for="advRid">Kullanıcı Kimliği</label>
-            <input id="advRid" type="text" placeholder="recruiter-id" style="margin-bottom:8px"/>
-            <div class="btns"><button class="btn s" onclick="applyAdvanced()">Uygula</button><span id="advInline"></span></div>
+            <div style="margin-top:8px">
+              <div class="hint" style="margin-bottom:10px;line-height:1.5">Bu alanlar teknik kurulum içindir. Normal kullanımda değiştirmeniz gerekmez.</div>
+              <label class="field-label" for="advApi">API Adresi</label>
+              <input id="advApi" type="text" placeholder="http://localhost:8600" style="margin-bottom:8px"/>
+              <label class="field-label" for="advRid">Kullanıcı Kimliği</label>
+              <input id="advRid" type="text" placeholder="recruiter-id" style="margin-bottom:8px"/>
+              <div class="btns"><button class="btn s" onclick="applyAdvanced()">Uygula</button><span id="advInline" style="font-size:12px;color:var(--green)"></span></div>
+            </div>
           </details>
         </div>
       </div>
 
-      <!-- Integrations card -->
-      <div class="card" style="margin-top:4px">
+      <!-- Integrations -->
+      <div class="card">
         <div class="ct">Entegrasyonlar</div>
-        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
-
-          <!-- Google Calendar -->
-          <div style="border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-            <div>
-              <div style="font-size:14px;font-weight:600;margin-bottom:4px">Google Calendar &middot; Görüşme Planı</div>
-              <div class="hint">Görüşme planları şirketin İK takvimine sistem tarafından eklenir.</div>
-            </div>
-            <span class="badge b-g" style="white-space:nowrap;flex-shrink:0">Bağlı</span>
+        <div class="integ-list">
+          <div class="integ-row">
+            <div><div class="integ-title">📅 Google Calendar · Görüşme Planı</div><div class="integ-desc">Görüşme planları şirketin İK takvimine sistem tarafından eklenir.</div></div>
+            <span class="badge b-g">Bağlı</span>
           </div>
-
-          <!-- E-posta -->
-          <div style="border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-            <div>
-              <div style="font-size:14px;font-weight:600;margin-bottom:4px">E-posta</div>
-              <div class="hint">Agent e-posta taslağı hazırlar. Gönderim İK onayı sonrası etkinleştirilebilir.</div>
-            </div>
-            <span class="badge b-y" style="white-space:nowrap;flex-shrink:0">Taslak modu</span>
+          <div class="integ-row">
+            <div><div class="integ-title">📧 E-posta</div><div class="integ-desc">Agent e-posta taslağı hazırlar. Gönderim İK onayı sonrası etkinleştirilebilir.</div></div>
+            <span class="badge b-y">Taslak modu</span>
           </div>
-
-          <!-- Ekip Bildirimi -->
-          <div style="border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-            <div>
-              <div style="font-size:14px;font-weight:600;margin-bottom:4px">Ekip Bildirimi</div>
-              <div class="hint">Uygun aday bildirimleri şirketin İK iletişim kanalına iletilir.</div>
-            </div>
-            <span class="badge b-g" style="white-space:nowrap;flex-shrink:0">Bağlı</span>
+          <div class="integ-row">
+            <div><div class="integ-title">💬 Ekip Bildirimi</div><div class="integ-desc">Uygun aday bildirimleri şirketin İK iletişim kanalına iletilir.</div></div>
+            <span class="badge b-g">Bağlı</span>
           </div>
         </div>
         <div class="safe-notice">Bu prototipte entegrasyonlar sistem yöneticisi tarafından merkezi olarak yapılandırılır. Gerçek ürün senaryosunda her İK kullanıcısı kendi kurumsal hesabını buradan bağlayabilir.</div>
@@ -394,13 +538,14 @@ async function apiFetch(method,path,body){
 function showErr(id,msg){$(id).innerHTML=`<div class="error">${esc(msg)}</div>`;}
 function clearNotice(id){if($(id))$(id).innerHTML='';}
 
-function decBadge(d){
+function decBadge(d,large){
   if(!d)return '';
   const l=d.toLowerCase();
-  if(l.includes('şartlı'))return '<span class="badge b-y">Şartlı Önerilir</span>';
-  if(l.includes('önerilmez'))return '<span class="badge b-r">Önerilmez</span>';
-  if(l.includes('önerilir'))return '<span class="badge b-g">Önerilir</span>';
-  return `<span class="badge b-b">${esc(d)}</span>`;
+  const cls=large?'badge badge-lg':'badge';
+  if(l.includes('şartlı'))return `<span class="${cls} b-y">Şartlı Önerilir</span>`;
+  if(l.includes('önerilmez'))return `<span class="${cls} b-r">Önerilmez</span>`;
+  if(l.includes('önerilir'))return `<span class="${cls} b-g">Önerilir</span>`;
+  return `<span class="${cls} b-b">${esc(d)}</span>`;
 }
 
 function statusBadge(s){
@@ -423,12 +568,17 @@ const ACTION_LABELS={
   create_calendar_event:'Görüşme Planı',
   log_to_ats:'Aday Kaydı'
 };
+const ACTION_ICONS={notify_slack:'💬',shortlist_to_sheets:'📋',send_outreach_email:'📧',create_calendar_event:'📅',log_to_ats:'🗂'};
+const ACTION_ICON_CLS={notify_slack:'act-slack',shortlist_to_sheets:'act-sheet',send_outreach_email:'act-email',create_calendar_event:'act-cal',log_to_ats:'act-ats'};
+
 function actionLabel(t){return ACTION_LABELS[t]||'İşlem';}
 function fmtDate(iso){return iso?iso.replace('T',' ').slice(0,16):'—';}
-function emptyState(msg){return `<div class="empty">${esc(msg)}</div>`;}
+function emptyState(msg,icon){return `<div class="empty">${icon?`<span class="empty-icon">${icon}</span>`:''}${esc(msg)}</div>`;}
 function fillEvalChip(t){const ta=$('agentCmd'); ta.value=ta.value?ta.value+'\n'+t:t; ta.focus();}
 
-// ── Candidate pipeline status ─────────────────────────────────────────────────
+function scoreColor(s){return s>=80?'var(--green)':s>=60?'var(--amber)':'var(--red)';}
+
+// ── Candidate pipeline ────────────────────────────────────────────────────────
 const PIPELINE_STATUSES=['Değerlendirildi','Kısa Liste','Görüşme','Teklif','Reddedildi'];
 const PIPELINE_COLORS={'Değerlendirildi':'b-b','Kısa Liste':'b-t','Görüşme':'b-p','Teklif':'b-o','Reddedildi':'b-r'};
 
@@ -451,8 +601,17 @@ function cycleCStatus(idx){
   renderCandidateTable();
 }
 function renderCandidateTable(){
-  if(!_candidateRows.length){$('candidateContent').innerHTML=emptyState('Henüz aday kaydı yok.'); return;}
-  $('candidateContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Karar</th><th>Puan</th><th>Tarih</th><th>Aday Durumu</th></tr></thead><tbody>${_candidateRows.map((c,i)=>`<tr><td>${esc(c.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(c.job_title||'Pozisyon belirtilmedi')}</td><td>${decBadge(c.decision)}</td><td>${c.score>0?Math.round(c.score):'—'}</td><td>${fmtDate(c.created_at)}</td><td onclick="cycleCStatus(${i})">${pipelineBadge(getCStatus(c))}</td></tr>`).join('')}</tbody></table>`;
+  if(!_candidateRows.length){$('candidateContent').innerHTML=emptyState('Henüz aday kaydı yok.','👥'); return;}
+  $('candidateContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Karar</th><th>Puan</th><th>Tarih</th><th>Aday Durumu</th></tr></thead><tbody>${
+    _candidateRows.map((c,i)=>`<tr>
+      <td style="font-weight:600">${esc(c.candidate_name||'Aday adı çıkarılamadı')}</td>
+      <td>${esc(c.job_title||'Pozisyon belirtilmedi')}</td>
+      <td>${decBadge(c.decision)}</td>
+      <td>${c.score>0?`<span style="font-weight:700;color:${scoreColor(c.score)}">${Math.round(c.score)}</span>`:'—'}</td>
+      <td class="hint">${fmtDate(c.created_at)}</td>
+      <td onclick="cycleCStatus(${i})">${pipelineBadge(getCStatus(c))}</td>
+    </tr>`).join('')
+  }</tbody></table>`;
 }
 
 // ── Email draft ───────────────────────────────────────────────────────────────
@@ -508,9 +667,9 @@ async function initDashboard(){
     $('donutRedVal').textContent=rows.filter(c=>(c.decision||'').toLowerCase().includes('önerilmez')).length;
     $('donutGrayVal').textContent=Math.max(0,rows.length-rec-Number($('donutYellowVal').textContent)-Number($('donutRedVal').textContent));
     const rc=rows.slice().reverse().slice(0,5);
-    $('dashCandidates').innerHTML=rc.length?`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Karar</th></tr></thead><tbody>${rc.map(c=>`<tr><td>${esc(c.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(c.job_title||'Pozisyon belirtilmedi')}</td><td>${decBadge(c.decision)}</td></tr>`).join('')}</tbody></table>`:emptyState('Henüz değerlendirme yok.');
+    $('dashCandidates').innerHTML=rc.length?`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Karar</th></tr></thead><tbody>${rc.map(c=>`<tr><td style="font-weight:600">${esc(c.candidate_name||'Aday adı çıkarılamadı')}</td><td>${esc(c.job_title||'—')}</td><td>${decBadge(c.decision)}</td></tr>`).join('')}</tbody></table>`:emptyState('Henüz değerlendirme yok.','✦');
     const ra=arows.slice().reverse().slice(0,5);
-    $('dashAutomations').innerHTML=ra.length?`<table><thead><tr><th>İşlem</th><th>Aday</th><th>Durum</th></tr></thead><tbody>${ra.map(a=>`<tr><td>${actionLabel(a.action_type)}</td><td>${esc(a.candidate_name||'—')}</td><td>${statusBadge(a.status)}</td></tr>`).join('')}</tbody></table>`:emptyState('Henüz işlem yok.');
+    $('dashAutomations').innerHTML=ra.length?`<div class="activity-list">${ra.map(a=>`<div class="activity-row"><div class="activity-icon ${ACTION_ICON_CLS[a.action_type]||'act-def'}">${ACTION_ICONS[a.action_type]||'⚡'}</div><div class="activity-body"><div class="activity-title">${actionLabel(a.action_type)}</div><div class="activity-sub">${esc(a.candidate_name||'—')}</div></div><div class="activity-right">${statusBadge(a.status)}</div></div>`).join('')}</div>`:emptyState('Henüz işlem yok.','⚡');
   }catch(e){showErr('dashError',e.message);}
 }
 
@@ -551,10 +710,16 @@ async function submitEval(){
     const displayPos=sr.job_title||candidatePosition||'Pozisyon belirtilmedi';
     $('rName').textContent=displayName;
     $('rPos').textContent=displayPos;
-    $('rScore').textContent=sr.score>0?`${Math.round(sr.score)} / 100`:'—';
-    $('rDecision').innerHTML=decBadge(sr.decision);
-    $('rStrengths').innerHTML=(sr.strengths||[]).length?(sr.strengths||[]).map(x=>`<span class="badge b-g">${esc(x)}</span> `).join(''):'<span class="hint">—</span>';
-    $('rMissing').innerHTML=(sr.missing_skills||[]).length?(sr.missing_skills||[]).map(x=>`<span class="badge b-r">${esc(x)}</span> `).join(''):'<span class="hint">—</span>';
+    // Score: show as large number with color
+    if(sr.score>0){
+      const s=Math.round(sr.score);
+      $('rScore').innerHTML=`<span style="color:${scoreColor(s)}">${s}</span>`;
+    }else{
+      $('rScore').textContent='—';
+    }
+    $('rDecision').innerHTML=decBadge(sr.decision,true);
+    $('rStrengths').innerHTML=(sr.strengths||[]).length?(sr.strengths||[]).map(x=>`<span class="badge b-g">${esc(x)}</span>`).join(''):'<span class="hint">—</span>';
+    $('rMissing').innerHTML=(sr.missing_skills||[]).length?(sr.missing_skills||[]).map(x=>`<span class="badge b-r">${esc(x)}</span>`).join(''):'<span class="hint">—</span>';
     const triggered=[];
     if($('togSlack').checked)triggered.push('Ekip Bildirimi');
     if($('togSheets').checked)triggered.push('Kısa Listeye Eklendi');
@@ -566,9 +731,8 @@ async function submitEval(){
       const label=ACTION_LABELS[a];
       if(label&&!triggered.includes(label))triggered.push(label);
     });
-    $('rActions').textContent=triggered.length?triggered.join(', '):'Takip işlemi seçilmedi.';
+    $('rActions').innerHTML=triggered.length?triggered.map(t=>`<span class="badge b-b">${esc(t)}</span>`).join(''):'<span class="hint">Takip işlemi seçilmedi.</span>';
     $('rText').textContent=d.response||'';
-    // Email draft preview
     const emailRequested=$('togEmail').checked||/mail|e-posta|eposta|taslak/i.test(userCmd);
     if(emailRequested){
       $('emailDraftBody').value=generateEmailDraft(displayName,displayPos,sr.decision);
@@ -600,8 +764,19 @@ async function loadAutomations(){
   try{
     const d=await apiFetch('GET','/api/hr/automation-history/me');
     const rows=(d.automation_history||[]).slice().reverse();
-    if(!rows.length){$('automationContent').innerHTML=emptyState('Henüz başlatılan işlem yok.'); return;}
-    $('automationContent').innerHTML=`<table><thead><tr><th>İşlem</th><th>Aday</th><th>Durum</th><th>Zaman</th><th>Pozisyon</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${actionLabel(a.action_type)}</td><td>${esc(a.candidate_name||'—')}</td><td>${statusBadge(a.status)}</td><td>${fmtDate(a.created_at)}</td><td>${esc(a.job_title||'—')}</td></tr>`).join('')}</tbody></table>`;
+    if(!rows.length){$('automationContent').innerHTML=emptyState('Henüz başlatılan işlem yok.','⚡'); return;}
+    $('automationContent').innerHTML=`<div class="activity-list">${rows.map(a=>`
+      <div class="activity-row">
+        <div class="activity-icon ${ACTION_ICON_CLS[a.action_type]||'act-def'}">${ACTION_ICONS[a.action_type]||'⚡'}</div>
+        <div class="activity-body">
+          <div class="activity-title">${actionLabel(a.action_type)}</div>
+          <div class="activity-sub">${esc(a.candidate_name||'—')}${a.job_title?' &middot; '+esc(a.job_title):''}</div>
+        </div>
+        <div class="activity-right">
+          ${statusBadge(a.status)}
+          <span class="hint">${fmtDate(a.created_at)}</span>
+        </div>
+      </div>`).join('')}</div>`;
   }catch(e){showErr('automationError',e.message);}
 }
 
@@ -612,16 +787,16 @@ async function loadCalendar(){
     const d=await apiFetch('GET','/api/hr/automation-history/me');
     const rows=(d.automation_history||[]).filter(a=>a.action_type==='create_calendar_event').slice().reverse();
     if(!rows.length){
-      $('calendarContent').innerHTML=emptyState('Henüz planlanmış görüşme yok.')+
+      $('calendarContent').innerHTML=emptyState('Henüz planlanmış görüşme yok.','📅')+
         '<div class="notice" style="margin:12px 0 0">Değerlendirme sayfasında "Görüşme planı oluştur" butonuna tıklayın veya görev alanına tarih ve saat ekleyerek agentı çalıştırın. Örnek: "30 Nisan 2026 saat 14:00 için görüşme planı oluştur."</div>';
       return;
     }
     $('calendarContent').innerHTML=`<table><thead><tr><th>Aday</th><th>Pozisyon</th><th>Takvim Durumu</th><th>Kayıt Zamanı</th></tr></thead><tbody>${
       rows.map(a=>`<tr>
-        <td>${esc(a.candidate_name||'Aday adı çıkarılamadı')}</td>
-        <td>${esc(a.job_title||'Pozisyon belirtilmedi')}</td>
+        <td style="font-weight:600">${esc(a.candidate_name||'Aday adı çıkarılamadı')}</td>
+        <td>${esc(a.job_title||'—')}</td>
         <td>${calendarStatusBadge(a.status)}</td>
-        <td>${fmtDate(a.created_at)}</td>
+        <td class="hint">${fmtDate(a.created_at)}</td>
       </tr>`).join('')
     }</tbody></table>`;
   }catch(e){showErr('calendarError',e.message);}
@@ -630,7 +805,7 @@ async function loadCalendar(){
 // ── Reports ───────────────────────────────────────────────────────────────────
 async function loadReports(){
   clearNotice('reportError');
-  $('reportContent').innerHTML=emptyState('Yükleniyor...');
+  $('reportContent').innerHTML=emptyState('Yükleniyor…','📊');
   try{
     const [cands,autos]=await Promise.all([
       apiFetch('GET','/api/hr/candidates/me'),
@@ -650,21 +825,21 @@ async function loadReports(){
     const recent=arows.slice().reverse().slice(0,5);
     $('reportContent').innerHTML=`
       <div class="kpis">
-        <div class="kpi"><div class="l">Değerlendirilen</div><div class="v">${total}</div></div>
-        <div class="kpi"><div class="l">Önerilen</div><div class="v">${rec}</div></div>
-        <div class="kpi"><div class="l">Kısa Listeye Alınan</div><div class="v">${shortlisted}</div></div>
-        <div class="kpi"><div class="l">Görüşme Planı</div><div class="v">${interviews}</div></div>
+        <div class="kpi k-blue"> <div class="l">Değerlendirilen</div><div class="v">${total}</div></div>
+        <div class="kpi k-green"><div class="l">Önerilen</div>       <div class="v">${rec}</div></div>
+        <div class="kpi k-amber"><div class="l">Kısa Liste</div>     <div class="v">${shortlisted}</div></div>
+        <div class="kpi k-purple"><div class="l">Görüşme Planı</div> <div class="v">${interviews}</div></div>
       </div>
       <div class="grid2">
         <div class="card">
           <div class="ct">Pozisyona Göre Aday Dağılımı</div>
           ${posRows.length?`<table><thead><tr><th>Pozisyon</th><th>Aday Sayısı</th></tr></thead><tbody>${posRows.map(([p,n])=>`<tr><td>${esc(p)}</td><td><strong>${n}</strong></td></tr>`).join('')}</tbody></table>`+
-            (avgScore!==null?`<div class="hint" style="margin-top:10px">Ortalama uygunluk puanı: <strong>${avgScore} / 100</strong></div>`:'')
-          :emptyState('Henüz değerlendirme verisi yok.')}
+            (avgScore!==null?`<div class="hint" style="margin-top:10px">Ortalama uygunluk puanı: <strong style="color:${scoreColor(avgScore)}">${avgScore} / 100</strong></div>`:'')
+          :emptyState('Henüz değerlendirme verisi yok.','📊')}
         </div>
         <div class="card">
           <div class="ct">Son İşlemler</div>
-          ${recent.length?`<table><thead><tr><th>İşlem</th><th>Aday</th><th>Durum</th></tr></thead><tbody>${recent.map(a=>`<tr><td>${actionLabel(a.action_type)}</td><td>${esc(a.candidate_name||'—')}</td><td>${statusBadge(a.status)}</td></tr>`).join('')}</tbody></table>`:emptyState('Henüz işlem geçmişi yok.')}
+          ${recent.length?`<div class="activity-list">${recent.map(a=>`<div class="activity-row"><div class="activity-icon ${ACTION_ICON_CLS[a.action_type]||'act-def'}">${ACTION_ICONS[a.action_type]||'⚡'}</div><div class="activity-body"><div class="activity-title">${actionLabel(a.action_type)}</div><div class="activity-sub">${esc(a.candidate_name||'—')}</div></div><div class="activity-right">${statusBadge(a.status)}</div></div>`).join('')}</div>`:emptyState('Henüz işlem geçmişi yok.','⚡')}
         </div>
       </div>`;
   }catch(e){showErr('reportError',e.message);}
@@ -682,7 +857,11 @@ async function loadProfile(){
     $('pTone').value=p.tone_preference||'professional';
     $('pStrictness').value=p.filter_strictness||'moderate';
     $('pShortlist').value=p.shortlist_size??5;
-    $('settingsBudget').textContent=`Kalan bütçe: ${d.token_remaining??'—'} / ${d.token_budget??'—'}`;
+    const rem=d.token_remaining??0;
+    const tot=d.token_budget??1;
+    $('settingsBudget').textContent=`Kalan bütçe: ${rem} / ${tot} token`;
+    const pct=Math.min(100,Math.round(rem/tot*100));
+    if($('budgetFillBar'))$('budgetFillBar').style.width=pct+'%';
   }catch(e){showErr('profileError',e.message);}
 }
 
@@ -692,7 +871,7 @@ async function saveProfile(){
   $('profileInline').textContent='';
   try{
     await apiFetch('PUT','/api/hr/recruiter-profile/me',{name:$('pName').value||null,company:$('pCompany').value||null,tone:$('pTone').value,strictness:$('pStrictness').value,shortlist_size:parseInt($('pShortlist').value)||5});
-    $('profileInline').textContent='Kaydedildi';
+    $('profileInline').textContent='✓ Kaydedildi';
     initDashboard();
   }catch(e){showErr('profileError',e.message);}
   finally{$('profileSpinner').style.display='none';}
@@ -703,7 +882,7 @@ function applyAdvanced(){
   const rid=$('advRid').value.trim();
   if(api){S.api=api; localStorage.setItem('hr_api_base',api);}
   if(rid){S.rid=rid; localStorage.setItem('hr_recruiter_id',rid);}
-  $('advInline').textContent='Uygulandı';
+  $('advInline').textContent='✓ Uygulandı';
 }
 
 // ── CV upload ─────────────────────────────────────────────────────────────────
@@ -734,10 +913,10 @@ async function addFiles(files){
       renderUploadedFiles();
       continue;
     }
-    const item={name:f.name,status:'Okunuyor...'};
+    const item={name:f.name,status:'Okunuyor…'};
     uploadedFiles.push(item);
     renderUploadedFiles();
-    setCvStatus('<div class="notice">CV okunuyor, lütfen bekleyin...</div>');
+    setCvStatus('<div class="notice">CV okunuyor, lütfen bekleyin…</div>');
     try{
       const data=await extractCv(f);
       S.cvExtractedText=data.extracted_text||'';
@@ -755,8 +934,8 @@ async function addFiles(files){
       }
       const filledName=!!(nameField.value||'').trim();
       const filledPos=!!(posField.value||'').trim();
-      const note=(!filledName||!filledPos)?'<div class="hint" style="margin-top:4px">Bazı bilgiler net çıkarılamadı; isterseniz "Bilgileri düzenle" bölümünden tamamlayabilirsiniz.</div>':'';
-      setCvStatus('<div class="notice-ok">CV içeriği okundu. Agent değerlendirme için hazır.</div>'+note);
+      const note=(!filledName||!filledPos)?'<div class="hint" style="margin-top:5px">Bazı bilgiler net çıkarılamadı; "Bilgileri düzenle" bölümünden tamamlayabilirsiniz.</div>':'';
+      setCvStatus('<div class="notice-ok">✓ CV içeriği okundu. Agent değerlendirme için hazır.</div>'+note);
     }catch(_e){
       item.status='Okunamadı';
       setCvStatus('<div class="notice-warn">Dosya içeriği okunamadı. "Bilgileri düzenle" bölümünden aday bilgilerini girebilirsiniz.</div>');
@@ -772,13 +951,13 @@ function removeFile(n){
 }
 
 function renderUploadedFiles(){
-  const colorOf=s=>s.includes('✓')?'var(--green)':s==='Okunuyor...'?'var(--amber)':'var(--red)';
-  $('uploadedFiles').innerHTML=uploadedFiles.map(f=>`<div class="file-item"><span>${esc(f.name)} · <span style="color:${colorOf(f.status)}">${esc(f.status)}</span></span><button class="btn s" style="padding:4px 8px" onclick="removeFile('${esc(f.name)}')">Kaldır</button></div>`).join('');
+  const colorOf=s=>s.includes('✓')?'var(--green)':s.includes('…')?'var(--amber)':'var(--red)';
+  $('uploadedFiles').innerHTML=uploadedFiles.map(f=>`<div class="file-item"><span>📄 ${esc(f.name)} · <span style="color:${colorOf(f.status)};font-weight:600">${esc(f.status)}</span></span><button class="btn s" style="padding:4px 10px;font-size:12px" onclick="removeFile('${esc(f.name)}')">Kaldır</button></div>`).join('');
 }
 
 $('candidateName').addEventListener('input',()=>{
   if(S.cvExtractedText&&($('candidateName').value||'').trim()){
-    setCvStatus('<div class="notice-ok">CV içeriği okundu ve değerlendirmeye hazır.</div>');
+    setCvStatus('<div class="notice-ok">✓ CV içeriği okundu ve değerlendirmeye hazır.</div>');
   }
 });
 
