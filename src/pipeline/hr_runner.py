@@ -91,6 +91,22 @@ _CANDIDATE_NAME_RES: list[re.Pattern] = [
     re.compile(r"([A-ZÇŞÜÖĞİ][a-zçşüöğı]+(?:\s+[A-ZÇŞÜÖĞİ][a-zçşüöğı]+){1,2})\s+aday", re.U),
     re.compile(r"aday(?:\s*(?:adı|:|-)\s*)([^\n,\.;]{3,40})", re.I | re.U),
 ]
+
+# Words that only appear in grounding-rule injections or prompt boilerplate — never
+# in a real candidate name.  Used by _is_bad_candidate_name().
+_BAD_CANDIDATE_NAME_RE = re.compile(
+    r"^\s*$"
+    r"|^(veya|pozisyon|ilan|aday\s*adı|Yüklenen\s+CV|Belirtilmemiş|Aday\s+adı)$"
+    r"|\b(veya|geldiyse|tutarlı|şekilde|kullan|bilgisi|metadata|dosyadan|gelir"
+    r"|uydurma|eksikse|yalnızca|belge|içeriği|talebini|değiştirme)\b"
+    r"|\b(club|university|company|department|volunteer|organizasyon)\b",
+    re.I | re.UNICODE,
+)
+
+
+def _is_bad_candidate_name(value: str) -> bool:
+    """Return True when *value* is empty, a placeholder, or grounding-rule garbage."""
+    return bool(_BAD_CANDIDATE_NAME_RE.search((value or "").strip()))
 _JOB_TITLE_RES: list[re.Pattern] = [
     re.compile(r"aday\w*\s+([A-Za-zÇŞÜÖĞİçşüöğı][A-Za-zÇŞÜÖĞİçşüöğı +/\-#\.]{2,40}?)\s+pozisyon", re.I | re.U),
     re.compile(r"([A-Za-zÇŞÜÖĞİçşüöğı][A-Za-zÇŞÜÖĞİçşüöğı +/\-#\.]{2,40}?)\s+pozisyon", re.U),
@@ -558,8 +574,12 @@ def _build_structured_response(
             r"aday(?:\s*adı)?\s*[:\-]\s*(.+)",
         ],
     )
+    if _is_bad_candidate_name(candidate_name):
+        candidate_name = ""
     if not candidate_name:
         candidate_name = _line_value(user_input, [r"aday(?:\s*adı)?\s*[:\-]\s*(.+)"])
+    if _is_bad_candidate_name(candidate_name):
+        candidate_name = ""
 
     strengths_raw = _line_value(draft, [r"g[üu]çl[üu] y[öo]nler\s*[:\-]\s*(.+)"])
     missing_raw = _line_value(draft, [r"eksik yetkinlikler\s*[:\-]\s*(.+)", r"zorunlu eksikler\s*[:\-]\s*(.+)"])
@@ -592,6 +612,10 @@ def _build_structured_response(
     # ── Fallback extraction from user_input when draft lacks structured fields ──
     if not candidate_name:
         candidate_name = _extract_first(user_input, _CANDIDATE_NAME_RES)
+    # Reject garbage extracted from grounding-rule text injected by the frontend
+    # (e.g. "veya pozisyon geldiyse tutarlı şekilde kullan" from the prompt wrapper).
+    if _is_bad_candidate_name(candidate_name):
+        candidate_name = ""
     if "create_calendar_event" in selected_actions and not candidate_name:
         candidate_name = "Belirtilmemiş"
 
