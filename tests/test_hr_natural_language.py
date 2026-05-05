@@ -484,3 +484,191 @@ def test_generic_non_calendar_request_still_no_calendar_action():
     )
     assert should is False
     assert "create_calendar_event" not in actions
+
+
+# ── Full-pipeline scheduling: _detect_intent + _decide_automation_targets ────
+# These tests exercise the complete intent→automation path as the browser would
+# call it (intent is auto-detected, not hardcoded).
+
+def test_gorusme_ayarla_intent_detected_as_schedule():
+    """Bare 'görüşme ayarla' must map to schedule_interview."""
+    assert _detect_intent("görüşme ayarla") == "schedule_interview"
+
+
+def test_gorusme_planla_intent_detected_as_schedule():
+    assert _detect_intent("görüşme planla") == "schedule_interview"
+
+
+def test_mulakat_planla_intent_detected_as_schedule():
+    assert _detect_intent("mülakat planla") == "schedule_interview"
+
+
+def test_toplanti_ayarla_intent_detected_as_schedule():
+    assert _detect_intent("toplantı ayarla") == "schedule_interview"
+
+
+def test_schedule_interview_intent_detected_english():
+    assert _detect_intent("schedule interview") == "schedule_interview"
+
+
+def test_gorusme_ayarla_triggers_calendar_full_flow():
+    """'görüşme ayarla' end-to-end: intent detection + automation targeting."""
+    prompt = "görüşme ayarla"
+    intent = _detect_intent(prompt)
+    assert intent == "schedule_interview", f"Expected schedule_interview, got {intent}"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+
+
+def test_6_mayis_gorusme_ayarla_triggers_calendar_and_parses_time():
+    """'6 mayıs 15.00 için görüşme ayarla' triggers calendar and datetime parses."""
+    prompt = "6 mayıs 15.00 için görüşme ayarla"
+    intent = _detect_intent(prompt)
+    assert intent == "schedule_interview"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+    # Datetime must also parse correctly
+    start, end = _parse_interview_datetime(prompt)
+    assert start.endswith("15:00:00+03:00"), f"Bad start: {start}"
+    assert end.endswith("15:45:00+03:00"), f"Bad end: {end}"
+
+
+def test_6_mayis_dot_suffix_a_triggers_calendar_and_parses_time():
+    """'6 mayıs 15.00a görüşme ayarla' — Turkish suffix 'a' after time."""
+    prompt = "6 mayıs 15.00a görüşme ayarla"
+    intent = _detect_intent(prompt)
+    assert intent == "schedule_interview"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+    start, end = _parse_interview_datetime(prompt)
+    assert start.endswith("15:00:00+03:00"), f"Bad start: {start}"
+    assert end.endswith("15:45:00+03:00"), f"Bad end: {end}"
+
+
+def test_yarin_mulakat_planla_triggers_calendar_full_flow():
+    """'yarın saat 10.30 mülakat planla' end-to-end flow."""
+    prompt = "yarın saat 10.30 mülakat planla"
+    intent = _detect_intent(prompt)
+    assert intent == "schedule_interview", f"Expected schedule_interview, got {intent}"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+    start, end = _parse_interview_datetime(prompt)
+    assert start != "", "Expected datetime to parse for 'yarın saat 10.30'"
+    assert end != ""
+
+
+def test_mulakat_sorulari_hazirla_no_calendar_full_flow():
+    """'mülakat soruları hazırla' must NOT trigger calendar — no scheduling verb."""
+    prompt = "mülakat soruları hazırla"
+    intent = _detect_intent(prompt)
+    # Intent should be interview_questions (mülakat soru prefix), not schedule
+    assert intent == "interview_questions", f"Expected interview_questions, got {intent}"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    # calendar hint must not match a plain "soruları hazırla" prompt
+    assert "create_calendar_event" not in actions
+
+
+def test_gorusme_notlarini_ozet_no_calendar():
+    """'görüşme notlarını özetle' must NOT trigger calendar."""
+    prompt = "görüşme notlarını özetle"
+    # No scheduling verb — should fall through to general
+    intent = _detect_intent(prompt)
+    assert intent != "schedule_interview"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert "create_calendar_event" not in actions
+
+
+def test_toplanti_notlarini_ozet_no_calendar():
+    """'toplantı notlarını özetle' must NOT trigger calendar."""
+    prompt = "toplantı notlarını özetle"
+    intent = _detect_intent(prompt)
+    assert intent != "schedule_interview"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert "create_calendar_event" not in actions
+
+
+def test_quick_chip_gorusme_plani_olustur_still_fires_calendar():
+    """Existing quick-prompt chip phrase must still trigger calendar."""
+    prompt = (
+        "Bu adayı değerlendir. Uygunsa 4 Mayıs 2026 saat 14:00 için görüşme planı oluştur."
+    )
+    intent = _detect_intent(prompt)
+    # Intent may be schedule_interview or candidate_match — both must fire calendar
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+    start, end = _parse_interview_datetime(prompt)
+    assert start == "2026-05-04T14:00:00+03:00", f"Unexpected start: {start}"
+
+
+def test_schedule_interview_without_date_still_triggers_automation():
+    """Even without a date, schedule_interview intent must fire the action.
+
+    The n8n workflow receives calendar_status='needs_schedule_details' and
+    handles it gracefully.  The frontend must show 'Görüşme Planı' badge.
+    """
+    prompt = "görüşme ayarla"
+    intent = _detect_intent(prompt)
+    assert intent == "schedule_interview"
+    should, actions = _decide_automation_targets(
+        intent=intent,
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    # Automation fires even without datetime — n8n handles the rest
+    assert should is True
+    assert "create_calendar_event" in actions

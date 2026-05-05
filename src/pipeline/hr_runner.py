@@ -62,11 +62,11 @@ _AUTOMATION_SIGNAL_RE = re.compile(
     r"|slack.{0,6}bildir|ekib[ei].{0,8}bildir|haber ver"
     r"|kısa listeye ekle|kısa listeye al|kısa listeye yaz|shortlist.{0,4}(ekle|al)"
     r"|mail hazırla|e.?posta hazırla|outreach"
-    r"|takvim.{0,20}(oluştur|ekle|planla|kaydı oluştur)|takvime ekle"
-    r"|g[öo]r[üu][şs]me (plan|planla|planı oluştur|ayarla)"
-    r"|m[üu]lakat (planla|ayarla)|toplantı (planla|ayarla)"
-    r"|m[üu]lakat i[çc]in takvim|g[öo]r[üu][şs]me i[çc]in takvim"
-    r"|randevu (oluştur|ayarla)|calendar (oluştur|ekle|planla)"
+    r"|takvim.{0,20}(oluştur|ekle|planla|kaydı\s+oluştur)|takvime\s+ekle"
+    r"|g[öo]r[üu][şs]me\s+(plan|planla|plan[ıi]\s+oluştur|ayarla)"
+    r"|m[üu]lakat\s+(planla|ayarla)|toplantı\s+(planla|ayarla)"
+    r"|m[üu]lakat\s+i[çc]in\s+takvim|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
+    r"|randevu\s+(oluştur|ayarla)|calendar\s+(oluştur|ekle|planla)"
     r"|ats.{0,6}kaydet|aday kaydını işle",
     re.I | re.UNICODE,
 )
@@ -160,11 +160,13 @@ _ACTION_HINT_RE: dict[str, re.Pattern] = {
     "create_calendar_event": re.compile(
         r"m[üu]lakat\s+(takvim|planla|ayarla|etkinlik|i[çc]in\s+takvim)"
         r"|takvim\s+etkinli"
-        r"|g[öo]r[üu][şs]me\s+(plan|planla|planı|ayarla)"
+        r"|g[öo]r[üu][şs]me\s+(plan|planla|plan[ıi]|ayarla)"
         r"|toplantı\s+(planla|ayarla)"
         r"|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
-        r"|interview\s+planla|randevu\s+(oluştur|ayarla)|takvime\s+ekle"
-        r"|takvim\s+kaydı\s+oluştur|calendar\s+(oluştur|ekle|planla)",
+        r"|g[öo]r[üu][şs]me\s+plan[ıi]\s+oluştur"
+        r"|interview\s+(planla|schedule)|schedule\s+interview"
+        r"|randevu\s+(oluştur|ayarla)|takvime\s+ekle"
+        r"|takvim\s+kaydı\s+oluştur|calendar\s+(oluştur|ekle|planla|event)",
         re.I | re.UNICODE,
     ),
     "log_to_ats": re.compile(
@@ -302,7 +304,7 @@ _INTENT_PATTERNS: list[tuple[str, re.Pattern]] = [
         r"|mülakat.*hazırla|\d+ soru|soru öner", re.I)),
     # Görüşme / mülakat planlama (takvim etkinliği)
     ("schedule_interview",   re.compile(
-        r"g[öo]r[üu][şs]me\s+plan[ıiı]\s+olu[şs]tur"
+        r"g[öo]r[üu][şs]me\s+plan[ıi]\s+olu[şs]tur"
         r"|g[öo]r[üu][şs]me\s+ayarla\b"
         r"|g[öo]r[üu][şs]me\s+planla\b"
         r"|toplantı\s+ayarla\b|toplantı\s+planla\b"
@@ -311,6 +313,7 @@ _INTENT_PATTERNS: list[tuple[str, re.Pattern]] = [
         r"|takvime\s+ekle\b"
         r"|randevu\s+oluştur\b|randevu\s+ayarla\b"
         r"|calendar\s+oluştur\b|takvim\s+kaydı\s+oluştur\b"
+        r"|create\s+calendar\s+event\b|schedule\s+interview\b"
         r"|m[üu]lakat\s+i[çc]in\s+takvim"
         r"|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
         r"|takvim\s+etkinli[gğ]i\s+olu[şs]tur",
@@ -516,11 +519,18 @@ def _decide_automation_targets(
             selected.append(action)
 
     # Shortlist always includes all default actions (output-oriented intent).
-    # All other intents require an explicit signal from the user.
     if intent == "shortlist":
         selected = list(dict.fromkeys(selected + allowed_actions))
 
-    should_trigger = bool(selected) and (signal or intent == "shortlist")
+    # schedule_interview intent IS the signal — detecting the intent already proves
+    # the user wants to schedule.  Always include create_calendar_event and bypass
+    # the external-signal gate so a simple "görüşme ayarla" always fires.
+    if intent == "schedule_interview":
+        selected = list(dict.fromkeys(selected + allowed_actions))
+
+    should_trigger = bool(selected) and (
+        signal or intent in {"shortlist", "schedule_interview"}
+    )
     selected = [a for a in selected if _action_allowed_for_intent(intent, a)]
     return should_trigger, selected
 
@@ -996,14 +1006,15 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
         if int_start:
             draft = (
                 "Görüşme planı talebi alındı.\n\n"
-                f"Tarih ve saat: {int_start[:10]} {int_start[11:16]} (UTC)\n\n"
-                "Takvim etkinliği n8n üzerinden Google Calendar'a iletilecek."
+                f"Tarih ve saat: {int_start[:10]} {int_start[11:16]} (İstanbul saati)\n\n"
+                "Takvim etkinliği Google Calendar'a iletilecek."
             )
         else:
             draft = (
-                "Görüşme planı için tarih ve saat bilgisi gerekli.\n\n"
+                "Görüşme planı talebi alındı.\n\n"
+                "Takvim etkinliği için tarih ve saat bilgisi gerekli. "
                 "Lütfen şu formatta belirtin:\n"
-                "Örnek: '30 Nisan 2026 saat 14:00 için görüşme planı oluştur.'"
+                "Örnek: '30 Nisan 2026 saat 14:00 için görüşme planla.'"
             )
         log_action(recruiter_id, "schedule_interview", session_id, token_cost=0, token_remaining=ledger.remaining)
 
