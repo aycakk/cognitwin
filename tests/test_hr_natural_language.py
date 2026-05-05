@@ -400,3 +400,87 @@ def test_panel_html_merges_backend_recommended_actions():
     )
     # And must map create_calendar_event to 'Görüşme Planı'
     assert "create_calendar_event" in content and "Görüşme Planı" in content
+
+
+def test_panel_html_uses_cv_metadata_fallback_for_result_card():
+    import pathlib
+    html = pathlib.Path(__file__).parent.parent / "infra" / "portal" / "hr-panel.html"
+    content = html.read_text(encoding="utf-8")
+    assert "S.cvMetadata" in content
+    assert "meta.candidate_name" in content
+    assert "meta.likely_position" in content
+    assert "isBadCandidateName" in content
+    assert "isBadPosition" in content
+    assert "S.cvExtractedText?'Yüklenen CV'" not in content
+
+
+def test_panel_html_has_prompt_grounding_rules():
+    import pathlib
+    html = pathlib.Path(__file__).parent.parent / "infra" / "portal" / "hr-panel.html"
+    content = html.read_text(encoding="utf-8")
+    assert "Yalnızca yüklenen belge içeriği ve kullanıcı talebini kullan" in content
+    assert "Eksik alanları uydurma; eksikse 'Belirtilmemiş' yaz" in content
+    assert "CV'de deneyim yılı açıkça geçiyorsa aynı değeri aynen kullan" in content
+
+
+def test_phrase_ik_toplantisi_gorusme_ayarla_triggers_calendar():
+    prompt = "ik toplantısı için 6 mayıs 15.00a görüşme ayarla"
+    should, actions = _decide_automation_targets(
+        intent="schedule_interview",
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+
+
+def test_phrase_toplanti_planla_triggers_calendar():
+    prompt = "6 mayıs saat 15:00 için toplantı planla"
+    should, actions = _decide_automation_targets(
+        intent="schedule_interview",
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+
+
+def test_phrase_yarin_mulakat_ayarla_triggers_calendar():
+    prompt = "yarın saat 10.30 mülakat ayarla"
+    should, actions = _decide_automation_targets(
+        intent="schedule_interview",
+        decision="",
+        user_input=prompt,
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is True
+    assert "create_calendar_event" in actions
+
+
+def test_parse_time_dot_with_suffix_a():
+    start, end = _parse_interview_datetime("6 mayıs 15.00a görüşme ayarla")
+    assert start.endswith("15:00:00+03:00")
+    assert end.endswith("15:45:00+03:00")
+
+
+def test_parse_time_dot_for_tomorrow():
+    start, end = _parse_interview_datetime("yarın saat 10.30 mülakat ayarla")
+    assert start != ""
+    assert end != ""
+
+
+def test_generic_non_calendar_request_still_no_calendar_action():
+    should, actions = _decide_automation_targets(
+        intent="general",
+        decision="",
+        user_input="Backend Developer pozisyonu için iş ilanı taslağı hazırla.",
+        draft="",
+        recommended_actions=[],
+    )
+    assert should is False
+    assert "create_calendar_event" not in actions

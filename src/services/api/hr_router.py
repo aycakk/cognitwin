@@ -142,11 +142,19 @@ _EXPERIENCE_RE = re.compile(
     r"[^\n.]*\d+\s*(?:yıl|year)[^\n.]*(?:deneyim|experience)[^\n.]*",
     re.IGNORECASE,
 )
-_NAME_WORD = re.compile(r"^[A-ZÇĞİÖŞÜ][a-zçğışöü]+$")
+_EXPLICIT_YEARS_RE = re.compile(r"\b(\d{1,2})\s*(?:\+?\s*)?(?:yıl|year)\b", re.IGNORECASE)
+_NAME_WORD = re.compile(r"^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+$")
+_NAME_WORD_UPPER = re.compile(r"^[A-ZÇĞİÖŞÜ]{2,}$")
 _NOT_NAME = re.compile(
     r"\b(developer|engineer|manager|analyst|designer|intern|stajyer|"
     r"pozisyon|position|role|experience|deneyim|yıl|year|university|üniversite)\b",
     re.IGNORECASE,
+)
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PHONE_RE = re.compile(r"(?:\+90|0)?\s*\(?5\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}")
+_LOCATION_PREFIX_RE = re.compile(
+    r"^(?:Lokasyon|Konum|İkamet|Location|Address)\s*[:：]\s*(.+)$",
+    re.IGNORECASE | re.MULTILINE,
 )
 _KNOWN_POSITIONS = [
     "Backend Developer", "Frontend Developer", "Full Stack Developer",
@@ -155,6 +163,11 @@ _KNOWN_POSITIONS = [
     "Mobile Developer", "Software Engineer", "Yazılım Mühendisi",
     "Yazılım Stajyeri", "Stajyer", "Intern", "Machine Learning Engineer",
     "Cloud Engineer", "Security Engineer", "Android Developer", "iOS Developer",
+    "Computer Engineering Student", "Computer Science Student",
+]
+_KNOWN_LOCATIONS = [
+    "İstanbul", "Ankara", "İzmir", "Bursa", "Kocaeli", "Antalya",
+    "Adana", "Mersin", "Eskişehir", "Konya", "Türkiye", "Turkey",
 ]
 _KNOWN_SKILLS = [
     "Python", "FastAPI", "Django", "Flask", "JavaScript", "TypeScript",
@@ -174,47 +187,152 @@ def _skill_in_text(skill: str, text_lower: str) -> bool:
     return bool(re.search(r"\b" + re.escape(s) + r"\b", text_lower))
 
 
+def _normalize_name(name: str) -> str:
+    raw = " ".join((name or "").split())
+    if not raw:
+        return ""
+    words = []
+    for w in raw.split(" "):
+        if _NAME_WORD_UPPER.match(w):
+            words.append(w[:1] + w[1:].lower())
+        else:
+            words.append(w)
+    return " ".join(words)
+
+
+_BAD_CANDIDATE_TERMS = re.compile(
+    r"\b(club|technology club|university|center|clinic|yazılım|software|company|program|department|"
+    r"developer intern|intern|experience|education|skills|volunteer)\b",
+    re.IGNORECASE,
+)
+_BAD_POSITION_TERMS = re.compile(
+    r"\b(adı veya|aday adı veya|candidate name|name or|belirtilmemiş)\b",
+    re.IGNORECASE,
+)
+_POSITION_LINE_HINT = re.compile(
+    r"\b(student|developer|engineer|intern|mühendis|stajyer|analyst|manager)\b",
+    re.IGNORECASE,
+)
+
+
+def _top_non_empty_lines(text: str, limit: int = 5) -> list[str]:
+    lines = []
+    for ln in (text or "").splitlines():
+        s = " ".join(ln.strip().split())
+        if not s:
+            continue
+        lines.append(s)
+        if len(lines) >= limit:
+            break
+    return lines
+
+
+def _is_likely_person_name(line: str) -> bool:
+    if not line or _BAD_CANDIDATE_TERMS.search(line):
+        return False
+    words = line.split()
+    if not (2 <= len(words) <= 4):
+        return False
+    return all(_NAME_WORD.match(w) or _NAME_WORD_UPPER.match(w) for w in words)
+
+
+def _clean_position(value: str) -> str:
+    s = " ".join((value or "").split()).strip(" .,:;|-")
+    s = re.sub(
+        r"^(?:Pozisyon|Başvurulan Pozisyon|Hedef Pozisyon|Position|Role|Unvan|Görev)\s*[:：]\s*",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    ).strip(" .,:;|-")
+    if not s:
+        return ""
+    if _BAD_POSITION_TERMS.search(s):
+        return ""
+    if len(s) < 3:
+        return ""
+    return s
+
+
 def _parse_cv_metadata(text: str) -> dict:
     candidate_name = ""
     likely_position = ""
+    email = ""
+    phone = ""
+    location = ""
     skills: list[str] = []
     experience_summary = ""
 
-    m = _NAME_PREFIXES.search(text)
-    if m:
-        candidate_name = m.group(2).strip()
-    else:
+    top_lines = _top_non_empty_lines(text, 5)
+    for line in top_lines:
+        if _is_likely_person_name(line):
+            candidate_name = line
+            break
+    if not candidate_name:
+        m = _NAME_PREFIXES.search(text)
+        if m and _is_likely_person_name(m.group(2).strip()):
+            candidate_name = m.group(2).strip()
+    if not candidate_name:
         for line in text.splitlines():
-            line = line.strip()
-            words = line.split()
-            if (
-                2 <= len(words) <= 4
-                and all(_NAME_WORD.match(w) for w in words)
-                and not _NOT_NAME.search(line)
-            ):
+            line = " ".join(line.strip().split())
+            if _is_likely_person_name(line):
                 candidate_name = line
                 break
+    candidate_name = _normalize_name(candidate_name)
 
-    m = _POSITION_PREFIXES.search(text)
-    if m:
-        likely_position = m.group(2).strip()
-    else:
+    # Prefer explicit title in the upper identity section.
+    for line in top_lines:
+        if _BAD_CANDIDATE_TERMS.search(line):
+            continue
+        if _POSITION_LINE_HINT.search(line):
+            likely_position = line
+            break
+    if not likely_position:
+        m = _POSITION_PREFIXES.search(text)
+        if m:
+            likely_position = m.group(2).strip()
+    if not likely_position:
         text_lower = text.lower()
         for pos in _KNOWN_POSITIONS:
             if pos.lower() in text_lower:
                 likely_position = pos
                 break
+    likely_position = _clean_position(likely_position)
 
     text_lower = text.lower()
     skills = [s for s in _KNOWN_SKILLS if _skill_in_text(s, text_lower)]
 
+    em = _EMAIL_RE.search(text)
+    if em:
+        email = em.group(0).strip()
+
+    pm = _PHONE_RE.search(text)
+    if pm:
+        phone = " ".join(pm.group(0).split())
+
+    lm = _LOCATION_PREFIX_RE.search(text)
+    if lm:
+        location = lm.group(1).strip()
+    else:
+        for city in _KNOWN_LOCATIONS:
+            if re.search(r"\b" + re.escape(city.lower()) + r"\b", text_lower):
+                location = city
+                break
+
     m = _EXPERIENCE_RE.search(text)
     if m:
         experience_summary = m.group(0).strip()
+    ym = _EXPLICIT_YEARS_RE.search(text)
+    if ym:
+        # Explicit year values in CV have highest priority.
+        years = ym.group(1)
+        experience_summary = f"{years} yıl deneyim"
 
     return {
         "candidate_name": candidate_name,
         "likely_position": likely_position,
+        "email": email,
+        "phone": phone,
+        "location": location,
         "skills": skills,
         "experience_summary": experience_summary,
     }
@@ -292,6 +410,9 @@ async def cv_extract(
         "text_preview": preview,
         "candidate_name": meta["candidate_name"],
         "likely_position": meta["likely_position"],
+        "email": meta["email"],
+        "phone": meta["phone"],
+        "location": meta["location"],
         "skills": meta["skills"],
         "experience_summary": meta["experience_summary"],
         "status": "ok",

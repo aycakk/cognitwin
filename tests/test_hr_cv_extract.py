@@ -70,11 +70,16 @@ def test_cv_extract_infers_candidate_name_and_position(client: TestClient):
     body = r.json()
     assert body["candidate_name"] == "Derya Aksu"
     assert body["likely_position"] == "Backend Developer"
+    assert body["email"] == ""
+    assert body["phone"] == ""
+    assert body["location"] == ""
     assert "Python" in body["skills"]
     assert "FastAPI" in body["skills"]
     assert "Docker" in body["skills"]
     assert "PostgreSQL" in body["skills"]
     assert "deneyim" in body["experience_summary"].lower()
+    assert "3 yıl" in body["experience_summary"]
+    assert "work_preference" not in body
 
 
 def test_cv_extract_no_name_does_not_crash(client: TestClient):
@@ -102,6 +107,61 @@ def test_cv_extract_heuristic_name_fallback(client: TestClient):
     body = r.json()
     assert body["candidate_name"] == "Ayşe Kaya"
     assert body["likely_position"] == "Software Engineer"
+
+
+def test_cv_extract_uppercase_name_normalizes(client: TestClient):
+    text = "ILAYDA KARAHAN\nBackend Developer\nPython, FastAPI"
+    r = client.post(
+        "/api/hr/cv/extract",
+        headers={"X-Recruiter-ID": "recruiter-test"},
+        files={"file": ("cv.txt", BytesIO(text.encode("utf-8")), "text/plain")},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["candidate_name"] in {"Ilayda Karahan", "ILAYDA KARAHAN"}
+
+
+def test_cv_extract_identity_not_replaced_by_organization_name(client: TestClient):
+    text = (
+        "ILAYDA KARAHAN\n"
+        "COMPUTER ENGINEERING STUDENT\n"
+        "Istanbul Technical University\n"
+        "Volunteer Experience\n"
+        "Asimov Technology Club\n"
+        "Python, FastAPI\n"
+    )
+    r = client.post(
+        "/api/hr/cv/extract",
+        headers={"X-Recruiter-ID": "recruiter-test"},
+        files={"file": ("cv.txt", BytesIO(text.encode("utf-8")), "text/plain")},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["candidate_name"] in {"Ilayda Karahan", "ILAYDA KARAHAN"}
+    assert body["candidate_name"] != "Asimov Technology Club"
+    assert body["likely_position"] in {"Computer Engineering Student", "COMPUTER ENGINEERING STUDENT", ""}
+    assert body["likely_position"] != "adı veya"
+
+
+def test_cv_extract_contact_and_location_fields(client: TestClient):
+    text = (
+        "Aday: Derya Aksu\n"
+        "Pozisyon: Backend Developer\n"
+        "E-posta: derya@example.com\n"
+        "Telefon: +90 555 222 33 44\n"
+        "Lokasyon: İstanbul\n"
+        "3 yıl deneyim"
+    )
+    r = client.post(
+        "/api/hr/cv/extract",
+        headers={"X-Recruiter-ID": "recruiter-test"},
+        files={"file": ("cv.txt", BytesIO(text.encode("utf-8")), "text/plain")},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["email"] == "derya@example.com"
+    assert "555" in body["phone"]
+    assert body["location"] == "İstanbul"
 
 
 def test_agent_run_does_not_log_blank_candidate(client: TestClient):

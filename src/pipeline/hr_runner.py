@@ -62,8 +62,11 @@ _AUTOMATION_SIGNAL_RE = re.compile(
     r"|slack.{0,6}bildir|ekib[ei].{0,8}bildir|haber ver"
     r"|kısa listeye ekle|kısa listeye al|kısa listeye yaz|shortlist.{0,4}(ekle|al)"
     r"|mail hazırla|e.?posta hazırla|outreach"
-    r"|takvim.{0,15}(oluştur|ekle|planla)|g[öo]r[üu][şs]me plan"
-    r"|m[üu]lakat planla|m[üu]lakat i[çc]in takvim|g[öo]r[üu][şs]me i[çc]in takvim"
+    r"|takvim.{0,20}(oluştur|ekle|planla|kaydı oluştur)|takvime ekle"
+    r"|g[öo]r[üu][şs]me (plan|planla|planı oluştur|ayarla)"
+    r"|m[üu]lakat (planla|ayarla)|toplantı (planla|ayarla)"
+    r"|m[üu]lakat i[çc]in takvim|g[öo]r[üu][şs]me i[çc]in takvim"
+    r"|randevu (oluştur|ayarla)|calendar (oluştur|ekle|planla)"
     r"|ats.{0,6}kaydet|aday kaydını işle",
     re.I | re.UNICODE,
 )
@@ -155,11 +158,13 @@ _ACTION_HINT_RE: dict[str, re.Pattern] = {
         re.I | re.UNICODE,
     ),
     "create_calendar_event": re.compile(
-        r"m[üu]lakat\s+(takvim|planla|etkinlik|i[çc]in\s+takvim)"
+        r"m[üu]lakat\s+(takvim|planla|ayarla|etkinlik|i[çc]in\s+takvim)"
         r"|takvim\s+etkinli"
-        r"|g[öo]r[üu][şs]me\s+plan"
+        r"|g[öo]r[üu][şs]me\s+(plan|planla|planı|ayarla)"
+        r"|toplantı\s+(planla|ayarla)"
         r"|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
-        r"|interview\s+planla|randevu|calendar",
+        r"|interview\s+planla|randevu\s+(oluştur|ayarla)|takvime\s+ekle"
+        r"|takvim\s+kaydı\s+oluştur|calendar\s+(oluştur|ekle|planla)",
         re.I | re.UNICODE,
     ),
     "log_to_ats": re.compile(
@@ -190,7 +195,10 @@ _DATE_EXPLICIT_RE = re.compile(
     r"(?:\s+(\d{4}))?",
     re.I | re.UNICODE,
 )
-_TIME_OF_DAY_RE = re.compile(r"saat\s+(\d{1,2})[:\.](\d{2})", re.I)
+_TIME_OF_DAY_RE = re.compile(
+    r"(?:saat\s*)?(\d{1,2})[:\.](\d{2})(?:\s*[aA])?\b",
+    re.I | re.UNICODE,
+)
 _RELATIVE_DAY_RE = re.compile(r"\b(bugün|yarın)\b", re.I | re.UNICODE)
 
 
@@ -208,11 +216,13 @@ def _parse_interview_datetime(text: str) -> tuple[str, str]:
     year, day, month = now.year, None, None
 
     date_m = _DATE_EXPLICIT_RE.search(text)
+    has_explicit_year = False
     if date_m:
         day = int(date_m.group(1))
         month = _TR_MONTHS.get(date_m.group(2).lower(), 0)
         if date_m.group(3):
             year = int(date_m.group(3))
+            has_explicit_year = True
     else:
         rel_m = _RELATIVE_DAY_RE.search(text)
         if rel_m:
@@ -231,6 +241,9 @@ def _parse_interview_datetime(text: str) -> tuple[str, str]:
 
     try:
         start_dt = datetime(year, month, day, hour, minute, tzinfo=_ISTANBUL_TZ)
+        # If user omitted year and parsed date is in the past, roll to next year.
+        if not has_explicit_year and start_dt < now:
+            start_dt = datetime(year + 1, month, day, hour, minute, tzinfo=_ISTANBUL_TZ)
         end_dt = start_dt + timedelta(minutes=45)
         return start_dt.isoformat(), end_dt.isoformat()
     except ValueError:
@@ -290,8 +303,14 @@ _INTENT_PATTERNS: list[tuple[str, re.Pattern]] = [
     # Görüşme / mülakat planlama (takvim etkinliği)
     ("schedule_interview",   re.compile(
         r"g[öo]r[üu][şs]me\s+plan[ıiı]\s+olu[şs]tur"
+        r"|g[öo]r[üu][şs]me\s+ayarla\b"
         r"|g[öo]r[üu][şs]me\s+planla\b"
+        r"|toplantı\s+ayarla\b|toplantı\s+planla\b"
         r"|m[üu]lakat\s+planla\b"
+        r"|m[üu]lakat\s+ayarla\b"
+        r"|takvime\s+ekle\b"
+        r"|randevu\s+oluştur\b|randevu\s+ayarla\b"
+        r"|calendar\s+oluştur\b|takvim\s+kaydı\s+oluştur\b"
         r"|m[üu]lakat\s+i[çc]in\s+takvim"
         r"|g[öo]r[üu][şs]me\s+i[çc]in\s+takvim"
         r"|takvim\s+etkinli[gğ]i\s+olu[şs]tur",
@@ -563,12 +582,19 @@ def _build_structured_response(
     # ── Fallback extraction from user_input when draft lacks structured fields ──
     if not candidate_name:
         candidate_name = _extract_first(user_input, _CANDIDATE_NAME_RES)
+    if "create_calendar_event" in selected_actions and not candidate_name:
+        candidate_name = "Belirtilmemiş"
 
     job_title = session.current_req.title if session.current_req else ""
     if not job_title:
         job_title = _extract_first(user_input, _JOB_TITLE_RES)
     if not job_title:
         job_title = "Belirtilmedi"
+    if "create_calendar_event" in selected_actions and job_title == "Belirtilmedi":
+        if re.search(r"\btoplantı\b", user_input, re.I | re.UNICODE):
+            job_title = "İK Toplantısı"
+        else:
+            job_title = "İK Görüşmesi"
 
     score = _extract_score(draft)
     strengths = _split_list(strengths_raw)
