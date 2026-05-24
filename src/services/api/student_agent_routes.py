@@ -19,6 +19,7 @@ a one-line note when that happens.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -28,8 +29,16 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
+
+# PersonaProfile is imported lazily inside functions to avoid a circular-import
+# at module load time (the route module must not depend on the ingestion layer
+# at import time — only at call time).  The TYPE_CHECKING guard lets type
+# checkers see the annotation without triggering the import at runtime.
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from src.ingestion.persona_profiler import PersonaProfile
 
 logger = logging.getLogger(__name__)
 
@@ -112,10 +121,21 @@ _RX_DATE_FRAGMENT = re.compile(
     re.U,
 )
 _ACADEMIC_KEYWORDS: list[str] = [
+    # ── English originals ──────────────────────────────────────────────────
     "Newton", "thermodynamics", "friction", "momentum", "energy",
     "midterm", "final exam", "quiz", "lab", "assignment", "homework",
     "weekly report", "chapter", "problem set", "derivative", "integral",
     "matrix", "algorithm", "complexity",
+    # ── Turkish equivalents ────────────────────────────────────────────────
+    # Without these, _promote_academic_keywords always returns [] for Turkish
+    # LLM answers, triggering the "0 topics grounded" fallback every time.
+    "algoritma", "karmaşıklık", "matris", "türev", "integral",
+    "ödev", "vize", "sınav", "lab", "haftalık rapor",
+    "bölüm", "problem seti", "sürtünme", "momentum", "enerji",
+    "termodinamik", "pointer", "döngü", "fonksiyon", "dizi", "liste",
+    "sıralama", "arama", "özyineleme", "nesne", "sınıf", "miras",
+    "bellek", "yığın", "kuyruk", "grafik", "ağaç", "hash",
+    "dinamik programlama", "böl ve fethet", "açgözlü algoritma",
 ]
 
 # Sentence (or short paragraph) the StudentAgent emits when memory empty.
@@ -131,6 +151,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     mode: str = Field(default="ask")
     topic_hint: Optional[str] = None
+    user_id: Optional[str] = None  # optional student identifier for personalization
 
 
 class NoteRequest(BaseModel):
@@ -575,6 +596,7 @@ def _build_study_output(
     ontology: dict[str, Any],
     footprint: dict[str, Any],
     confidence: str,
+    persona: Optional["PersonaProfile"] = None,
 ) -> dict[str, Any]:
     """Rule-based study-output extractor (no extra LLM call).
 
@@ -606,28 +628,41 @@ def _build_study_output(
 
     focus_topics = [t for t in focus_topics if not _is_blocked_topic(t)][:5]
 
-    # ── Next steps: clean templated phrases (never raw log lines) ──────────
+    # ── Next steps: persona-adapted or default templated phrases ────────────
     next_steps: list[str] = []
+    _lm = persona and persona.study_behavior == "last_minute"
     if focus_topics:
-        next_steps.append(f"Review {focus_topics[0]}")
+        if _lm:
+            next_steps.append(f"Immediately drill {focus_topics[0]} — skip theory warm-up")
+        else:
+            next_steps.append(f"Review {focus_topics[0]}")
     if len(focus_topics) > 1:
         next_steps.append(f"Solve practice problems on {focus_topics[1]}")
     elif focus_topics:
         next_steps.append(f"Solve practice problems on {focus_topics[0]}")
     if footprint.get("upcoming_mentions"):
-        # Trim the raw log line to its course code or key phrase.
         raw = footprint["upcoming_mentions"][0]
         m_course = _RX_COURSE.search(raw)
         anchor = m_course.group(0) if m_course else "your upcoming items"
-        next_steps.append(f"Prepare for {anchor}")
+        if _lm:
+            next_steps.append(f"Urgent: prepare for {anchor} now")
+        else:
+            next_steps.append(f"Prepare for {anchor}")
     if not next_steps:
         next_steps.append("Re-ask with a more specific course or topic.")
 
-    checklist = [
-        "Review class notes",
-        "Solve a practice problem set",
-        "Skim the relevant textbook chapter",
-    ]
+    if persona and persona.preferred_answer_style == "short":
+        checklist = [
+            "Key formulas / facts reviewed",
+            "At least 2 practice problems attempted",
+            "Weakest topic identified and flagged",
+        ]
+    else:
+        checklist = [
+            "Review class notes",
+            "Solve a practice problem set",
+            "Skim the relevant textbook chapter",
+        ]
 
     risk_map = {
         "high":   "Answer well-grounded; standard study plan.",
@@ -677,6 +712,29 @@ def _build_why(
         if flagged:
             body = f"Working in degraded mode ({', '.join(flagged)}). " + body
     return body
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Topic-sanitization helper
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _safe_topic(topic: str, max_len: int = 40) -> str:
+    """Return a template-safe English label for a topic name.
+
+    When *topic* is purely non-ASCII (e.g. a raw Turkish keyword extracted
+    from the LLM answer), fall back to 'this topic' so template strings
+    remain grammatically clean English.  Otherwise strip control/non-ASCII
+    runs, collapse whitespace, and cap length.
+    """
+    t = (topic or "").strip()
+    if not t:
+        return "this topic"
+    # Remove non-ASCII runs; keep punctuation, digits, spaces.
+    ascii_part = re.sub(r"[^\x00-\x7F]+", " ", t).strip()
+    ascii_part = re.sub(r"\s{2,}", " ", ascii_part)
+    if not ascii_part:
+        return "this topic"
+    return ascii_part[:max_len].rstrip(" -–—")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -743,10 +801,116 @@ def _classify_intent(message: str, mode: Optional[str]) -> str:
     return "academic_qa"
 
 
-def _empty_student_output(intent: str) -> dict[str, Any]:
+# ── Subintent detection ───────────────────────────────────────────────────────
+# A second classification pass that runs on the *message text* regardless of
+# the workspace mode. This separates what the student is working toward (mode /
+# intent) from what they are asking right now (subintent), so that a conceptual
+# question inside Exam Prep returns an explanation, not a planner.
+#
+# Ordering matters: more specific planful subintents are checked first so that
+# a query containing both planning and concept signals (e.g. "ne zaman ve nasıl
+# kullanılır") resolves to the planful side, not the generic explanation side.
+
+_SUBINTENT_KEYWORDS: list[tuple[str, re.Pattern]] = [
+    ("planning_request",
+     re.compile(
+         r"\b(study\s+plan|schedule|haftalık|günlük|plan\s+my|ne\s+zaman"
+         r"|how\s+many\s+days|kaç\s+gün|çalışma\s+program|takvim)\b",
+         re.I,
+     )),
+    ("exam_strategy",
+     re.compile(
+         # neye\s+çalış\w* consumes the full Turkish word (e.g. çalışmalıyım)
+         # so the trailing \b lands after the word, not mid-word.
+         r"\b(what\s+to\s+study|neye\s+çalış\w*|high.yield|important\s+topics"
+         r"|odaklan|focus\s+on|öncelik|konu\s+önem|hangi\s+konular)\b",
+         re.I,
+     )),
+    ("coding_question",
+     re.compile(
+         r"\b(kod|code|implement|syntax|hata|error|debug|örnek\s+ver|example"
+         r"|nasıl\s+yazılır|write\s+a\s+function|write\s+code)\b",
+         re.I,
+     )),
+    ("resource_request",
+     re.compile(
+         r"\b(resource|kaynak|book|kitap|video|link|where\s+can\s+I"
+         r"|nereden\s+bulabilirim|tutorial|okuma\s+listesi)\b",
+         re.I,
+     )),
+    ("concept_explanation",
+     re.compile(
+         r"\b(nedir|what\s+is|explain|nasıl\s+çalışır|tanımla|ne\s+demek"
+         r"|define|difference\s+between|farkı\s+ne|anlat|açıkla|ne\s+anlama)\b",
+         re.I,
+     )),
+]
+
+# Safe fallback: never triggers a planner from an ambiguous message.
+_SUBINTENT_DEFAULT = "concept_explanation"
+
+
+def _detect_subintent(message: str) -> str:
+    """Classify *what the student is asking right now* inside any workspace.
+
+    Returns one of: ``planning_request``, ``exam_strategy``,
+    ``coding_question``, ``resource_request``, ``concept_explanation``.
+    Falls back to ``concept_explanation`` — the safest minimum that never
+    generates schedule blocks or checklists.
+    """
+    text = message or ""
+    for subintent, rx in _SUBINTENT_KEYWORDS:
+        if rx.search(text):
+            return subintent
+    return _SUBINTENT_DEFAULT
+
+
+# ── Output policy dispatch ────────────────────────────────────────────────────
+# Maps (workspace_intent, subintent) → output_policy string consumed by
+# _build_student_output.  A wildcard key ("*", subintent) covers workspaces
+# not explicitly listed; the final fallback is "explanation".
+
+_OUTPUT_POLICY: dict[tuple[str, str], str] = {
+    # exam_prep workspace
+    ("exam_prep",   "planning_request"):    "planner",
+    ("exam_prep",   "exam_strategy"):       "strategy",
+    ("exam_prep",   "concept_explanation"): "explanation",
+    ("exam_prep",   "coding_question"):     "coding",
+    ("exam_prep",   "resource_request"):    "resources",
+    # study_plan workspace
+    ("study_plan",  "planning_request"):    "planner",
+    ("study_plan",  "exam_strategy"):       "strategy",
+    ("study_plan",  "concept_explanation"): "explanation",
+    ("study_plan",  "coding_question"):     "coding",
+    ("study_plan",  "resource_request"):    "resources",
+    # assignment_help workspace
+    ("assignment_help", "coding_question"):     "coding",
+    ("assignment_help", "concept_explanation"): "explanation",
+    ("assignment_help", "planning_request"):    "planner",
+    ("assignment_help", "resource_request"):    "resources",
+    # wildcards — any other workspace follows subintent directly
+    ("*", "planning_request"):    "planner",
+    ("*", "exam_strategy"):       "strategy",
+    ("*", "concept_explanation"): "explanation",
+    ("*", "coding_question"):     "coding",
+    ("*", "resource_request"):    "resources",
+}
+
+
+def _resolve_output_policy(intent: str, subintent: str) -> str:
+    """Return the output policy for a given (intent, subintent) pair."""
+    return (
+        _OUTPUT_POLICY.get((intent, subintent))
+        or _OUTPUT_POLICY.get(("*", subintent))
+        or "explanation"
+    )
+
+
+def _empty_student_output(intent: str, subintent: str = "") -> dict[str, Any]:
     """Skeleton with all keys present — composers fill what they own."""
     return {
         "intent":           intent,
+        "subintent":        subintent,
         "title":            "",
         "summary":          "",
         "draft":            "",
@@ -935,10 +1099,12 @@ def _build_why_for_brief(brief: dict[str, Any], sources: list[dict[str, Any]],
 
 def _compose_email_draft(message: str, answer: str,
                          sources: list[dict[str, Any]],
-                         course: str, confidence: str) -> dict[str, Any]:
+                         course: str, confidence: str,
+                         persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
     """Prepare an email draft (subject + body + tone). Never sends."""
     out = _empty_student_output("email_draft")
-    out["title"] = f"Email draft for {course}".strip()
+    _short = persona and persona.preferred_answer_style == "short"
+    out["title"] = f"Email draft for {_safe_topic(course)}".strip()
     out["summary"] = (
         "Drafted an email based on your request and recent course memory. "
         "Review before sending — nothing is sent automatically."
@@ -967,11 +1133,18 @@ def _compose_email_draft(message: str, answer: str,
         "Personalize the greeting and signature.",
         "Send the email yourself when ready.",
     ]
-    out["checklist"] = [
-        "Recipient address is correct",
-        "Subject is specific",
-        "Body is polite and concise",
-    ]
+    if _short:
+        out["checklist"] = [
+            "Subject is specific",
+            "Body is concise",
+            "Ready to send",
+        ]
+    else:
+        out["checklist"] = [
+            "Recipient address is correct",
+            "Subject is specific",
+            "Body is polite and concise",
+        ]
     out["risks"] = []  # filled by caller after gate inspection
     return out
 
@@ -1571,8 +1744,9 @@ def _compose_answer_from_brief(message: str, brief: dict[str, Any]) -> str:
 def _compose_assignment_help(message: str, answer: str,
                              sources: list[dict[str, Any]],
                              course: str, focus_topics: list[str],
-                             confidence: str) -> dict[str, Any]:
-    # Explicit brief → trust the prompt; ignore vector memory in body text.
+                             confidence: str,
+                             persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
+    # Explicit brief → trust the prompt; persona does not override brief structure.
     if _has_explicit_assignment_brief(message):
         brief = _parse_assignment_brief(message)
         if brief.get("has_brief"):
@@ -1581,69 +1755,167 @@ def _compose_assignment_help(message: str, answer: str,
             )
 
     out = _empty_student_output("assignment_help")
-    out["title"] = f"Assignment guidance for {course}"
+    out["title"] = f"Assignment guidance for {_safe_topic(course)}"
     out["summary"] = (
         (answer or "").strip()[:400]
         or "Outline and steps to approach this assignment, grounded in your course memory."
     )
     out["focus_topics"] = focus_topics[:5]
-    out["next_steps"] = [
-        f"Re-read the assignment brief for {course}",
-        "Draft an outline before writing.",
-        "Cross-check your draft against your class notes.",
-    ]
+
+    _prac  = persona and persona.learning_style        == "practice_focused"
+    _lm    = persona and persona.study_behavior        == "last_minute"
+    _short = persona and persona.preferred_answer_style == "short"
+
+    if _prac:
+        out["next_steps"] = [
+            f"Start the implementation / practical work for {_safe_topic(course)} immediately.",
+            "Test with concrete examples before polishing.",
+            "Review edge cases and confirm each deliverable works.",
+        ]
+    else:
+        out["next_steps"] = [
+            f"Re-read the assignment brief for {_safe_topic(course)}",
+            "Draft a structured outline before writing.",
+            "Cross-check your draft against your class notes.",
+        ]
+
     outline = []
     for i, topic in enumerate(focus_topics[:3], 1):
         outline.append(f"Section {i}: {topic}")
     if not outline:
-        outline = [
-            "Section 1: Introduction and goal",
-            "Section 2: Method / approach",
-            "Section 3: Results and reflection",
+        if _prac:
+            outline = [
+                "Step 1: Implement core logic",
+                "Step 2: Test with sample inputs",
+                "Step 3: Document and submit",
+            ]
+        else:
+            outline = [
+                "Section 1: Introduction and goal",
+                "Section 2: Method / approach",
+                "Section 3: Results and reflection",
+            ]
+    out["schedule_blocks"] = outline
+
+    if _prac and _short:
+        out["checklist"] = [
+            "Implementation started",
+            "Basic tests passing",
+            "Edge cases covered",
+            "Submitted before deadline",
         ]
-    out["schedule_blocks"] = outline  # reuse field for outline (UI maps to "outline")
-    out["checklist"] = [
-        "Title page / header included",
-        "All required sections covered",
-        "References cited where needed",
-        "Spelling and grammar reviewed",
-        "Submitted before the deadline",
-    ]
+    elif _prac:
+        out["checklist"] = [
+            "Core implementation complete",
+            "Test cases written and passing",
+            "Edge cases and error handling checked",
+            "Code commented / documented",
+            "Submitted before the deadline",
+        ]
+    elif _lm:
+        out["checklist"] = [
+            "Required sections covered",
+            "Key references cited",
+            "Submitted before the deadline",
+        ]
+    else:
+        out["checklist"] = [
+            "Title page / header included",
+            "All required sections covered",
+            "References cited where needed",
+            "Spelling and grammar reviewed",
+            "Submitted before the deadline",
+        ]
     out["confidence"] = confidence
     return out
 
 
 def _compose_study_plan(message: str, course: str,
                         focus_topics: list[str],
-                        upcoming: list[str], confidence: str) -> dict[str, Any]:
+                        upcoming: list[str], confidence: str,
+                        persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
     out = _empty_student_output("study_plan")
     priority = focus_topics[0] if focus_topics else course
-    out["title"] = f"Study plan: {priority}"
-    out["summary"] = (
-        f"Weekly plan focused on {priority}. "
-        f"Adjust block lengths to your own pace."
-    )
     out["focus_topics"] = focus_topics[:5]
-    blocks = []
-    for i, topic in enumerate(focus_topics[:5], 1):
-        blocks.append(f"Day {i}: 60 min — {topic}")
-    if not blocks:
-        blocks = [
-            "Day 1: 60 min — Survey course materials",
-            "Day 2: 60 min — Identify weak topics",
-            "Day 3: 60 min — Practice problems",
+
+    _lm   = persona and persona.study_behavior        == "last_minute"
+    _spr  = persona and persona.planning_preference   == "sprint_intensive"
+    _short = persona and persona.preferred_answer_style == "short"
+    _prac  = persona and persona.learning_style       == "practice_focused"
+
+    sp = _safe_topic(priority)
+
+    if _lm or _spr:
+        # ── Sprint / last-minute profile ────────────────────────────────────
+        second = _safe_topic(focus_topics[1]) if len(focus_topics) > 1 else "secondary topics"
+        out["title"]   = f"Sprint study plan: {sp}"
+        out["summary"] = (
+            f"High-intensity 2-day sprint on {sp}. "
+            "High-yield topics only — no warm-up phase."
+        )
+        out["schedule_blocks"] = [
+            f"Day 1 morning (3 h) — Drill {sp}: key formulas, definitions, worked examples",
+            f"Day 1 afternoon (1 h) — {second}: rapid review + 10 practice questions",
+            "Day 1 evening (1 h) — Timed mini-test: simulate exam conditions, flag mistakes",
+            "Day 2 (2 h) — Weak-topic review only; re-drill flagged mistakes; 1 full past paper",
         ]
-    out["schedule_blocks"] = blocks
-    out["next_steps"] = [
-        f"Start with {priority} on Day 1.",
-        "Track time spent per topic.",
-        "Re-balance the plan after the first week.",
-    ]
-    out["checklist"] = [
-        "Class notes reviewed",
-        "Practice set attempted",
-        "Weak topics revisited",
-    ]
+        out["next_steps"] = [
+            f"Start {sp} drills immediately — skip theory recap.",
+            "Solve practice problems under timed conditions.",
+            "Rest 8 hours before the exam." if upcoming else "Flag weak topics after Day 1.",
+        ]
+        if _short:
+            out["checklist"] = [
+                "High-yield topics covered",
+                "Timed practice set done",
+                "Ready to go",
+            ]
+        else:
+            out["checklist"] = [
+                "Sprint topics identified",
+                "Practice set completed",
+                "Weak areas flagged for Day 2",
+            ]
+    else:
+        # ── Regular / distributed profile ────────────────────────────────────
+        out["title"]   = f"Weekly study plan: {sp}"
+        out["summary"] = (
+            f"Distributed weekly plan for {sp}. "
+            f"{len(focus_topics) or 3} topic(s) identified — most important first."
+        )
+        # Vary time allocation: first topic gets the most time.
+        _times = [60, 45, 45, 30, 30]
+        blocks = []
+        for i, topic in enumerate(focus_topics[:5], 1):
+            t = _times[i - 1]
+            label = "practice + review" if _prac else "concept review + notes"
+            blocks.append(f"Day {i}: {t} min — {_safe_topic(topic)} ({label})")
+        if not blocks:
+            blocks = [
+                "Day 1: 60 min — Review core concepts and lecture notes",
+                "Day 2: 45 min — Identify and flag weak topics",
+                "Day 3: 45 min — Solve practice problems",
+                "Day 4: 30 min — Self-test and review mistakes",
+            ]
+        out["schedule_blocks"] = blocks
+        out["next_steps"] = [
+            f"Start with {sp} on Day 1 — most important topic first.",
+            "After each session, write down your 3 weakest points.",
+            "Adjust Day 4–5 blocks based on your session notes.",
+        ]
+        if _short:
+            out["checklist"] = [
+                "Key topics identified",
+                "Practice set attempted",
+                "Weak topics flagged",
+            ]
+        else:
+            out["checklist"] = [
+                "Class notes reviewed",
+                "Practice set attempted",
+                "Weak topics revisited",
+            ]
+
     if upcoming:
         out["risks"] = [f"Upcoming item detected: {upcoming[0][:80]}"]
     out["confidence"] = confidence
@@ -1652,31 +1924,69 @@ def _compose_study_plan(message: str, course: str,
 
 def _compose_exam_prep(message: str, course: str,
                        focus_topics: list[str],
-                       upcoming: list[str], confidence: str) -> dict[str, Any]:
+                       upcoming: list[str], confidence: str,
+                       persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
     out = _empty_student_output("exam_prep")
     priority = focus_topics[0] if focus_topics else course
-    out["title"] = f"Exam preparation: {priority}"
-    out["summary"] = (
-        f"Targeted exam-prep plan for {priority}, "
-        "weighted toward your weakest grounded topics."
-    )
     out["focus_topics"] = focus_topics[:5]
-    blocks = []
-    for i, topic in enumerate(focus_topics[:4], 1):
-        blocks.append(f"Block {i}: 45 min — Drill on {topic}")
-    blocks.append("Block 5: 30 min — Past-paper attempt under timed conditions")
-    out["schedule_blocks"] = blocks
-    out["next_steps"] = [
-        f"Drill {priority} first.",
-        "Solve at least one timed past paper.",
-        "Mark mistakes and revisit the next day.",
-    ]
-    out["checklist"] = [
-        "Formula sheet reviewed",
-        "Past papers attempted",
-        "Mistakes journal updated",
-        "Sleep before the exam",
-    ]
+
+    _lm    = persona and persona.study_behavior        == "last_minute"
+    _short = persona and persona.preferred_answer_style == "short"
+    _prac  = persona and persona.learning_style        == "practice_focused"
+
+    sp = _safe_topic(priority)
+
+    if _lm:
+        # ── Last-minute exam cram ─────────────────────────────────────────────
+        out["title"]   = f"Last-minute exam cram: {sp}"
+        out["summary"] = (
+            f"High-intensity cram plan for {sp}. "
+            "High-yield topics only — skip proofs and deep theory."
+        )
+        blocks = [f"Block 1: 90 min — Cram {sp}: key formulas, definitions, typical question types"]
+        for i, topic in enumerate(focus_topics[1:3], 2):
+            blocks.append(f"Block {i}: 30 min — Quick drill: {_safe_topic(topic)}")
+        blocks.append("Final block: 30 min — Past-paper attempt under exam conditions")
+        out["schedule_blocks"] = blocks
+        out["next_steps"] = [
+            f"Focus on {sp} immediately — no deep-theory detours.",
+            "One timed past paper before the exam — score it, target your worst block.",
+            "Rest at least 7 hours the night before the exam." if upcoming else "Flag every mistake immediately and re-drill it.",
+        ]
+        out["checklist"] = (
+            ["High-yield topics skimmed", "Past paper done", "Alarm set"]
+            if _short else
+            ["High-yield topics covered", "Practice paper attempted",
+             "Key formulas memorized", "Alarm set for exam day"]
+        )
+    else:
+        # ── Regular methodical exam prep ─────────────────────────────────────
+        out["title"]   = f"Exam preparation: {sp}"
+        out["summary"] = (
+            f"Methodical exam prep for {sp}. "
+            f"{len(focus_topics)} topic(s) identified; "
+            "blocks ordered by estimated difficulty and grounded weakness."
+        )
+        blocks = []
+        verb = "Drill on" if _prac else "Review concepts for"
+        for i, topic in enumerate(focus_topics[:4], 1):
+            blocks.append(f"Block {i}: 45 min — {verb} {_safe_topic(topic)}")
+        if not blocks:
+            blocks = [f"Block 1: 45 min — {verb} {sp}"]
+        blocks.append("Block 5: 30 min — Past-paper attempt under timed conditions")
+        out["schedule_blocks"] = blocks
+        out["next_steps"] = [
+            f"Drill {sp} first — highest weight topic.",
+            "One timed past paper before the exam — score it and target your worst block.",
+            "Rest at least 7 hours the night before the exam." if upcoming else "Flag every mistake immediately and re-drill it.",
+        ]
+        out["checklist"] = (
+            ["Formula sheet reviewed", "Past papers attempted", "Sleep before the exam"]
+            if _short else
+            ["Formula sheet reviewed", "Past papers attempted",
+             "Mistakes journal updated", "Sleep before the exam"]
+        )
+
     if upcoming:
         out["risks"] = [f"Upcoming item: {upcoming[0][:80]}"]
     out["confidence"] = confidence
@@ -1685,9 +1995,11 @@ def _compose_exam_prep(message: str, course: str,
 
 def _compose_course_memory(message: str, sources: list[dict[str, Any]],
                            footprint: dict[str, Any], focus_topics: list[str],
-                           confidence: str) -> dict[str, Any]:
+                           confidence: str,
+                           persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
     out = _empty_student_output("course_memory")
     record_count = footprint.get("record_count", 0)
+    _lm = persona and persona.study_behavior == "last_minute"
     out["title"] = "Course memory analysis"
     out["summary"] = (
         f"Analyzed {len(sources)} retrieved snippet(s) from "
@@ -1695,77 +2007,151 @@ def _compose_course_memory(message: str, sources: list[dict[str, Any]],
         "Topics below are inferred from your own course history."
     )
     out["focus_topics"] = focus_topics[:5]
-    out["next_steps"] = [
-        "Review the most recent course signals.",
-        "Identify topics with thin coverage.",
-        "Plan study time for any weak topic.",
-    ]
-    out["checklist"] = [
-        "Recent footprint reviewed",
-        "Weak topics noted",
-        "Upcoming deadlines acknowledged",
-    ]
+    if _lm:
+        out["next_steps"] = [
+            "Identify the highest-risk topic immediately.",
+            "Schedule urgent review for any upcoming deadline.",
+            "Flag topics with thin coverage as highest priority.",
+        ]
+        out["checklist"] = [
+            "Highest-risk topic identified",
+            "Upcoming deadlines acknowledged",
+            "Weak areas flagged",
+        ]
+    else:
+        out["next_steps"] = [
+            "Review the most recent course signals.",
+            "Identify topics with thin coverage.",
+            "Plan study time for any weak topic.",
+        ]
+        out["checklist"] = [
+            "Recent footprint reviewed",
+            "Weak topics noted",
+            "Upcoming deadlines acknowledged",
+        ]
     out["confidence"] = confidence
     return out
 
 
 def _compose_resources(message: str, focus_topics: list[str],
-                       course: str, confidence: str) -> dict[str, Any]:
+                       course: str, confidence: str,
+                       persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
     out = _empty_student_output("resource_recommendation")
     priority = focus_topics[0] if focus_topics else course
-    out["title"] = f"Resource suggestions: {priority}"
+    sp = _safe_topic(priority)
+    _prac = persona and persona.learning_style == "practice_focused"
+    out["title"] = f"Resource suggestions: {sp}"
     out["summary"] = (
-        f"Generic categories of resources for {priority}. "
-        "Verify each resource fits your syllabus before relying on it."
+        f"{'Practice-first' if _prac else 'Concept-first'} resource list for {sp}. "
+        f"{min(len(focus_topics[:3] or [course]) * 3, 9)} resource(s) listed. "
+        "Check each against your course syllabus."
     )
     resources: list[dict[str, str]] = []
     for topic in (focus_topics[:3] or [course]):
-        resources.append({
-            "type": "textbook chapter",
-            "label": f"Course textbook: chapter on {topic}",
-            "note": "Match against your syllabus.",
-        })
-        resources.append({
-            "type": "practice set",
-            "label": f"Practice problem set on {topic}",
-            "note": "Use past-year sets if available.",
-        })
-        resources.append({
-            "type": "video",
-            "label": f"Lecture recording or open-courseware on {topic}",
-            "note": "Prefer your instructor's recording first.",
-        })
+        st = _safe_topic(topic)
+        if _prac:
+            # practice_focused: problem sets first, then video, then textbook
+            resources.append({"type": "practice set",
+                               "label": f"Practice problem set on {st}",
+                               "note": "Use past-year sets if available."})
+            resources.append({"type": "video",
+                               "label": f"Lecture recording or open-courseware on {st}",
+                               "note": "Prefer your instructor's recording first."})
+            resources.append({"type": "textbook chapter",
+                               "label": f"Course textbook: chapter on {st}",
+                               "note": "Match against your syllabus."})
+        else:
+            # concept_focused: textbook first, then lecture, then practice
+            resources.append({"type": "textbook chapter",
+                               "label": f"Course textbook: chapter on {st}",
+                               "note": "Match against your syllabus."})
+            resources.append({"type": "video",
+                               "label": f"Lecture recording or open-courseware on {st}",
+                               "note": "Prefer your instructor's recording first."})
+            resources.append({"type": "practice set",
+                               "label": f"Practice problem set on {st}",
+                               "note": "Use past-year sets if available."})
     out["resources"] = resources[:9]
     out["focus_topics"] = focus_topics[:5]
-    out["next_steps"] = [
-        f"Pick one textbook chapter for {priority}.",
-        "Attempt one practice set.",
-        "Add useful resources to your notes.",
-    ]
+    if _prac:
+        out["next_steps"] = [
+            f"Start with the practice set for {sp}.",
+            "Attempt one timed drill.",
+            "Add useful resources to your notes.",
+        ]
+    else:
+        out["next_steps"] = [
+            f"Pick one textbook chapter for {sp}.",
+            "Watch the lecture recording first.",
+            "Attempt a practice set after conceptual review.",
+        ]
     out["confidence"] = confidence
     return out
 
 
+_RX_CODING_MESSAGE = re.compile(
+    r"\b(kod|code|örnek|example|implement|yaz|write|function|method|syntax)\b", re.I
+)
+
+
 def _compose_academic_qa(message: str, answer: str,
                          focus_topics: list[str],
-                         confidence: str) -> dict[str, Any]:
+                         confidence: str,
+                         persona: Optional["PersonaProfile"] = None) -> dict[str, Any]:
     out = _empty_student_output("academic_qa")
+    _short = persona and persona.preferred_answer_style == "short"
     out["title"] = "Answer summary"
-    out["summary"] = (answer or "").strip()[:400] or (
-        "No grounded answer was produced."
-    )
+    # Keep the raw model answer in response["answer"]; use a clean English
+    # sentence here so structured fields are never contaminated with Turkish text.
+    if answer and answer.strip():
+        if focus_topics:
+            _n = len(focus_topics)
+            out["summary"] = (
+                f"Answer retrieved from memory ({_n} topic(s) grounded). "
+                "See the answer field for the full response."
+            )
+        else:
+            # No academic keywords extracted — answer was generated from LLM
+            # knowledge (zero retrieval tutoring path) or retrieval was empty.
+            out["summary"] = (
+                "Answer generated from knowledge. "
+                "No stored memory records were matched for this query."
+            )
+    else:
+        out["summary"] = "No grounded answer was produced."
     out["focus_topics"] = focus_topics[:5]
     if focus_topics:
-        out["next_steps"] = [
-            f"Review {focus_topics[0]}",
-            "Cross-check the answer with your class notes.",
+        if _short:
+            out["next_steps"] = [
+                f"Key point: {focus_topics[0]}",
+                "Verify with one practice problem.",
+            ]
+        else:
+            out["next_steps"] = [
+                f"Review {focus_topics[0]} in depth.",
+                "Cross-check the answer with your class notes.",
+                "Solve a practice problem to confirm understanding.",
+            ]
+    else:
+        # Provide message-aware guidance rather than a generic "re-ask" prompt.
+        if _RX_CODING_MESSAGE.search(message or ""):
+            out["next_steps"] = [
+                "Try running the example in your IDE.",
+                "Modify the example to test edge cases.",
+            ]
+        else:
+            out["next_steps"] = ["Re-ask with a more specific course or topic."]
+    if _short:
+        out["checklist"] = [
+            "Key fact noted",
+            "Source verified",
         ]
     else:
-        out["next_steps"] = ["Re-ask with a more specific course or topic."]
-    out["checklist"] = [
-        "Class notes reviewed",
-        "Source memory verified",
-    ]
+        out["checklist"] = [
+            "Class notes reviewed",
+            "Source memory verified",
+            "Practice problem attempted",
+        ]
     out["confidence"] = confidence
     return out
 
@@ -1887,8 +2273,15 @@ def _build_student_output(intent: str, message: str, answer: str,
                           footprint: dict[str, Any],
                           gate_report: dict[str, Any],
                           degraded: bool,
-                          brief: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    """Compose the canonical `student_output` block for the given intent.
+                          brief: Optional[dict[str, Any]] = None,
+                          persona: Optional["PersonaProfile"] = None,
+                          subintent: str = "") -> dict[str, Any]:
+    """Compose the canonical ``student_output`` block.
+
+    ``intent`` (the workspace) tells us *what the student is working toward*.
+    ``subintent`` tells us *what they are asking right now*.  The output
+    policy is resolved from the (intent, subintent) pair so that a conceptual
+    question inside Exam Prep returns an explanation, not a planner.
 
     When ``brief`` is supplied, the message is a self-contained task brief
     and serves as the primary source of truth: memory-grounding risks are
@@ -1920,21 +2313,68 @@ def _build_student_output(intent: str, message: str, answer: str,
     course = _course_anchor(message, sources, focus_topics)
     upcoming = footprint.get("upcoming_mentions") or []
 
+    # Auto-derive subintent when not explicitly supplied so that direct calls
+    # to this function (e.g. from tests or brief-mode paths) still route
+    # correctly without requiring callers to pass a subintent.
+    effective_subintent = subintent or _detect_subintent(message)
+
+    # Workspaces that bypass subintent routing entirely (their content is
+    # structurally fixed regardless of message phrasing).
+    _policy_applied = False
     if intent == "email_draft":
-        out = _compose_email_draft(message, answer, sources, course, confidence)
-    elif intent == "assignment_help":
-        out = _compose_assignment_help(message, answer, sources, course,
-                                       focus_topics, confidence)
-    elif intent == "study_plan":
-        out = _compose_study_plan(message, course, focus_topics, upcoming, confidence)
-    elif intent == "exam_prep":
-        out = _compose_exam_prep(message, course, focus_topics, upcoming, confidence)
+        out = _compose_email_draft(message, answer, sources, course, confidence,
+                                   persona=persona)
     elif intent == "course_memory":
-        out = _compose_course_memory(message, sources, footprint, focus_topics, confidence)
-    elif intent == "resource_recommendation":
-        out = _compose_resources(message, focus_topics, course, confidence)
+        out = _compose_course_memory(message, sources, footprint, focus_topics, confidence,
+                                     persona=persona)
     else:
-        out = _compose_academic_qa(message, answer, focus_topics, confidence)
+        # For all other intents, resolve output policy from (intent, subintent)
+        # so that the message content governs the response format, not the mode
+        # alone.  This lets a conceptual question inside Exam Prep return an
+        # explanation instead of schedule blocks and checklists.
+        _policy_applied = True
+        policy = _resolve_output_policy(intent, effective_subintent)
+
+        if policy == "planner":
+            out = _compose_exam_prep(message, course, focus_topics, upcoming, confidence,
+                                     persona=persona) if intent == "exam_prep" else \
+                  _compose_study_plan(message, course, focus_topics, upcoming, confidence,
+                                      persona=persona)
+        elif policy == "strategy":
+            # Exam strategy: topic list + priority, no schedule blocks.
+            out = _compose_academic_qa(message, answer, focus_topics, confidence,
+                                       persona=persona)
+            out["title"] = out.get("title") or "Exam Strategy"
+        elif policy == "coding":
+            out = _compose_academic_qa(message, answer, focus_topics, confidence,
+                                       persona=persona)
+        elif policy == "resources":
+            out = _compose_resources(message, focus_topics, course, confidence,
+                                     persona=persona)
+        else:  # "explanation" (default) — and original assignment_help
+            if intent == "assignment_help":
+                out = _compose_assignment_help(message, answer, sources, course,
+                                               focus_topics, confidence, persona=persona)
+            else:
+                out = _compose_academic_qa(message, answer, focus_topics, confidence,
+                                           persona=persona)
+
+    # Composers call _empty_student_output with their own intent label; restore
+    # the workspace intent so callers always see the mode the student is in.
+    out["intent"] = intent
+    out["subintent"] = effective_subintent
+
+    # Enforce output contract: schedule_blocks and checklist are planner-only
+    # fields.  Non-planner composers (academic_qa, etc.) may populate checklist
+    # with generic study steps — clear them so the UI never shows planning
+    # scaffolding for a conceptual or coding answer.
+    # Only applies to intents that went through policy dispatch; email_draft and
+    # course_memory manage their own output structure.
+    if _policy_applied:
+        _resolved = _resolve_output_policy(intent, effective_subintent)
+        if _resolved not in ("planner",):
+            out["schedule_blocks"] = []
+            out["checklist"] = []
 
     # Risks: brief mode replaces memory-grounding warnings with brief-aware
     # wording; non-brief mode merges intent-specific risks with gate-derived
@@ -2136,6 +2576,11 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     except Exception as exc:
         logger.info("PIIMasker failed; using raw input. (%s)", exc)
 
+    # Derive a stable, anonymous user identifier from the optional user_id.
+    user_hash: Optional[str] = None
+    if req.user_id and req.user_id.strip():
+        user_hash = hashlib.sha256(req.user_id.strip().encode("utf-8")).hexdigest()[:16]
+
     degraded_details = {
         "chroma": False, "ontology": False, "gates": False,
         "ollama": False, "footprints": False,
@@ -2158,6 +2603,11 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
             answer = _compose_answer_from_brief(req.message, parsed_brief)
 
     # ── Pipeline / LLM call ─────────────────────────────────────────────────
+    # Subintent is detected here — before run_pipeline — so the pipeline can
+    # use it to decide whether to skip the LLM (blindspot early-exit) or to
+    # allow a tutoring answer even when retrieval returns nothing.
+    _pre_subintent = _detect_subintent(req.message)
+
     if not (is_self_contained and parsed_brief.get("has_brief")):
         try:
             from src.core.schemas import AgentTask, AgentRole
@@ -2166,8 +2616,9 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
                 session_id=f"student-agent-{uuid.uuid4().hex[:8]}",
                 role=AgentRole.STUDENT,
                 masked_input=masked_input,
+                subintent=_pre_subintent,
             )
-            response = run_pipeline(task)
+            response = run_pipeline(task, user_hash=user_hash)
             answer = (response.draft or "").strip()
             redo_log = list(response.redo_log or [])
         except Exception as exc:
@@ -2191,16 +2642,63 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         degraded_details["chroma"] = True
 
     # ── Ontology context ────────────────────────────────────────────────────
+    # Use the query-aware variant so that generic/conceptual messages do not
+    # receive exam/deadline SPARQL triples that would bleed into composers.
+    # This mirrors the guard already applied in student_runner.py:130.
     ontology_block = ""
     try:
-        from src.pipeline.shared import build_ontology_context
-        ontology_block = build_ontology_context()
+        from src.pipeline.shared import build_query_aware_ontology_context
+        ontology_block = build_query_aware_ontology_context(req.message)
     except Exception as exc:
-        logger.warning("build_ontology_context failed: %s", exc)
+        logger.warning("build_query_aware_ontology_context failed: %s", exc)
         degraded_details["ontology"] = True
     ontology_ctx = _split_ontology(ontology_block)
     if not ontology_ctx.get("available"):
         degraded_details["ontology"] = True
+
+    # ── Personal footprint context for gate grounding + persona profiling ──────
+    # One DB call feeds three things: SOURCE C string for the C2 gate context,
+    # persona extraction for adaptive output builders, and the JSONL audit log.
+    # Personal source cards are also appended to `sources` so that `_build_why`
+    # and `_risks_from_gates` correctly report retrieved memory count.
+    personal_gate_ctx = ""
+    persona_profile = None
+    _persona_store_row: Optional[dict] = None   # v0.5: set when store update succeeds
+    if user_hash:
+        try:
+            from src.pipeline.student_runner import _fetch_personal_docs, _format_source_c
+            from src.ingestion.persona_profiler import extract_persona_profile
+            _personal_docs = _fetch_personal_docs(user_hash, masked_input, n_results=5)
+            personal_gate_ctx = _format_source_c(_personal_docs)
+            persona_profile = extract_persona_profile(_personal_docs)
+            # v0.5: persist and EMA-update stored persona with fresh extraction.
+            # Re-assign persona_profile from the stored row so output templates
+            # reflect the running confidence history, not just this one turn.
+            if persona_profile is not None:
+                try:
+                    from src.services.api.persona_store import (
+                        update_persona,
+                        stored_to_persona_profile,
+                        serialize_persona_row,
+                    )
+                    _updated_row = update_persona(user_hash, persona_profile)
+                    _persona_store_row = _updated_row          # capture for response
+                    persona_profile = stored_to_persona_profile(_updated_row)
+                except Exception as _store_exc:
+                    logger.warning("persona_store.update_persona failed: %s", _store_exc)
+                    # persona_profile remains as freshly extracted — safe fallback
+            # Convert personal docs to source cards so grounding counts include
+            # personal footprints, not just the academic namespace.
+            if _personal_docs:
+                for _pdoc in _personal_docs:
+                    _pbody, _pmeta = _clean_snippet(_pdoc)
+                    if _pbody and len(_pbody.strip()) >= 8:
+                        sources.append(_make_source_card(
+                            len(sources) + 1, _pbody,
+                            {**_pmeta, "source_type": "personal_footprint"},
+                        ))
+        except Exception as exc:
+            logger.warning("personal context retrieval failed: %s", exc)
 
     # ── Gate evaluation ─────────────────────────────────────────────────────
     # When a self-contained brief drove the answer, the LLM was not invoked
@@ -2209,12 +2707,17 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     # source of truth (the user's message), not a memory snapshot the
     # answer never depended on.
     raw_gate_report: dict[str, Any] = {}
-    gate_vector_ctx = "" if (is_self_contained and parsed_brief.get("has_brief")) else vector_context
-    gate_is_empty = True if (is_self_contained and parsed_brief.get("has_brief")) else is_empty
+    combined_vector_ctx = vector_context + ("\n" + personal_gate_ctx if personal_gate_ctx else "")
+    gate_vector_ctx = "" if (is_self_contained and parsed_brief.get("has_brief")) else combined_vector_ctx
+    gate_is_empty = (
+        True if (is_self_contained and parsed_brief.get("has_brief"))
+        else (is_empty and not personal_gate_ctx)
+    )
     try:
         from src.gates.evaluator import evaluate_all_gates
         raw_gate_report = evaluate_all_gates(
             answer, gate_vector_ctx, gate_is_empty, "StudentAgent", redo_log,
+            subintent=_pre_subintent,
         )
     except Exception as exc:
         logger.warning("evaluate_all_gates failed: %s", exc)
@@ -2258,12 +2761,16 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         study_output = _build_study_output(
             answer, sources, ontology_ctx, footprint_summary,
             gate_report["overall_confidence"],
+            persona=persona_profile,
         )
     intent = _classify_intent(req.message, req.mode)
+    subintent = _pre_subintent   # already computed before run_pipeline
     student_output = _build_student_output(
         intent, req.message, answer, sources, ontology_ctx,
         footprint_summary, gate_report, degraded,
         brief=parsed_brief if brief_mode else None,
+        persona=persona_profile,
+        subintent=subintent,
     )
     first_next = (study_output.get("suggested_next_steps") or [None])[0]
     if brief_mode:
@@ -2278,6 +2785,7 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         )
     language = _detect_language(answer)
 
+    from src.services.api.persona_store import serialize_persona_row as _srp
     response = {
         "answer":            answer,
         "language_detected": language,
@@ -2291,6 +2799,7 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         "degraded_details":  degraded_details,
         "fallback_mode":     fallback_mode,
         "why":               why,
+        "persona_profile":   _srp(_persona_store_row),   # v0.5: stored persona row
     }
 
     # Persist to workspace history so a page refresh can restore the latest
@@ -2375,6 +2884,61 @@ async def patch_history(item_id: str, req: HistoryStatusPatch) -> dict[str, Any]
 @student_agent_router.get("/api/student/agent/agenda")
 async def get_agenda() -> dict[str, list[dict[str, Any]]]:
     return _build_agenda(_load_history())
+
+
+@student_agent_router.post("/api/student/agent/footprints")
+async def post_footprints(
+    user_id: str = Form(...),
+    footprint_type: str = Form(default="study_notes"),
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    """Ingest a personal study footprint file for *user_id*.
+
+    The file content is PII-masked, chunked, and embedded into the
+    ``persona_student_memory`` ChromaDB collection so subsequent chat
+    requests with the same *user_id* receive personalized SOURCE C context.
+
+    Args (multipart/form-data):
+        user_id:        Student identifier (hashed before storage).
+        footprint_type: study_notes | assignment | preference | behavioral
+        file:           Text file (.txt, .md, .py, etc.)
+
+    Returns:
+        {"ok": true, "chunks_stored": N, "user_hash": "..."}
+    """
+    _valid_types = {"study_notes", "assignment", "preference", "behavioral"}
+    if footprint_type not in _valid_types:
+        raise HTTPException(
+            status_code=400,
+            detail=f"footprint_type must be one of {sorted(_valid_types)}",
+        )
+
+    raw_bytes = await file.read()
+    try:
+        content = raw_bytes.decode("utf-8", errors="replace")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="File must be UTF-8 text.") from exc
+
+    # PII masking
+    try:
+        from src.utils.masker import PIIMasker
+        content = PIIMasker().mask_data(content) or ""
+    except Exception as exc:
+        logger.info("PIIMasker unavailable during footprint ingestion (%s)", exc)
+
+    if not content.strip():
+        raise HTTPException(status_code=400, detail="File is empty after masking.")
+
+    from src.ingestion.footprint_chunker import chunk as do_chunk
+    from src.ingestion.footprint_embedder import embed_and_store, make_user_hash
+
+    user_hash = make_user_hash(user_id)
+    chunks = do_chunk(content, footprint_type)
+    if not chunks:
+        return {"ok": True, "chunks_stored": 0, "user_hash": user_hash}
+
+    stored = embed_and_store(user_hash, chunks, footprint_type)
+    return {"ok": True, "chunks_stored": stored, "user_hash": user_hash}
 
 
 @student_agent_router.post("/api/student/agent/note")

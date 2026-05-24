@@ -35,11 +35,18 @@ from __future__ import annotations
 
 import re
 
+# Subintents that are allowed to answer from LLM training knowledge even when
+# vector memory is empty.  C2 returns a DEGRADED PASS for these so the REDO
+# loop does not block delivery.  All other subintents continue to fail hard.
+_TUTORING_SUBINTENTS_C2: frozenset[str] = frozenset({"concept_explanation", "coding_question"})
+
 
 def check_grounding(
     draft: str,
     vector_context: str,
     vector_empty: bool,
+    *,
+    subintent: str = "",
 ) -> tuple[bool, str, int]:
     """Decide whether `draft` is grounded in `vector_context`.
 
@@ -48,14 +55,25 @@ def check_grounding(
     draft:          the LLM-produced response text to evaluate
     vector_context: raw ChromaDB result block (may contain [*_MASKED] tokens)
     vector_empty:   True when the vector store returned no documents
+    subintent:      fine-grained message classification; tutoring subintents
+                    receive a DEGRADED PASS when memory is empty so delivery
+                    is not blocked — the advisory evidence string surfaces in
+                    gate_report for frontend disclosure.
 
     Exemptions are handled by GATE_POLICY — roles not requiring C2 simply
     never have this function called for them.
 
     Returns (passed, reason_code, overlap_count). See module docstring
     for the full reason_code → message mapping.
+
+    New reason code:
+      "tutoring_pass" → vector empty AND subintent is concept_explanation or
+                        coding_question; DEGRADED PASS — answer from training
+                        knowledge is permitted.
     """
     if vector_empty:
+        if subintent in _TUTORING_SUBINTENTS_C2:
+            return True, "tutoring_pass", 0   # DEGRADED PASS — advisory only
         if "bulamadım" in draft.lower():
             return True, "empty_pass", 0
         return False, "empty_fail", 0

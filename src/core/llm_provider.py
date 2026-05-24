@@ -28,8 +28,10 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-LLM_PROVIDER: str = os.environ.get("LLM_PROVIDER", "ollama").lower()
-LLM_MODEL_OVERRIDE: str = os.environ.get("LLM_MODEL", "")
+# NOT: Bu sabitler get_chat_fn() içinde okunur, modül import anında değil.
+# load_dotenv(override=True) app.py'de çalıştıktan sonra env set edildiğinden
+# modül-level okuma çok erken olur — değişkenler boş gelir.
+# get_chat_fn() her request'te env'i taze okur, bu da runtime override'a izin verir.
 
 
 class _SimpleResponse:
@@ -97,19 +99,27 @@ def get_chat_fn():
     The returned function has the same interface as ollama.chat:
         fn(model="llama3.2", messages=[...]) → response with .message.content
 
+    Env vars are read HERE (at call time), not at module import time.
+    This ensures load_dotenv(override=True) in app.py has already run
+    before the provider is resolved.
+
     Unknown LLM_PROVIDER values fall back to "ollama" so that a misconfigured
     env var never silently breaks the pipeline — a warning is logged instead.
     """
-    provider = LLM_PROVIDER if LLM_PROVIDER in _PROVIDERS else "ollama"
-    if provider != LLM_PROVIDER:
+    # Read env at call time — after load_dotenv() has run in app.py
+    raw_provider = os.environ.get("LLM_PROVIDER", "ollama").lower()
+    model_override = os.environ.get("LLM_MODEL", "")
+
+    provider = raw_provider if raw_provider in _PROVIDERS else "ollama"
+    if provider != raw_provider:
         logger.warning(
             "[LLM_PROVIDER] Unknown provider %r — falling back to 'ollama'.",
-            LLM_PROVIDER,
+            raw_provider,
         )
     backend = _PROVIDERS[provider]
 
     def chat_fn(model: str, messages: list, **kwargs):
-        effective_model = LLM_MODEL_OVERRIDE or model
+        effective_model = model_override or model
         t0 = time.perf_counter()
         result = backend(effective_model, messages, **kwargs)
         logger.debug(

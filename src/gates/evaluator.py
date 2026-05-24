@@ -63,6 +63,8 @@ def gate_c2_memory_grounding(
     draft: str,
     vector_context: str,
     is_empty: bool,
+    *,
+    subintent: str = "",
 ) -> tuple[bool, str]:
     """C2 — Draft must be grounded in the retrieved vector context.
 
@@ -72,12 +74,23 @@ def gate_c2_memory_grounding(
     Exemptions (e.g. DeveloperAgent) are handled by GATE_POLICY in
     src/governance/policy.py — those roles simply do not have C2 in
     their gate list, so this function is never called for them.
+
+    When `subintent` is concept_explanation or coding_question and
+    memory is empty, returns a DEGRADED PASS — the word "DEGRADED" in
+    the evidence string triggers the confidence-penalty logic in
+    gate_result.py automatically.
     """
     passed, reason, overlap_count = _check_c2(
         draft,
         vector_context,
         vector_empty=is_empty,
+        subintent=subintent,
     )
+    if reason == "tutoring_pass":
+        return True, (
+            "C2 DEGRADED PASS — tutoring subintent with empty retrieval; "
+            "answer generated from training knowledge."
+        )
     if reason == "empty_pass":
         return True, "Vector memory empty; BlindSpot disclosure present."
     if reason == "empty_fail":
@@ -230,17 +243,26 @@ def gate_c6_anti_sycophancy(draft: str) -> tuple[bool, str]:
     return False, "ASP violations: " + "; ".join(rendered)
 
 
-def gate_c7_blindspot(draft: str, is_empty: bool) -> tuple[bool, str]:
+def gate_c7_blindspot(
+    draft: str,
+    is_empty: bool,
+    *,
+    subintent: str = "",
+) -> tuple[bool, str]:
     """C7 — Unanswerable queries must carry a BlindSpot disclosure.
 
     Decision logic lives in src.gates.c7_blindspot. This wrapper
     preserves the original English messages byte-for-byte.
 
+    When `subintent` is concept_explanation or coding_question the
+    BlindSpot phrase is not required even when memory is empty —
+    the C2 advisory evidence already discloses the zero-memory state.
+
     Note: student_agent._gate_c7_blindspot uses a different policy
     (both_empty = vector AND ontology empty) and is not wired to this
     shared module — see Step 2.4 audit for details.
     """
-    passed, reason = _check_c7(draft, is_empty)
+    passed, reason = _check_c7(draft, is_empty, subintent=subintent)
     if passed:
         return True, "BlindSpot completeness verified."
     return False, "Empty vector memory but BlindSpot phrase missing."
@@ -287,6 +309,7 @@ def evaluate_all_gates(
     codebase_context: str = "",
     acceptance_criteria: list[str] | None = None,
     agile_payload: dict | None = None,
+    subintent: str = "",
 ) -> dict:
     """
     Execute the gate set defined in GATE_POLICY[agent_role] and return a
@@ -321,7 +344,7 @@ def evaluate_all_gates(
     _gate_dispatch: dict[str, tuple[bool, str]] = {}
 
     if "C2" in role_gates:
-        _gate_dispatch["C2"] = gate_c2_memory_grounding(draft, vector_context, is_empty)
+        _gate_dispatch["C2"] = gate_c2_memory_grounding(draft, vector_context, is_empty, subintent=subintent)
     if "C2_DEV" in role_gates:
         ctx_empty = not codebase_context or not codebase_context.strip()
         _gate_dispatch["C2_DEV"] = gate_c2_dev_grounding(draft, codebase_context, ctx_empty)
@@ -336,7 +359,7 @@ def evaluate_all_gates(
     if "C6" in role_gates:
         _gate_dispatch["C6"] = gate_c6_anti_sycophancy(draft)
     if "C7" in role_gates:
-        _gate_dispatch["C7"] = gate_c7_blindspot(draft, is_empty)
+        _gate_dispatch["C7"] = gate_c7_blindspot(draft, is_empty, subintent=subintent)
     if "A1" in role_gates:
         _gate_dispatch["A1"] = gate_a1_redo_checksum(redo_log)
     if "C8" in role_gates:
@@ -369,6 +392,7 @@ def evaluate_all_gates_rich(
     codebase_context: str = "",
     acceptance_criteria: list[str] | None = None,
     agile_payload: dict | None = None,
+    subintent: str = "",
 ) -> dict:
     """
     Same as evaluate_all_gates() but attaches revision_hint and confidence_score
@@ -394,6 +418,7 @@ def evaluate_all_gates_rich(
         codebase_context=codebase_context,
         acceptance_criteria=acceptance_criteria,
         agile_payload=agile_payload,
+        subintent=subintent,
     )
 
     enriched: dict[str, dict] = {}

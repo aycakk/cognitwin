@@ -638,6 +638,44 @@
       .summary-cards { grid-template-columns: 1fr; }
       .task-grid { grid-template-columns: 1fr; }
     }
+
+    /* ── Persona block (sidebar) ─────────────────────────── */
+    .persona-block { margin: 0.5rem 0.4rem 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .persona-header { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted);
+      padding: 0.45rem 0.75rem; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 0.35rem; }
+    .persona-header:hover { background: var(--bg-card); }
+    #persona-fields { padding: 0.5rem 0.75rem 0.7rem; background: var(--bg-card); }
+    #persona-fields.hidden { display: none; }
+    .persona-label { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 0.45rem; }
+    .persona-label input[type="text"], .persona-label select {
+      display: block; width: 100%; font-size: 0.8rem; background: var(--bg-panel);
+      border: 1px solid var(--border-hi); border-radius: 5px; color: var(--text);
+      padding: 0.25rem 0.4rem; margin-top: 0.15rem; box-sizing: border-box; }
+    .persona-label input[type="file"] { font-size: 0.7rem; color: var(--muted); margin-top: 0.2rem; display: block; }
+    #persona-upload-btn { margin-top: 0.45rem; width: 100%; padding: 0.3rem; font-size: 0.78rem;
+      background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+    #persona-upload-btn:hover { background: var(--accent-2); }
+    #persona-upload-status { font-size: 0.75rem; margin-top: 0.3rem; min-height: 1.1rem; }
+
+    /* ── Compare section ─────────────────────────────────── */
+    .compare-intro { margin-bottom: 1rem; }
+    .compare-intro p { font-size: 0.83rem; color: var(--muted); margin-bottom: 0.7rem; }
+    .compare-intro textarea { width: 100%; background: var(--bg-panel); border: 1px solid var(--border-hi);
+      border-radius: 8px; color: var(--text); padding: 0.6rem; font-size: 0.88rem; resize: vertical;
+      box-sizing: border-box; font-family: inherit; }
+    #compare-run-btn { padding: 0.45rem 1.2rem; background: var(--accent); color: #fff;
+      border: none; border-radius: 7px; font-size: 0.85rem; cursor: pointer; margin-top: 0.4rem; }
+    #compare-run-btn:disabled { opacity: 0.6; cursor: default; }
+    #compare-run-btn:not(:disabled):hover { background: var(--accent-2); }
+    #compare-status { font-size: 0.78rem; color: var(--muted); margin-top: 0.4rem; }
+    .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+    .compare-col { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 1rem; min-width: 0; }
+    .compare-col-header { display: flex; flex-direction: column; gap: 0.3rem;
+      margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+    .compare-col ul { margin: 0.25rem 0 0.6rem 1.1rem; }
+    .compare-col li { font-size: 0.8rem; color: #cbd5e1; padding: 0.08rem 0; }
+    @media (max-width: 720px) { .compare-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -696,7 +734,38 @@
           <span class="nav-icon">🔎</span>
           <span class="sidebar-label">Evidence</span>
         </button>
+        <button class="nav-item" data-section="compare">
+          <span class="nav-icon">⚡</span>
+          <span class="sidebar-label">Compare</span>
+        </button>
       </nav>
+
+      <!-- ── PERSONA BLOCK ─────────────────────────────── -->
+      <div class="persona-block" id="persona-block">
+        <div class="persona-header" id="persona-toggle">
+          🧪 Persona
+          <span id="persona-user-badge" class="pill"
+            style="display:none;font-size:0.68rem;background:#1e1b4b;color:#a78bfa;"></span>
+        </div>
+        <div id="persona-fields" class="hidden">
+          <label class="persona-label">User ID
+            <input type="text" id="persona-user-id" placeholder="alice / bob / …">
+          </label>
+          <label class="persona-label">Footprint type
+            <select id="persona-fp-type">
+              <option value="study_notes">study_notes</option>
+              <option value="assignment">assignment</option>
+              <option value="preference">preference</option>
+              <option value="behavioral">behavioral</option>
+            </select>
+          </label>
+          <label class="persona-label">Upload .txt / .md
+            <input type="file" id="persona-fp-file" accept=".txt,.md">
+          </label>
+          <button id="persona-upload-btn">⬆ Upload footprint</button>
+          <div id="persona-upload-status"></div>
+        </div>
+      </div>
 
       <div class="nav-spacer"></div>
 
@@ -940,6 +1009,45 @@
               <div class="empty-note">Explanation will appear after you ask a question.</div>
             </div>
           </section>
+
+          <section class="panel collapsible collapsed" id="persona-why-panel">
+            <h2 onclick="this.parentElement.classList.toggle('collapsed')">Why Personalized</h2>
+            <div class="panel-body" id="persona-why-body">
+              <div class="empty-note">Personal footprint sources will appear here after a personalized query.</div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ── COMPARE ───────────────────────────────────── -->
+      <div data-when="compare">
+        <div class="compare-intro">
+          <p>
+            Same question, two persona profiles — outputs shown side by side.<br>
+            Upload footprints for <strong>alice</strong> and <strong>bob</strong> via the 🧪 Persona panel first.
+          </p>
+          <textarea id="compare-prompt" rows="3"
+            placeholder="e.g. Make me a study plan for my algorithms exam"></textarea>
+          <div style="display:flex;align-items:center;gap:0.8rem;">
+            <button id="compare-run-btn">▶ Run Compare</button>
+            <span id="compare-status"></span>
+          </div>
+        </div>
+        <div class="compare-grid" id="compare-grid">
+          <div class="compare-col">
+            <div class="compare-col-header">
+              <strong style="color:var(--accent)">Alice</strong>
+              <span class="pill" style="font-size:0.7rem;">short · last_minute · sprint · practice</span>
+            </div>
+            <div id="compare-alice-output"><div class="empty-note">—</div></div>
+          </div>
+          <div class="compare-col">
+            <div class="compare-col-header">
+              <strong style="color:#34d399">Bob</strong>
+              <span class="pill" style="font-size:0.7rem;">detailed · regular · weekly · concept</span>
+            </div>
+            <div id="compare-bob-output"><div class="empty-note">—</div></div>
+          </div>
         </div>
       </div>
 
@@ -967,6 +1075,7 @@
       lastResponse: null,
       relevant: new Set(),
       ignored: new Set(),
+      userId: '',        // set via Persona panel; sent as user_id in chat requests
     };
 
     const MODE_META = {
@@ -1057,6 +1166,7 @@
       new_task:  'New Task',
       activity:  'Activity Story',
       evidence:  'Evidence',
+      compare:   'Compare',
     };
 
     // ── Helpers ────────────────────────────────────────────
@@ -1222,7 +1332,11 @@
         const r = await fetch('/api/student/agent/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: msg, mode: STATE.mode }),
+          body: JSON.stringify({
+            message: msg,
+            mode: STATE.mode,
+            ...(STATE.userId ? { user_id: STATE.userId } : {}),
+          }),
         });
         const data = await r.json();
         STATE.lastResponse = data;
@@ -1256,6 +1370,76 @@
       renderFootprint(data.footprint_summary || {});
       const why = el('why-body');
       if (why) why.textContent = data.why || '';
+      renderPersonaWhy(data);
+    }
+
+    function renderPersonaWhy(data) {
+      const host  = el('persona-why-body');
+      const panel = el('persona-why-panel');
+      if (!host) return;
+
+      const personal = (data.sources || []).filter(s => s.source_type === 'personal_footprint');
+      const pp = data.persona_profile;  // v0.5: stored persona row dict, or null
+
+      if (!personal.length && !pp) {
+        host.innerHTML = '<div class="empty-note">No personal footprint sources used in this answer.</div>';
+        return;
+      }
+
+      let html = '';
+
+      // ── Stored persona profile dimensions ──────────────────────────────────
+      if (pp) {
+        const DIMS = [
+          ['answer_style',   'Answer Style'],
+          ['study_behavior', 'Study Behavior'],
+          ['planning_pref',  'Planning'],
+          ['learning_style', 'Learning Style'],
+        ];
+        html += '<div class="label" style="margin-bottom:0.35rem;">🧠 Stored Persona Profile</div>';
+        html += '<div class="source-card" style="margin-bottom:0.6rem;">';
+        for (const [key, label] of DIMS) {
+          if (pp[key]) {
+            html +=
+              '<div class="kv"><span class="k">' + escapeHtml(label) + ':</span> ' +
+              '<span class="pill">' + escapeHtml(pp[key]) + '</span></div>';
+          }
+        }
+        if (pp.interaction_count !== undefined) {
+          html +=
+            '<div class="kv" style="margin-top:0.3rem;">' +
+            '<span class="k">Sessions:</span> <span>' + escapeHtml(String(pp.interaction_count)) + '</span></div>';
+        }
+        if (pp.last_updated) {
+          html +=
+            '<div class="kv"><span class="k">Last updated:</span> ' +
+            '<span style="font-size:0.78rem;color:#9ca3af;">' + escapeHtml(pp.last_updated) + '</span></div>';
+        }
+        html += '</div>';
+      }
+
+      // ── Why text ────────────────────────────────────────────────────────────
+      if (data.why) {
+        html += '<div class="kv" style="margin-bottom:0.7rem;">' + escapeHtml(data.why) + '</div>';
+      }
+
+      // ── Personal footprint source cards ─────────────────────────────────────
+      if (personal.length) {
+        html += '<div class="label" style="margin-bottom:0.35rem;">Personal footprint sources (' + personal.length + ')</div>';
+        personal.forEach(src => {
+          const meta = ['<span class="pill" style="background:#1e1b4b;color:#a78bfa;">personal_footprint</span>'];
+          if (src.timestamp)       meta.push('<span class="pill">' + escapeHtml(src.timestamp) + '</span>');
+          if (src.course_or_topic) meta.push('<span class="pill">' + escapeHtml(src.course_or_topic) + '</span>');
+          html +=
+            '<div class="source-card" style="margin-top:0.4rem;">' +
+              '<div class="source-meta">' + meta.join('') + '</div>' +
+              '<div style="font-size:0.82rem;">' + escapeHtml(src.snippet || '') + '</div>' +
+            '</div>';
+        });
+      }
+
+      host.innerHTML = html;
+      if (panel && (personal.length || pp)) panel.classList.remove('collapsed');
     }
 
     // ── Student Output (intent-aware) ─────────────────────────
@@ -1781,6 +1965,116 @@
         ).join('') + '</ul>';
       }
       return '';
+    }
+
+    // ── Persona panel ─────────────────────────────────────
+    el('persona-toggle').addEventListener('click', () => {
+      el('persona-fields').classList.toggle('hidden');
+    });
+
+    el('persona-user-id').addEventListener('input', e => {
+      STATE.userId = e.target.value.trim();
+      const badge = el('persona-user-badge');
+      if (STATE.userId) { badge.textContent = STATE.userId; badge.style.display = 'inline'; }
+      else { badge.style.display = 'none'; }
+    });
+
+    el('persona-upload-btn').addEventListener('click', async () => {
+      const userId = el('persona-user-id').value.trim();
+      const file   = el('persona-fp-file').files[0];
+      const fpType = el('persona-fp-type').value;
+      const status = el('persona-upload-status');
+      if (!userId) { status.textContent = '⚠ Enter a User ID first.'; return; }
+      if (!file)   { status.textContent = '⚠ Select a file first.'; return; }
+      status.textContent = 'Uploading…';
+      const fd = new FormData();
+      fd.append('user_id', userId);
+      fd.append('footprint_type', fpType);
+      fd.append('file', file);
+      try {
+        const r    = await fetch('/api/student/agent/footprints', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (r.ok && data.ok) {
+          status.innerHTML =
+            '<span style="color:var(--ok)">✓ ' + data.chunks_stored +
+            ' chunk(s) stored' +
+            (data.user_hash ? ' <span style="color:var(--faint)">(hash: ' + escapeHtml(data.user_hash) + ')</span>' : '') +
+            '</span>';
+          STATE.userId = userId;
+          el('persona-user-badge').textContent = userId;
+          el('persona-user-badge').style.display = 'inline';
+        } else {
+          status.innerHTML =
+            '<span style="color:var(--bad)">✗ ' +
+            escapeHtml(data.detail || data.error || 'Upload failed') + '</span>';
+        }
+      } catch (err) {
+        status.innerHTML =
+          '<span style="color:var(--bad)">✗ Network error: ' + escapeHtml(err.message) + '</span>';
+      }
+    });
+
+    // ── Compare mode ──────────────────────────────────────
+    el('compare-run-btn').addEventListener('click', async () => {
+      const prompt = el('compare-prompt').value.trim();
+      if (!prompt) return;
+      const btn    = el('compare-run-btn');
+      const status = el('compare-status');
+      btn.disabled = true;
+      status.textContent = 'Running Alice and Bob…';
+      el('compare-alice-output').innerHTML = '<div class="empty-note">Loading…</div>';
+      el('compare-bob-output').innerHTML   = '<div class="empty-note">Loading…</div>';
+
+      // Default to study_plan for compare so schedule_blocks appear
+      const mode = (STATE.mode && STATE.mode !== 'ask') ? STATE.mode : 'study_plan';
+      const call = uid => fetch('/api/student/agent/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: prompt, mode, user_id: uid }),
+      }).then(r => r.json()).catch(e => ({ _err: e.message }));
+
+      const [aliceData, bobData] = await Promise.all([call('alice'), call('bob')]);
+      btn.disabled = false;
+      status.textContent = '';
+      el('compare-alice-output').innerHTML = renderCompareOutput(aliceData);
+      el('compare-bob-output').innerHTML   = renderCompareOutput(bobData);
+    });
+
+    function renderCompareOutput(data) {
+      if (data._err) return '<div style="color:var(--bad);font-size:0.82rem;">Error: ' + escapeHtml(data._err) + '</div>';
+      const out      = data.student_output || {};
+      const personal = (data.sources || []).filter(s => s.source_type === 'personal_footprint');
+      const bul = arr => (arr || []).map(x => '<li>' + escapeHtml(x) + '</li>').join('') || '<li class="empty-note">—</li>';
+
+      let html = '';
+      if (out.title)
+        html += '<div style="font-weight:600;font-size:0.95rem;margin-bottom:0.4rem;">' + escapeHtml(out.title) + '</div>';
+      if (out.summary)
+        html += '<div style="font-size:0.83rem;margin-bottom:0.7rem;color:var(--muted);">' + escapeHtml(out.summary) + '</div>';
+      if ((out.schedule_blocks || []).length)
+        html += '<div class="label">Schedule</div><ul>' + bul(out.schedule_blocks) + '</ul>';
+      if ((out.next_steps || []).length)
+        html += '<div class="label">Next steps</div><ul>' + bul(out.next_steps) + '</ul>';
+      if ((out.checklist || []).length)
+        html += '<div class="label">Checklist</div><ul>' + bul(out.checklist) + '</ul>';
+      if ((out.risks || []).length)
+        html += '<div class="label" style="color:var(--warn);">Risks</div><ul>' +
+          (out.risks || []).map(r => '<li>⚠ ' + escapeHtml(r) + '</li>').join('') + '</ul>';
+      if (data.why)
+        html +=
+          '<details style="margin-top:0.5rem;">' +
+            '<summary style="font-size:0.72rem;color:var(--faint);cursor:pointer;text-transform:uppercase;letter-spacing:0.06em;">Why personalized</summary>' +
+            '<div style="font-size:0.8rem;color:var(--muted);padding-top:0.3rem;">' + escapeHtml(data.why) + '</div>' +
+          '</details>';
+      if (personal.length) {
+        html += '<div class="label" style="margin-top:0.5rem;color:var(--accent);">Personal sources (' + personal.length + ')</div>';
+        personal.forEach(s => {
+          const snip = (s.snippet || '').slice(0, 120);
+          html += '<div style="font-size:0.76rem;color:var(--muted);margin-top:0.2rem;">• ' +
+            escapeHtml(snip) + (s.snippet && s.snippet.length > 120 ? '…' : '') + '</div>';
+        });
+      }
+      return html || '<div class="empty-note">No output returned.</div>';
     }
 
     // ── Init ──────────────────────────────────────────────

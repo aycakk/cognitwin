@@ -20,12 +20,21 @@ services:
       # via Docker networking (http://cognitwin-api:8011/v1/) and is unaffected.
       # Use http://localhost:8600 for direct host-side access to the API.
       - "8600:8011"
+    env_file:
+      - path: .env
+        required: false   # .env yoksa sessizce geç (CI/CD ortamları için)
     environment:
       OLLAMA_HOST: "http://ollama:11434"
       # Centralised model selection. Override by exporting OLLAMA_MODEL=...
       # before `docker compose up` (e.g. OLLAMA_MODEL=llama3.2:1b for the
       # smaller/faster model). Read by src/core/llm_config.DEFAULT_MODEL.
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2}"
+      # LLM provider experiment layer — .env'den gelir, yoksa ollama default
+      LLM_PROVIDER: "${LLM_PROVIDER:-ollama}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
     volumes:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs

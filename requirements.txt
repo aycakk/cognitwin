@@ -2,9 +2,10 @@
 fastapi==0.115.0
 uvicorn[standard]==0.34.0
 
-# LLM — Ollama runtime
+# LLM — Ollama runtime + cloud providers (experiment layer)
 ollama==0.4.7
 openai==1.68.0
+anthropic==0.104.1
 
 # Ontology & symbolic AI
 owlready2==0.47
@@ -25,3 +26,5 @@ numpy==2.0.2
 google-api-python-client
 google-auth-oauthlib
 google-auth-httplib2
+
+python-multipart

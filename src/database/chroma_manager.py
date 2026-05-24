@@ -4,6 +4,7 @@ import json
 import uuid
 import chromadb
 from datetime import datetime
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -17,10 +18,56 @@ os.environ["CHROMA_TELEMETRY"] = "False"
 # existing ChromaDB data on disk is found without migration.
 # ---------------------------------------------------------------------------
 NAMESPACE_MAP: dict[str, str] = {
-    "academic":  "academic_memory",   # student path — original collection name
-    "developer": "developer_memory",  # developer path — isolated from student data
-    "agile":     "agile_memory",      # future scrum/agile documents
+    "academic":        "academic_memory",        # student path — original collection name
+    "developer":       "developer_memory",       # developer path — isolated from student data
+    "agile":           "agile_memory",           # future scrum/agile documents
+    "persona_student": "persona_student_memory", # per-student personal footprints (user_hash filtered)
 }
+
+# ---------------------------------------------------------------------------
+# Namespaces that use Ollama for embeddings.
+#
+# ChromaDB's DefaultEmbeddingFunction downloads an ONNX sentence-transformer
+# model from HuggingFace on first use.  In Docker that download fails (DNS
+# blocked / no internet) with "Name or service not known" or a read timeout.
+#
+# For the persona_student namespace we pre-compute embeddings via the local
+# Ollama service (already running inside Docker) and pass them explicitly to
+# both .add() and .query() so ChromaDB never touches its default embedder.
+# ---------------------------------------------------------------------------
+_OLLAMA_NAMESPACES: frozenset[str] = frozenset({"persona_student"})
+
+# Ollama host is injected via the OLLAMA_HOST env var in docker-compose.yml.
+# Falls back to localhost for local development.
+_OLLAMA_HOST: str = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+_OLLAMA_MODEL: str = os.environ.get("OLLAMA_MODEL", "llama3.2")
+
+
+def _embed_with_ollama(texts: list[str]) -> Optional[list[list[float]]]:
+    """Return Ollama embeddings for *texts*, one vector per text.
+
+    Uses the OLLAMA_HOST and OLLAMA_MODEL env vars (same values the chat
+    pipeline uses).  Returns None on any failure so callers can fall back
+    or surface a clear error.
+    """
+    try:
+        import ollama as _ollama  # lazy import — not available in test env
+        client = _ollama.Client(host=_OLLAMA_HOST)
+        vectors: list[list[float]] = []
+        for text in texts:
+            resp = client.embeddings(model=_OLLAMA_MODEL, prompt=text)
+            # ollama 0.4.x returns an object with .embedding or a dict
+            if hasattr(resp, "embedding"):
+                vectors.append(list(resp.embedding))
+            else:
+                vectors.append(list(resp["embedding"]))
+        return vectors
+    except Exception as exc:
+        logger.warning(
+            "[CHROMA] Ollama embedding failed (host=%r model=%r): %s",
+            _OLLAMA_HOST, _OLLAMA_MODEL, exc,
+        )
+        return None
 
 
 class ChromaManager:
@@ -34,6 +81,8 @@ class ChromaManager:
       "academic"  → academic_memory   (student path; historical name preserved)
       "developer" → developer_memory  (developer path)
       "agile"     → agile_memory      (scrum / agile path)
+      "persona_student" → persona_student_memory
+                    (personal footprints; Ollama embeddings; user_hash filtered)
 
     All legacy call-sites that use add_academic_info() and query_memory()
     continue to work unchanged — they implicitly use the "academic" namespace.
@@ -87,6 +136,10 @@ class ChromaManager:
             )
         if namespace not in self._collections:
             col_name = NAMESPACE_MAP[namespace]
+            # All collections are created identically — no embedding_function
+            # argument so ChromaDB uses its default.  For _OLLAMA_NAMESPACES
+            # we always pass explicit embeddings= / query_embeddings= in the
+            # add / query methods, so the default EF is never actually invoked.
             self._collections[namespace] = self.client.get_or_create_collection(
                 name=col_name
             )
@@ -96,10 +149,17 @@ class ChromaManager:
         self,
         text: str,
         namespace: str,
-        metadata: dict | None = None,
-        doc_id: str | None = None,
+        metadata: Optional[dict] = None,
+        doc_id: Optional[str] = None,
     ) -> None:
-        """Add *text* to the collection for *namespace*."""
+        """Add *text* to the collection for *namespace*.
+
+        For namespaces in _OLLAMA_NAMESPACES (currently 'persona_student'),
+        embeddings are pre-computed via Ollama and passed explicitly so that
+        ChromaDB's default ONNX embedder is never invoked.  Raises RuntimeError
+        if Ollama embedding fails — the caller (embed_and_store) catches it and
+        logs the error in the JSONL audit trail.
+        """
         if metadata is None:
             metadata = {}
         if doc_id is None:
@@ -108,29 +168,97 @@ class ChromaManager:
         safe_metadata: dict = {}
         for k, v in metadata.items():
             if v is not None and isinstance(v, (str, int, float, bool)):
-                safe_metadata[str(k)] = v
+                # ChromaDB 0.6.3 rejects Python bool values even though bool is
+                # a subclass of int.  Convert explicitly before storing.
+                safe_metadata[str(k)] = int(v) if isinstance(v, bool) else v
             else:
                 safe_metadata[str(k)] = str(v)
 
-        self.get_collection(namespace).add(
-            documents=[text],
-            metadatas=[safe_metadata],
-            ids=[doc_id],
-        )
+        if namespace in _OLLAMA_NAMESPACES:
+            vectors = _embed_with_ollama([text])
+            if vectors is None:
+                raise RuntimeError(
+                    f"Ollama embedding unavailable for namespace={namespace!r}. "
+                    f"Check that Ollama is running at {_OLLAMA_HOST!r}."
+                )
+            self.get_collection(namespace).add(
+                documents=[text],
+                embeddings=vectors,   # shape: [[float, ...]]
+                metadatas=[safe_metadata],
+                ids=[doc_id],
+            )
+        else:
+            self.get_collection(namespace).add(
+                documents=[text],
+                metadatas=[safe_metadata],
+                ids=[doc_id],
+            )
 
     def query_by_namespace(
         self,
         question: str,
         namespace: str,
         n_results: int = 10,
-    ) -> list[str]:
-        """Query the collection for *namespace* and return matching documents."""
+        where: Optional[dict] = None,
+        include_distances: bool = False,
+    ) -> "list[str] | list[tuple[str, float]]":
+        """Query the collection for *namespace* and return matching documents.
+
+        For namespaces in _OLLAMA_NAMESPACES the query embedding is computed
+        via Ollama and passed as query_embeddings= so ChromaDB never calls
+        its default embedder.  Falls back to query_texts= if Ollama is
+        temporarily unavailable (best-effort; will likely return no results
+        for a collection seeded with Ollama vectors).
+
+        *where* is an optional ChromaDB metadata filter dict, e.g.
+        ``{"user_hash": "abc123"}`` to restrict results to one student's
+        personal footprints.
+
+        *include_distances* — when True, return ``list[tuple[str, float]]``
+        (document, distance) instead of ``list[str]``.  Distance semantics
+        depend on the collection's embedding space: lower = more similar.
+        Callers can use this for relevance filtering without a second query.
+        Existing callers that omit this flag continue to receive ``list[str]``.
+        """
         try:
-            results = self.get_collection(namespace).query(
-                query_texts=[question],
-                n_results=n_results,
-            )
-            return results.get("documents", [[]])[0] or []
+            collection = self.get_collection(namespace)
+            total = collection.count()
+            if total == 0:
+                return []
+            # Clamp n_results to actual collection size so ChromaDB doesn't
+            # raise when the requested count exceeds the number of stored docs.
+            safe_n = min(n_results, total)
+
+            kwargs: dict = {"n_results": safe_n}
+            if where:
+                kwargs["where"] = where
+            if include_distances:
+                kwargs["include"] = ["documents", "distances"]
+
+            if namespace in _OLLAMA_NAMESPACES:
+                vectors = _embed_with_ollama([question])
+                if vectors is not None:
+                    kwargs["query_embeddings"] = vectors
+                else:
+                    # Ollama temporarily down — fall back; may return empty
+                    logger.warning(
+                        "[CHROMA] Falling back to query_texts for ns=%r "
+                        "(Ollama embedding unavailable)",
+                        namespace,
+                    )
+                    kwargs["query_texts"] = [question]
+            else:
+                kwargs["query_texts"] = [question]
+
+            results = collection.query(**kwargs)
+            docs = results.get("documents", [[]])[0] or []
+            if include_distances:
+                dists = results.get("distances", [[]])[0] or []
+                # Pad with 1.0 if ChromaDB omits distances for any reason
+                if len(dists) < len(docs):
+                    dists = dists + [1.0] * (len(docs) - len(dists))
+                return list(zip(docs, dists))
+            return docs
         except Exception as exc:
             logger.warning("[CHROMA] query_by_namespace error (ns=%r): %s", namespace, exc)
             return []

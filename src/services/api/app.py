@@ -1,6 +1,9 @@
 import logging
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
+load_dotenv(override=True)  # .env → LLM_PROVIDER, ANTHROPIC_API_KEY vb.; shell env'i ezer
+
 from fastapi import FastAPI, HTTPException
 
 from src.services.api.routes import router

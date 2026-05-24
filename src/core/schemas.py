@@ -68,6 +68,13 @@ class AgentTask:
     # Classified intent label (e.g. "sprint_status", "code_review").
     intent:         str                  = ""
 
+    # Fine-grained classification of *what the user is asking right now*,
+    # independent of the workspace mode.  Set by the route handler before
+    # calling run_pipeline so the pipeline can adapt early-exit behaviour.
+    # Values: concept_explanation | coding_question | planning_request |
+    #         exam_strategy | resource_request | "" (unknown / not set).
+    subintent:      str                  = ""
+
     # Arbitrary context dict (codebase snippets, sprint state, etc.)
     context:        dict[str, Any]       = field(default_factory=dict)
 

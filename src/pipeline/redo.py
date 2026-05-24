@@ -154,11 +154,13 @@ def run_redo_loop(
             ), True
 
         active_redo_id = _open_redo(redo_log, first_fail, fail_ev)
+        # P3: REDO instruction must not name gate codes or expose evidence text.
+        # The LLM cannot "fix" a gate failure by reading evidence strings —
+        # it can only follow behavioral instructions.  Exposing gate codes
+        # (C2, BLOKLANDI) teaches the LLM to echo governance vocabulary.
         redo_instruction = (
-            f"[REDO TRIGGERED — Gate {first_fail} FAILED]\n"
-            f"Evidence: {fail_ev}\n"
-            "Revise your previous draft to fix the failing dimension.\n"
-            "Rules: Do NOT hallucinate. Do NOT unmask PII. "
+            "Önceki yanıtın kabul edilmedi. Lütfen tekrar yanıtla.\n"
+            "Kural: Tahmin etme. Kişisel veri ifşa etme.\n"
             + redo_rules
         )
         redo_resp = chat_fn(
