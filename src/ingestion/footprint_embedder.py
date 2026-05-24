@@ -120,3 +120,73 @@ def embed_and_store(
         "error": error_msg,
     })
     return stored
+
+
+def update_feedback_score(user_hash: str, doc_ids: list[str], delta: int) -> int:
+    """Patch the feedback_score metadata on existing ChromaDB documents.
+
+    Does NOT re-embed — metadata-only update via ChromaDB collection.update().
+    Clamps the resulting score to [-20, +20] (defined in metadata schema).
+
+    Args:
+        user_hash:  Owner of the footprint chunks.
+        doc_ids:    List of ChromaDB document IDs to update.
+        delta:      Score change (+1 accept, -2 reject).
+
+    Returns:
+        Number of documents successfully updated.
+    """
+    if not doc_ids:
+        return 0
+
+    try:
+        from src.database.chroma_manager import db_manager
+        col = db_manager.get_collection("persona_student")
+    except Exception as exc:
+        logger.error("[FEEDBACK] ChromaManager unavailable: %s", exc)
+        return 0
+
+    updated = 0
+    for doc_id in doc_ids:
+        try:
+            result = col.get(ids=[doc_id], include=["metadatas"])
+            if not result["ids"]:
+                continue
+            meta = dict(result["metadatas"][0])
+            old_score = int(meta.get("feedback_score", 0))
+            new_score = max(-20, min(20, old_score + delta))
+            meta["feedback_score"] = new_score
+            col.update(ids=[doc_id], metadatas=[meta])
+            updated += 1
+        except Exception as exc:
+            logger.warning("[FEEDBACK] Failed to update doc_id=%s: %s", doc_id, exc)
+
+    logger.info(
+        "[FEEDBACK] user_hash=%r delta=%+d docs_updated=%d/%d",
+        user_hash, delta, updated, len(doc_ids),
+    )
+    return updated
+
+
+def get_recent_doc_ids(user_hash: str, n: int = 5) -> list[str]:
+    """Return the most recently uploaded doc IDs for *user_hash*.
+
+    Used by the feedback endpoint to find which chunks to update when
+    no explicit doc_ids are provided (message_id → last-session chunks).
+    """
+    try:
+        from src.database.chroma_manager import db_manager
+        col = db_manager.get_collection("persona_student")
+        result = col.get(
+            where={"user_hash": user_hash},
+            include=["metadatas"],
+        )
+        if not result["ids"]:
+            return []
+        # Pair ids with uploaded_at, sort descending, return top n
+        pairs = list(zip(result["ids"], result["metadatas"]))
+        pairs.sort(key=lambda x: x[1].get("uploaded_at", ""), reverse=True)
+        return [doc_id for doc_id, _ in pairs[:n]]
+    except Exception as exc:
+        logger.warning("[FEEDBACK] get_recent_doc_ids failed: %s", exc)
+        return []

@@ -942,6 +942,13 @@
               <div class="lang-note" id="lang-note" style="display:none;">
                 Answer rendered in Turkish (model default).
               </div>
+              <!-- Feedback row — shown after every response -->
+              <div id="feedback-row" style="display:none; align-items:center; gap:0.5rem; margin:0.4rem 0 0.2rem;">
+                <span style="font-size:0.8rem; color:var(--muted, #888);">Bu yanıt yararlı mıydı?</span>
+                <button id="feedback-up"   title="Yararlıydı"      onclick="sendFeedback(true)"  style="background:none;border:1px solid #4caf50;border-radius:4px;padding:0.15rem 0.5rem;cursor:pointer;font-size:1rem;">👍</button>
+                <button id="feedback-down" title="Yararlı değildi" onclick="sendFeedback(false)" style="background:none;border:1px solid #e53935;border-radius:4px;padding:0.15rem 0.5rem;cursor:pointer;font-size:1rem;">👎</button>
+                <span id="feedback-status" style="font-size:0.75rem; color:var(--muted, #888);"></span>
+              </div>
               <div class="actions" id="action-row" style="display:none;">
                 <button class="action-btn" data-act="checklist">Create study checklist</button>
                 <button class="action-btn" data-act="summarize">Summarize sources</button>
@@ -1357,10 +1364,48 @@
       el('lang-note').style.display = (data.language_detected === 'tr') ? 'block' : 'none';
       el('action-row').style.display = 'flex';
 
+      // Show feedback row; reset status
+      const fbRow = el('feedback-row');
+      if (fbRow) {
+        fbRow.style.display = 'flex';
+        el('feedback-status').textContent = '';
+        el('feedback-up').disabled = false;
+        el('feedback-down').disabled = false;
+      }
+      // Store session_id for feedback attribution
+      window._lastSessionId = data.session_id || '';
+
       renderDegraded(data);
       renderEvidencePanels(data);
       renderStudentOutput(data.student_output || {});
       renderStudyOutput(data.study_output || {});
+    }
+
+    async function sendFeedback(accepted) {
+      const userId = STATE.userId || '';
+      if (!userId) { el('feedback-status').textContent = 'User ID gerekli.'; return; }
+      el('feedback-up').disabled = true;
+      el('feedback-down').disabled = true;
+      el('feedback-status').textContent = '…';
+      try {
+        const resp = await fetch('/api/student/agent/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_id: userId,
+            message_id: window._lastSessionId || '',
+            accepted: accepted,
+            comment: '',
+          }),
+        });
+        if (resp.ok) {
+          el('feedback-status').textContent = accepted ? '✓ Teşekkürler!' : '✓ Kaydedildi.';
+        } else {
+          el('feedback-status').textContent = 'Hata (' + resp.status + ')';
+        }
+      } catch (err) {
+        el('feedback-status').textContent = 'Bağlantı hatası.';
+      }
     }
 
     function renderEvidencePanels(data) {

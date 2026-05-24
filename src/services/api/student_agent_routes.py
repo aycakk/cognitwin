@@ -2914,10 +2914,42 @@ async def post_footprints(
         )
 
     raw_bytes = await file.read()
-    try:
-        content = raw_bytes.decode("utf-8", errors="replace")
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail="File must be UTF-8 text.") from exc
+    filename_lower = (file.filename or "").lower()
+
+    # File-type extraction: PDF → pdfplumber, DOCX → python-docx, else UTF-8 text
+    if filename_lower.endswith(".pdf"):
+        try:
+            import io
+            import pdfplumber  # noqa: PLC0415
+            with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
+                pages = [p.extract_text() or "" for p in pdf.pages]
+            content = "\n\n".join(pages)
+        except ImportError:
+            raise HTTPException(
+                status_code=422,
+                detail="PDF support requires pdfplumber. Run: pip install pdfplumber",
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {exc}") from exc
+    elif filename_lower.endswith(".docx"):
+        try:
+            import io
+            from docx import Document  # noqa: PLC0415
+            doc = Document(io.BytesIO(raw_bytes))
+            content = "\n\n".join(p.text for p in doc.paragraphs if p.text.strip())
+        except ImportError:
+            raise HTTPException(
+                status_code=422,
+                detail="DOCX support requires python-docx. Run: pip install python-docx",
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not parse DOCX: {exc}") from exc
+    else:
+        # Plain text / Markdown / Python / etc.
+        try:
+            content = raw_bytes.decode("utf-8", errors="replace")
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="File must be UTF-8 text.") from exc
 
     # PII masking
     try:
@@ -2967,3 +2999,69 @@ async def post_note(req: NoteRequest) -> dict[str, Any]:
         logger.warning("Failed to write student note: %s", exc)
         raise HTTPException(status_code=500, detail="Could not persist note.") from exc
     return {"ok": True, "id": note["id"]}
+
+
+# ── Feedback endpoint ──────────────────────────────────────────────────────────
+
+class FeedbackRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    message_id: str = Field(default="", description="session_id or stable response ID")
+    accepted: bool
+    comment: str = Field(default="", max_length=500)
+
+
+@student_agent_router.post("/api/student/agent/feedback")
+async def post_feedback(req: FeedbackRequest) -> dict[str, Any]:
+    """Record user accept/reject feedback for the last StudentAgent response.
+
+    Updates ChromaDB metadata (feedback_score) on the most recent personal
+    footprint chunks for this user.  Does NOT re-embed — metadata patch only.
+
+    Args (JSON):
+        user_id:    Student identifier (hashed before any DB access).
+        message_id: Session or response ID (used for log correlation).
+        accepted:   True = helpful, False = not helpful.
+        comment:    Optional free-text note (not stored raw — only presence logged).
+
+    Returns:
+        {"ok": true, "feedback_score_delta": int, "docs_updated": int, "persona_updated": bool}
+    """
+    from src.ingestion.footprint_embedder import (
+        make_user_hash,
+        update_feedback_score,
+        get_recent_doc_ids,
+    )
+    from src.ingestion.persona_log import log_feedback
+
+    user_hash = make_user_hash(req.user_id)
+    delta = +1 if req.accepted else -2
+
+    # Find the most recent footprint chunks for this user to update
+    doc_ids = get_recent_doc_ids(user_hash, n=5)
+    docs_updated = update_feedback_score(user_hash, doc_ids, delta) if doc_ids else 0
+
+    # Persona contradiction signal: on rejection, loosen confidence on
+    # high-confidence dimensions so the EMA can recalibrate next interaction.
+    persona_updated = False
+    if not req.accepted and doc_ids:
+        try:
+            from src.services.api.persona_store import nudge_confidence_down  # noqa: PLC0415
+            persona_updated = nudge_confidence_down(user_hash)
+        except Exception as exc:
+            logger.warning("[FEEDBACK] persona confidence reset failed: %s", exc)
+
+    log_feedback(
+        user_hash=user_hash,
+        message_id=req.message_id or "unknown",
+        accepted=req.accepted,
+        docs_updated=docs_updated,
+        persona_updated=persona_updated,
+        comment=req.comment,
+    )
+
+    return {
+        "ok": True,
+        "feedback_score_delta": delta,
+        "docs_updated": docs_updated,
+        "persona_updated": persona_updated,
+    }

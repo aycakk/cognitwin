@@ -59,3 +59,29 @@ def append_log(filename: str, record: dict) -> None:
             fh.write(line + "\n")
     except Exception as exc:  # noqa: BLE001
         _logger.warning("[PERSONA_LOG] Failed to write %s: %s", filename, exc)
+
+
+def log_feedback(
+    user_hash: str,
+    message_id: str,
+    accepted: bool,
+    docs_updated: int,
+    persona_updated: bool,
+    comment: str = "",
+) -> None:
+    """Append one feedback event to feedback.jsonl.
+
+    Rules:
+    - Never log raw comment text if it contains PII (caller's responsibility).
+    - Never log raw user_id — only user_hash.
+    """
+    append_log("feedback.jsonl", {
+        "timestamp": now_iso(),
+        "event": "student_feedback",
+        "user_hash": user_hash,
+        "message_id": message_id,
+        "accepted": accepted,
+        "docs_updated": docs_updated,
+        "persona_updated": persona_updated,
+        "has_comment": bool(comment),
+    })

@@ -299,6 +299,40 @@ def stored_to_persona_profile(row: dict) -> "PersonaProfile":
     )
 
 
+def nudge_confidence_down(user_hash: str, threshold: float = 0.7, decay: float = 0.15) -> bool:
+    """Lower confidence on dimensions above *threshold* by *decay*.
+
+    Called by the feedback endpoint on rejection to allow EMA to re-learn.
+    Thread-safe.  Returns True if at least one dimension was adjusted.
+    """
+    dims = ("answer_style", "study_behavior", "planning_pref", "learning_style")
+    with _lock:
+        _ensure_dir()
+        conn = _get_conn()
+        _ensure_table(conn)
+        row = conn.execute(
+            "SELECT * FROM persona_profiles WHERE user_hash = ?", (user_hash,)
+        ).fetchone()
+        if row is None:
+            return False
+        stored = _row_to_dict(row)
+        set_clauses, params = [], []
+        for dim in dims:
+            conf_key = f"{dim}_conf"
+            if stored.get(conf_key, 0.5) > threshold:
+                new_conf = round(max(0.5, stored[conf_key] - decay), 3)
+                set_clauses.append(f"{conf_key} = ?")
+                params.append(new_conf)
+        if not set_clauses:
+            return False
+        conn.execute(
+            f"UPDATE persona_profiles SET {', '.join(set_clauses)} WHERE user_hash = ?",
+            params + [user_hash],
+        )
+        conn.commit()
+    return True
+
+
 def serialize_persona_row(row: Optional[dict]) -> Optional[dict]:
     """Return a JSON-safe subset of a stored row for the API response.
 
