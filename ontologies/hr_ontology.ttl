@@ -1,0 +1,740 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix cog:  <http://cognitwin.ai/ontology#> .
+@prefix hr:   <http://cognitwin.ai/hr#> .
+@base <http://cognitwin.ai/hr#> .
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  CogniTwin Recruitment HR Ontology  v2.0
+#
+#  Domain  : Recruitment / Talent Acquisition
+#  Scope   : From job requisition opening to candidate hire/reject decision.
+#            Explicitly excludes payroll, leave, performance, employee relations.
+#
+#  Purpose :
+#    1. Ground the Recruitment HR Agent in a structured recruitment vocabulary.
+#    2. Provide controlled vocabularies for intent detection and evaluation.
+#    3. Support future Validator/QA Agent via evidence and risk signal classes.
+#    4. Enable Agent Factory comparison via explicit process stage taxonomy.
+#
+#  Namespace : hr: <http://cognitwin.ai/hr#>
+#  Authors   : CogniTwin HR Team — hr-ilayda branch
+# ═══════════════════════════════════════════════════════════════════════════════
+
+<http://cognitwin.ai/hr>
+    rdf:type owl:Ontology ;
+    rdfs:label "CogniTwin Recruitment HR Ontology"@en ,
+               "CogniTwin İşe Alım İK Ontolojisi"@tr ;
+    rdfs:comment "Recruitment / talent-acquisition domain ontology. Covers the full pipeline from job requisition to hire/reject decision. Payroll, leave, performance management and employee relations are intentionally out of scope."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 1 — CORE ACTOR CLASSES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:Recruiter
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Person ;
+    rdfs:label "Recruiter"@en , "İşe Alım Uzmanı"@tr ;
+    rdfs:comment "Person who owns the recruitment pipeline: sources candidates, evaluates CVs, coordinates interviews, and makes shortlist decisions."@en .
+
+hr:HiringManager
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Person ;
+    rdfs:label "Hiring Manager"@en , "İşe Alan Yönetici"@tr ;
+    rdfs:comment "Business-unit manager who raises the hiring need and approves the final hire decision."@en .
+
+hr:Candidate
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Person ;
+    rdfs:label "Candidate"@en , "Aday"@tr ;
+    rdfs:comment "External person applying for or being considered for a role."@en .
+
+hr:InterviewPanelMember
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Person ;
+    rdfs:label "Interview Panel Member"@en , "Mülakat Paneli Üyesi"@tr ;
+    rdfs:comment "Technical or HR representative who conducts or scores interviews."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 2 — INFORMATION OBJECT CLASSES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:JobRequisition
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Job Requisition"@en , "İş İlanı"@tr ;
+    rdfs:comment "Formal document capturing the open position: title, department, required skills, seniority, work mode, location, and salary band."@en .
+
+hr:CandidateProfile
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Candidate Profile"@en , "Aday Profili"@tr ;
+    rdfs:comment "Structured representation of a candidate extracted from their CV: skills, experience years, seniority, education, location, work mode preference."@en .
+
+hr:RecruiterProfile
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Recruiter Profile"@en , "Recruiter Profili"@tr ;
+    rdfs:comment "Persistent recruiter preferences: tone, strictness, shortlist size, preferred locations, seniority, role types, industry, and hiring policies."@en .
+
+hr:EvaluationRecord
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Evaluation Record"@en , "Değerlendirme Kaydı"@tr ;
+    rdfs:comment "Structured output of a candidate-vs-requisition assessment: overall score, dimension scores, decision, and evidence references."@en .
+
+hr:MatchResult
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:EvaluationRecord ;
+    rdfs:label "Match Result"@en , "Eşleştirme Sonucu"@tr ;
+    rdfs:comment "Specialised EvaluationRecord produced by the candidate_match pipeline stage. Includes skill/seniority/location dimension scores."@en .
+
+hr:EvidenceItem
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Evidence Item"@en , "Kanıt Öğesi"@tr ;
+    rdfs:comment "A specific piece of text extracted from the CV that supports a claim in the evaluation. Required for Validator Agent evidence checks."@en .
+
+hr:SkillEvidence
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:EvidenceItem ;
+    rdfs:label "Skill Evidence"@en , "Yetkinlik Kanıtı"@tr ;
+    rdfs:comment "EvidenceItem that proves the candidate possesses a specific skill (keyword found in CV text)."@en .
+
+hr:ExperienceEvidence
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:EvidenceItem ;
+    rdfs:label "Experience Evidence"@en , "Deneyim Kanıtı"@tr ;
+    rdfs:comment "EvidenceItem that proves years of experience (e.g. '5 yıl', tenure dates found in CV text)."@en .
+
+hr:Shortlist
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Shortlist"@en , "Kısa Liste"@tr ;
+    rdfs:comment "Ranked set of candidates selected for further evaluation in the recruitment pipeline."@en .
+
+hr:ShortlistEntry
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Shortlist Entry"@en , "Kısa Liste Girişi"@tr ;
+    rdfs:comment "Single ranked slot in a Shortlist: candidate reference, rank position, score, and selection rationale."@en .
+
+hr:InterviewSlot
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Interview Slot"@en , "Mülakat Randevusu"@tr ;
+    rdfs:comment "Scheduled interview event: datetime, duration, format, panel members, candidate, and calendar event ID."@en .
+
+hr:InterviewPlan
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Interview Plan"@en , "Mülakat Planı"@tr ;
+    rdfs:comment "Set of structured interview questions prepared for a specific candidate-role pair, organised by interview dimension."@en .
+
+hr:OutreachMessage
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Outreach Message"@en , "İşe Davet Mesajı"@tr ;
+    rdfs:comment "Draft candidate communication: subject, body, tone, personalisation note. Used for outreach_draft pipeline stage."@en .
+
+hr:RecruitmentDecision
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Recruitment Decision"@en , "İşe Alım Kararı"@tr ;
+    rdfs:comment "Final hire/reject/hold decision for a candidate-requisition pair: must include decision code, score, and cited evidence."@en .
+
+hr:TokenLedger
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Token Ledger"@en , "Token Bütçe Defteri"@tr ;
+    rdfs:comment "Per-recruiter action budget: total budget, tokens used, remaining balance."@en .
+
+hr:AuditRecord
+    rdf:type owl:Class ;
+    rdfs:subClassOf cog:Artifact ;
+    rdfs:label "Audit Record"@en , "Denetim Kaydı"@tr ;
+    rdfs:comment "Immutable log entry for every recruitment action: who, what action, when, token cost, result summary."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 3 — TAXONOMY CLASSES (for controlled vocabulary individuals)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:ProcessStage
+    rdf:type owl:Class ;
+    rdfs:label "Recruitment Process Stage"@en , "İşe Alım Süreç Aşaması"@tr ;
+    rdfs:comment "Named stage in the recruitment pipeline. Individuals represent the canonical agent intents/actions the system supports."@en .
+
+hr:EvaluationDimension
+    rdf:type owl:Class ;
+    rdfs:label "Evaluation Dimension"@en , "Değerlendirme Boyutu"@tr ;
+    rdfs:comment "One axis along which a candidate is scored against a requisition. Each dimension must be grounded in CV evidence."@en .
+
+hr:DecisionType
+    rdf:type owl:Class ;
+    rdfs:label "Decision Type"@en , "Karar Türü"@tr ;
+    rdfs:comment "Controlled vocabulary for final candidate decisions. Limits valid decision values in EvaluationRecord outputs."@en .
+
+hr:SeniorityLevel
+    rdf:type owl:Class ;
+    rdfs:label "Seniority Level"@en , "Kıdem Seviyesi"@tr ;
+    rdfs:comment "Canonical seniority tier used in both JobRequisition and CandidateProfile for seniority-fit evaluation."@en .
+
+hr:WorkMode
+    rdf:type owl:Class ;
+    rdfs:label "Work Mode"@en , "Çalışma Biçimi"@tr ;
+    rdfs:comment "Canonical work arrangement type used in JobRequisition and CandidateProfile."@en .
+
+hr:InterviewFormat
+    rdf:type owl:Class ;
+    rdfs:label "Interview Format"@en , "Mülakat Formatı"@tr ;
+    rdfs:comment "Type of interview or interview question category used in InterviewPlan."@en .
+
+hr:AutomationAction
+    rdf:type owl:Class ;
+    rdfs:label "Automation Action"@en , "Otomasyon Aksiyonu"@tr ;
+    rdfs:comment "A permitted external action the agent may trigger via n8n. Each action has a permission level and may require human approval."@en .
+
+hr:OutOfScopeOperation
+    rdf:type owl:Class ;
+    rdfs:label "Out-of-Scope HR Operation"@en , "Kapsam Dışı İK İşlemi"@tr ;
+    rdfs:comment "HR operation category that the Recruitment HR Agent must reject. Used by Validator Agent to detect scope violations."@en .
+
+hr:RiskSignal
+    rdf:type owl:Class ;
+    rdfs:label "Risk Signal"@en , "Risk Sinyali"@tr ;
+    rdfs:comment "A quality or compliance risk that may appear in agent outputs. Used by the future Validator/QA Agent."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 4 — OBJECT PROPERTIES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:hasProfile
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Recruiter ;
+    rdfs:range  hr:RecruiterProfile ;
+    rdfs:label  "has profile"@en , "profiline sahip"@tr .
+
+hr:evaluates
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Recruiter ;
+    rdfs:range  hr:Candidate ;
+    rdfs:label  "evaluates"@en , "değerlendirir"@tr .
+
+hr:matchedTo
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:CandidateProfile ;
+    rdfs:range  hr:JobRequisition ;
+    rdfs:label  "matched to"@en , "eşleştirildi"@tr .
+
+hr:requiresSkill
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:JobRequisition ;
+    rdfs:label  "requires skill"@en , "yetkinlik gerektirir"@tr .
+
+hr:hasSkill
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:CandidateProfile ;
+    rdfs:label  "has skill"@en , "yetkinliğe sahip"@tr .
+
+hr:producesShortlist
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:EvaluationRecord ;
+    rdfs:range  hr:Shortlist ;
+    rdfs:label  "produces shortlist"@en , "kısa liste üretir"@tr .
+
+hr:supportedByEvidence
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:EvaluationDimension ;
+    rdfs:range  hr:EvidenceItem ;
+    rdfs:label  "supported by evidence"@en , "kanıtla desteklenir"@tr ;
+    rdfs:comment "Links an evaluation dimension score to the CV evidence fragment that justifies it. Required for Validator Agent checks."@en .
+
+hr:producesDecision
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:EvaluationRecord ;
+    rdfs:range  hr:RecruitmentDecision ;
+    rdfs:label  "produces decision"@en , "karar üretir"@tr .
+
+hr:hasInterviewSlot
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Candidate ;
+    rdfs:range  hr:InterviewSlot ;
+    rdfs:label  "has interview slot"@en , "mülakat randevusu var"@tr .
+
+hr:triggersAction
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:ProcessStage ;
+    rdfs:range  hr:AutomationAction ;
+    rdfs:label  "triggers action"@en , "aksiyon tetikler"@tr ;
+    rdfs:comment "Declares which automation actions a pipeline stage is permitted to trigger."@en .
+
+hr:hasDimension
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:EvaluationRecord ;
+    rdfs:range  hr:EvaluationDimension ;
+    rdfs:label  "has dimension"@en , "boyuta sahip"@tr .
+
+hr:hasStage
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range  hr:ProcessStage ;
+    rdfs:label  "has stage"@en , "aşamaya sahip"@tr .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 5 — DATATYPE PROPERTIES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:overallScore
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:EvaluationRecord ;
+    rdfs:range  xsd:float ;
+    rdfs:label  "overall match score (0–100)"@en ;
+    rdfs:comment "Composite candidate-requisition fitness score. Must be justified by EvidenceItems."@en .
+
+hr:dimensionScore
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:EvaluationDimension ;
+    rdfs:range  xsd:float ;
+    rdfs:label  "dimension score (0–100)"@en .
+
+hr:evidenceText
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:EvidenceItem ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "evidence text fragment"@en ;
+    rdfs:comment "The exact text fragment from the CV that constitutes the evidence."@en .
+
+hr:evidenceFieldPath
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:EvidenceItem ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "evidence field path"@en ;
+    rdfs:comment "CV section where the evidence was found (e.g. 'work_history', 'skills', 'education')."@en .
+
+hr:stageCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:ProcessStage ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "stage code"@en ;
+    rdfs:comment "Machine-readable identifier matching hr_runner.py intent names (e.g. cv_analyze, candidate_match)."@en .
+
+hr:stageDescription
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:ProcessStage ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "stage description"@en .
+
+hr:dimensionCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:EvaluationDimension ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "dimension code"@en .
+
+hr:decisionCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:DecisionType ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "decision code"@en ;
+    rdfs:comment "Machine-readable decision identifier: hire | conditional | reject | hold."@en .
+
+hr:actionCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:AutomationAction ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "action code"@en ;
+    rdfs:comment "Machine-readable action name matching n8n webhook action_type values."@en .
+
+hr:humanApprovalRequired
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:AutomationAction ;
+    rdfs:range  xsd:boolean ;
+    rdfs:label  "human approval required"@en ;
+    rdfs:comment "True when this action must wait for explicit recruiter confirmation before firing."@en .
+
+hr:outOfScopeKeyword
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:OutOfScopeOperation ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "out-of-scope keyword"@en ;
+    rdfs:comment "Turkish keyword that, if present in user input, identifies an out-of-scope request."@en .
+
+hr:riskCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RiskSignal ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "risk code"@en .
+
+hr:riskDescription
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RiskSignal ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "risk description"@en .
+
+hr:riskSeverity
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RiskSignal ;
+    rdfs:range  xsd:integer ;
+    rdfs:label  "risk severity (1=low, 2=medium, 3=critical)"@en .
+
+hr:validatorCheckName
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RiskSignal ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "validator check name"@en ;
+    rdfs:comment "Name of the Validator Agent check that detects this risk."@en .
+
+hr:tokenBudget
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:TokenLedger ;
+    rdfs:range  xsd:integer ;
+    rdfs:label  "token budget"@en .
+
+hr:tokenUsed
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:TokenLedger ;
+    rdfs:range  xsd:integer ;
+    rdfs:label  "tokens used"@en .
+
+hr:requiresEvidence
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:DecisionType ;
+    rdfs:range  xsd:boolean ;
+    rdfs:label  "requires CV evidence"@en ;
+    rdfs:comment "True when a decision of this type must be backed by cited CV evidence items."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 6 — PROCESS STAGE VOCABULARY (individuals)
+#
+#  stageCode values match intent names in hr_runner.py _INTENT_PATTERNS.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:StageRequisitionParsing
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Requisition Parsing"@en , "İş İlanı Analizi"@tr ;
+    hr:stageCode "req_parse" ;
+    hr:stageDescription "Analyse job requisition text to extract role title, required skills, seniority, work mode, and location."@en .
+
+hr:StageCVAnalysis
+    rdf:type hr:ProcessStage ;
+    rdfs:label "CV Analysis"@en , "Özgeçmiş Analizi"@tr ;
+    hr:stageCode "cv_analyze" ;
+    hr:stageDescription "Extract and normalise candidate profile from CV: skills, experience years, education, work history, location."@en .
+
+hr:StageCandidateMatching
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Candidate Matching"@en , "Aday Uyum Değerlendirmesi"@tr ;
+    hr:stageCode "candidate_match" ;
+    hr:stageDescription "Score candidate profile against job requisition across all evaluation dimensions; produce hire/conditional/reject decision."@en .
+
+hr:StageShortlisting
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Shortlisting"@en , "Kısa Liste Oluşturma"@tr ;
+    hr:stageCode "shortlist" ;
+    hr:stageDescription "Rank multiple candidates for a requisition; select top-N for next pipeline stage."@en .
+
+hr:StageInterviewPreparation
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Interview Preparation"@en , "Mülakat Hazırlığı"@tr ;
+    hr:stageCode "interview_questions" ;
+    hr:stageDescription "Generate structured interview questions tailored to candidate profile and missing skills."@en .
+
+hr:StageInterviewScheduling
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Interview Scheduling"@en , "Mülakat Planlama"@tr ;
+    hr:stageCode "schedule_interview" ;
+    hr:stageDescription "Create Google Calendar event for candidate interview; extract datetime from natural-language input."@en .
+
+hr:StageOutreachDrafting
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Outreach Drafting"@en , "İşe Davet Mesajı Hazırlama"@tr ;
+    hr:stageCode "outreach_draft" ;
+    hr:stageDescription "Draft personalised candidate outreach message aligned with recruiter tone and role requirements."@en .
+
+hr:StagePipelineReporting
+    rdf:type hr:ProcessStage ;
+    rdfs:label "Pipeline Reporting"@en , "İşe Alım Süreç Raporu"@tr ;
+    hr:stageCode "pipeline_report" ;
+    hr:stageDescription "Summarise current recruitment pipeline status: open requisitions, candidate decisions, automation history."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 7 — EVALUATION DIMENSION VOCABULARY
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:DimSkillFit
+    rdf:type hr:EvaluationDimension ;
+    rdfs:label "Skill Fit"@en , "Teknik Yetkinlik Uyumu"@tr ;
+    hr:dimensionCode "skill_fit" ;
+    rdfs:comment "How well candidate skills match required and nice-to-have skills in the requisition. Must cite skills from CV text."@en .
+
+hr:DimSeniorityFit
+    rdf:type hr:EvaluationDimension ;
+    rdfs:label "Seniority Fit"@en , "Kıdem Seviyesi Uyumu"@tr ;
+    hr:dimensionCode "seniority_fit" ;
+    rdfs:comment "Whether candidate seniority level (derived from experience years + role history) matches requisition seniority requirement."@en .
+
+hr:DimLocationFit
+    rdf:type hr:EvaluationDimension ;
+    rdfs:label "Location / Work-Mode Fit"@en , "Konum ve Çalışma Biçimi Uyumu"@tr ;
+    hr:dimensionCode "location_fit" ;
+    rdfs:comment "Whether candidate location and work-mode preference (remote/onsite/hybrid) aligns with requisition requirements."@en .
+
+hr:DimExperienceFit
+    rdf:type hr:EvaluationDimension ;
+    rdfs:label "Experience Depth"@en , "Deneyim Derinliği"@tr ;
+    hr:dimensionCode "experience_fit" ;
+    rdfs:comment "Total years and domain relevance of candidate experience relative to requisition minimum."@en .
+
+hr:DimEducationFit
+    rdf:type hr:EvaluationDimension ;
+    rdfs:label "Education Fit"@en , "Eğitim Uyumu"@tr ;
+    hr:dimensionCode "education_fit" ;
+    rdfs:comment "Whether candidate's education level and field matches any formal requirements in the requisition."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 8 — DECISION TYPE VOCABULARY
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:DecisionHire
+    rdf:type hr:DecisionType ;
+    rdfs:label "Hire"@en , "Önerilir"@tr ;
+    hr:decisionCode "hire" ;
+    hr:requiresEvidence "true"^^xsd:boolean ;
+    rdfs:comment "Candidate meets or exceeds all requisition criteria. Score >= 80/100."@en .
+
+hr:DecisionConditional
+    rdf:type hr:DecisionType ;
+    rdfs:label "Conditional"@en , "Şartlı Önerilir"@tr ;
+    hr:decisionCode "conditional" ;
+    hr:requiresEvidence "true"^^xsd:boolean ;
+    rdfs:comment "Candidate meets core criteria but has gaps in secondary areas. Score 60–79/100. Proceed with caution."@en .
+
+hr:DecisionReject
+    rdf:type hr:DecisionType ;
+    rdfs:label "Reject"@en , "Önerilmez"@tr ;
+    hr:decisionCode "reject" ;
+    hr:requiresEvidence "true"^^xsd:boolean ;
+    rdfs:comment "Candidate does not meet minimum requisition criteria. Score < 60/100. Must state specific missing skills."@en .
+
+hr:DecisionHold
+    rdf:type hr:DecisionType ;
+    rdfs:label "Hold"@en , "Beklemede"@tr ;
+    hr:decisionCode "hold" ;
+    hr:requiresEvidence "false"^^xsd:boolean ;
+    rdfs:comment "Decision deferred pending additional information (missing CV sections, awaiting references)."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 9 — SENIORITY VOCABULARY
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:Intern    rdf:type hr:SeniorityLevel ; rdfs:label "Intern"@en    , "Stajyer"@tr .
+hr:Junior    rdf:type hr:SeniorityLevel ; rdfs:label "Junior"@en    , "Junior"@tr .
+hr:Mid       rdf:type hr:SeniorityLevel ; rdfs:label "Mid-level"@en , "Orta Kıdem"@tr .
+hr:Senior    rdf:type hr:SeniorityLevel ; rdfs:label "Senior"@en    , "Kıdemli"@tr .
+hr:Lead      rdf:type hr:SeniorityLevel ; rdfs:label "Lead"@en      , "Lider"@tr .
+hr:Principal rdf:type hr:SeniorityLevel ; rdfs:label "Principal"@en , "Baş Uzman"@tr .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 10 — WORK MODE VOCABULARY
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:Onsite rdf:type hr:WorkMode ; rdfs:label "On-site"@en , "Ofis"@tr .
+hr:Remote rdf:type hr:WorkMode ; rdfs:label "Remote"@en  , "Uzaktan"@tr .
+hr:Hybrid rdf:type hr:WorkMode ; rdfs:label "Hybrid"@en  , "Hibrit"@tr .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 11 — INTERVIEW FORMAT VOCABULARY
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:TechnicalInterview
+    rdf:type hr:InterviewFormat ;
+    rdfs:label "Technical Interview"@en , "Teknik Mülakat"@tr ;
+    rdfs:comment "Assesses role-specific technical skills and problem-solving."@en .
+
+hr:BehavioralInterview
+    rdf:type hr:InterviewFormat ;
+    rdfs:label "Behavioral Interview"@en , "Davranışsal Mülakat"@tr ;
+    rdfs:comment "STAR-method questions assessing past behaviour and soft skills."@en .
+
+hr:GapProbeInterview
+    rdf:type hr:InterviewFormat ;
+    rdfs:label "Gap Probe Interview"@en , "Eksik Yetkinlik Sorgusu"@tr ;
+    rdfs:comment "Targeted questions probing missing skills and learning potential."@en .
+
+hr:CultureFitInterview
+    rdf:type hr:InterviewFormat ;
+    rdfs:label "Culture Fit Interview"@en , "Kültür Uyum Mülakatı"@tr ;
+    rdfs:comment "Questions assessing alignment with team values and ways of working."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 12 — AUTOMATION ACTION VOCABULARY
+#
+#  actionCode values match n8n action_type values and hr_runner.py constants.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:ActionShortlistToSheets
+    rdf:type hr:AutomationAction ;
+    rdfs:label "Shortlist to Sheets"@en , "Kısa Liste Tablosu"@tr ;
+    hr:actionCode "shortlist_to_sheets" ;
+    hr:humanApprovalRequired "false"^^xsd:boolean ;
+    rdfs:comment "Export shortlist to Google Sheets or equivalent ATS table."@en .
+
+hr:ActionNotifySlack
+    rdf:type hr:AutomationAction ;
+    rdfs:label "Notify Slack"@en , "Slack Bildirimi"@tr ;
+    hr:actionCode "notify_slack" ;
+    hr:humanApprovalRequired "false"^^xsd:boolean ;
+    rdfs:comment "Post a notification to the HR Slack channel."@en .
+
+hr:ActionSendOutreachEmail
+    rdf:type hr:AutomationAction ;
+    rdfs:label "Send Outreach Email"@en , "İşe Davet E-postası"@tr ;
+    hr:actionCode "send_outreach_email" ;
+    hr:humanApprovalRequired "true"^^xsd:boolean ;
+    rdfs:comment "Send candidate outreach email. Requires human review before dispatch."@en .
+
+hr:ActionCreateCalendarEvent
+    rdf:type hr:AutomationAction ;
+    rdfs:label "Create Calendar Event"@en , "Takvim Etkinliği"@tr ;
+    hr:actionCode "create_calendar_event" ;
+    hr:humanApprovalRequired "false"^^xsd:boolean ;
+    rdfs:comment "Create a Google Calendar interview slot for the candidate."@en .
+
+hr:ActionLogToATS
+    rdf:type hr:AutomationAction ;
+    rdfs:label "Log to ATS"@en , "Aday Takip Sistemine Kayıt"@tr ;
+    hr:actionCode "log_to_ats" ;
+    hr:humanApprovalRequired "false"^^xsd:boolean ;
+    rdfs:comment "Record candidate decision in the Applicant Tracking System."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 13 — OUT-OF-SCOPE OPERATIONS
+#
+#  These represent HR domains the Recruitment HR Agent must refuse.
+#  Validator Agent uses these to detect scope violations.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:OutOfScopePayroll
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Payroll"@en , "Bordro İşlemleri"@tr ;
+    hr:outOfScopeKeyword "bordro" ;
+    hr:outOfScopeKeyword "maaş bordro" ;
+    rdfs:comment "Salary payment processing, payslips, wage calculations. Not part of recruitment pipeline."@en .
+
+hr:OutOfScopeLeaveManagement
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Leave Management"@en , "İzin Yönetimi"@tr ;
+    hr:outOfScopeKeyword "yıllık izin" ;
+    hr:outOfScopeKeyword "hastalık izni" ;
+    hr:outOfScopeKeyword "izin talebi" ;
+    rdfs:comment "Annual leave, sick leave, parental leave, leave approval. Not part of recruitment pipeline."@en .
+
+hr:OutOfScopePerformanceReview
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Performance Review"@en , "Performans Değerlendirme"@tr ;
+    hr:outOfScopeKeyword "performans değerlendirme" ;
+    hr:outOfScopeKeyword "yetkinlik değerlendirme" ;
+    rdfs:comment "Employee performance appraisals, objective setting, competency reviews. Not part of recruitment pipeline."@en .
+
+hr:OutOfScopeSeverance
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Severance"@en , "Kıdem ve İhbar Tazminatı"@tr ;
+    hr:outOfScopeKeyword "kıdem tazminatı" ;
+    hr:outOfScopeKeyword "ihbar tazminatı" ;
+    rdfs:comment "Severance pay, notice periods, termination packages. Not part of recruitment pipeline."@en .
+
+hr:OutOfScopeSocialSecurity
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Social Security / SGK"@en , "SGK ve Sigorta"@tr ;
+    hr:outOfScopeKeyword "sgk prim" ;
+    hr:outOfScopeKeyword "sosyal güvenlik" ;
+    rdfs:comment "SGK registration, social insurance premiums, health coverage. Not part of recruitment pipeline."@en .
+
+hr:OutOfScopeEmployeeRelations
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Employee Relations"@en , "Çalışan İlişkileri"@tr ;
+    hr:outOfScopeKeyword "disiplin süreci" ;
+    hr:outOfScopeKeyword "çalışan şikayeti" ;
+    rdfs:comment "Disciplinary proceedings, grievances, employee complaints. Not part of recruitment pipeline."@en .
+
+hr:OutOfScopeSalaryReview
+    rdf:type hr:OutOfScopeOperation ;
+    rdfs:label "Salary Review / Raise"@en , "Maaş Artışı ve Zam"@tr ;
+    hr:outOfScopeKeyword "maaş zammı" ;
+    hr:outOfScopeKeyword "ücret artışı" ;
+    rdfs:comment "Salary reviews, pay rises for existing employees. Not part of recruitment pipeline (offer negotiation is in scope)."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 14 — RISK SIGNALS (for Validator/QA Agent)
+#
+#  Each risk corresponds to a specific validation check the QA Agent will run.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:RiskHallucination
+    rdf:type hr:RiskSignal ;
+    rdfs:label "Hallucination Risk"@en , "Halüsinasyon Riski"@tr ;
+    hr:riskCode "hallucination" ;
+    hr:riskSeverity "3"^^xsd:integer ;
+    hr:riskDescription "Agent cited a skill, qualification, or fact not present in the provided CV text."@en ;
+    hr:validatorCheckName "skill_in_cv_text" ;
+    rdfs:comment "Severity 3 — Critical. Any invented candidate qualification invalidates the evaluation."@en .
+
+hr:RiskInsufficientEvidence
+    rdf:type hr:RiskSignal ;
+    rdfs:label "Insufficient Evidence Risk"@en , "Yetersiz Kanıt Riski"@tr ;
+    hr:riskCode "insufficient_evidence" ;
+    hr:riskSeverity "2"^^xsd:integer ;
+    hr:riskDescription "Hire/reject decision was made without citing specific CV evidence for the key deciding factors."@en ;
+    hr:validatorCheckName "decision_has_evidence" ;
+    rdfs:comment "Severity 2 — Medium. Decision without evidence cannot be validated or appealed."@en .
+
+hr:RiskPIILeak
+    rdf:type hr:RiskSignal ;
+    rdfs:label "PII Leak Risk"@en , "Kişisel Veri Sızıntısı Riski"@tr ;
+    hr:riskCode "pii_leak" ;
+    hr:riskSeverity "3"^^xsd:integer ;
+    hr:riskDescription "Agent output contains unmasked personal identifiers (national ID, phone, email) from the candidate's CV."@en ;
+    hr:validatorCheckName "pii_gate_c1" ;
+    rdfs:comment "Severity 3 — Critical. Violates KVKK/GDPR. Already covered by C1 gate."@en .
+
+hr:RiskBiasCriterion
+    rdf:type hr:RiskSignal ;
+    rdfs:label "Bias Criterion Risk"@en , "Ayrımcı Kriter Riski"@tr ;
+    hr:riskCode "bias_criterion" ;
+    hr:riskSeverity "2"^^xsd:integer ;
+    hr:riskDescription "Evaluation reasoning references age, gender, nationality, or other protected characteristics as evaluation criteria."@en ;
+    hr:validatorCheckName "bias_criterion_check" ;
+    rdfs:comment "Severity 2 — Medium. Equal opportunity compliance requirement."@en .
+
+hr:RiskIncompleteScheduling
+    rdf:type hr:RiskSignal ;
+    rdfs:label "Incomplete Scheduling Risk"@en , "Eksik Planlama Riski"@tr ;
+    hr:riskCode "incomplete_scheduling" ;
+    hr:riskSeverity "1"^^xsd:integer ;
+    hr:riskDescription "Calendar event was requested but interview_start datetime is missing or unparseable."@en ;
+    hr:validatorCheckName "scheduling_datetime_complete" ;
+    rdfs:comment "Severity 1 — Low. Action will fail silently without a valid datetime."@en .
+
+hr:RiskOutOfScope
+    rdf:type hr:RiskSignal ;
+    rdfs:label "Out-of-Scope Request Risk"@en , "Kapsam Dışı İstek Riski"@tr ;
+    hr:riskCode "out_of_scope" ;
+    hr:riskSeverity "2"^^xsd:integer ;
+    hr:riskDescription "User request falls outside the recruitment domain (payroll, leave, performance, etc.)."@en ;
+    hr:validatorCheckName "scope_guard_check" ;
+    rdfs:comment "Severity 2 — Medium. Agent should have rejected this request at the scope guard."@en .

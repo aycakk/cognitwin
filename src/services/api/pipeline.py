@@ -144,6 +144,15 @@ def process_user_message(
                 masked_input=masked,
             )
             response = run_scrum_master_pipeline(task)
+        elif mode == "hr":
+            from src.pipeline.hr_runner import run_hr_pipeline  # noqa: PLC0415
+            task = AgentTask(
+                session_id=session_id,
+                role=AgentRole.HR_AGENT,
+                masked_input=masked,
+                metadata={"recruiter_id": f"recruiter-{session_id[:8]}"},
+            )
+            response = run_hr_pipeline(task)
         else:
             try:
                 role = AgentRole(agent_role)
