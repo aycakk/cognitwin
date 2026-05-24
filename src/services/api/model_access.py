@@ -16,6 +16,7 @@ Roles
 ─────
   student  — academic / Q&A path only.  Sees cognitwin-student-llm.
   agile    — project workflow users.    Sees PO, SM, Developer, Composer.
+  hr       — HR recruiter users.        Sees cognitwin-hr.
   admin    — sees everything.
 
 API key configuration
@@ -23,6 +24,7 @@ API key configuration
 Set these in your .env (defaults work for local development):
   COGNITWIN_STUDENT_KEY   default: cognitwin-student
   COGNITWIN_AGILE_KEY     default: cognitwin-agile
+  COGNITWIN_HR_KEY        default: cognitwin-hr
   COGNITWIN_ADMIN_KEY     default: cognitwin-admin
 
 The legacy key "cognitwin" (existing deployments) maps to "student" for
@@ -62,6 +64,12 @@ _MODEL_REGISTRY: list[dict] = [
         "group": "student",
         "label": "Llama 3.2 (Student)",
     },
+    # ── HR / recruitment path ──────────────────────────────────────────────
+    {
+        "id":    "cognitwin-hr",
+        "group": "hr",
+        "label": "CogniTwin HR Recruitment",
+    },
     # ── Agile / project-workflow path ─────────────────────────────────────
     {
         "id":    "cognitwin-product-owner",
@@ -97,7 +105,8 @@ _MODEL_REGISTRY: list[dict] = [
 _ROLE_GROUPS: dict[str, frozenset[str]] = {
     "student": frozenset({"student"}),
     "agile":   frozenset({"agile"}),
-    "admin":   frozenset({"student", "agile"}),
+    "hr":      frozenset({"hr"}),
+    "admin":   frozenset({"student", "agile", "hr"}),
 }
 
 # Pre-built per-role model ID sets for O(1) access-check lookups.
@@ -122,19 +131,21 @@ def _build_key_role_map() -> dict[str, str]:
     """
     student_key = os.environ.get("COGNITWIN_STUDENT_KEY", "cognitwin-student")
     agile_key   = os.environ.get("COGNITWIN_AGILE_KEY",   "cognitwin-agile")
+    hr_key      = os.environ.get("COGNITWIN_HR_KEY",      "cognitwin-hr")
     admin_key   = os.environ.get("COGNITWIN_ADMIN_KEY",   "cognitwin-admin")
 
     mapping: dict[str, str] = {
         student_key: "student",
         agile_key:   "agile",
+        hr_key:      "hr",
         admin_key:   "admin",
         # Legacy key — keeps existing deployments working without config change
         "cognitwin": "student",
     }
     logger.info(
         "model-access: key map initialised — %d keys registered "
-        "(student=%r agile=%r admin=%r)",
-        len(mapping), student_key, agile_key, admin_key,
+        "(student=%r agile=%r hr=%r admin=%r)",
+        len(mapping), student_key, agile_key, hr_key, admin_key,
     )
     return mapping
 
