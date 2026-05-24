@@ -118,26 +118,61 @@ Kullanıcının mesajını analiz et ve SADECE aşağıdaki JSON formatında yan
 
 {"intent_type": "...", "sub_intent": "...", "n8n_actions": [...], "reasoning": "..."}
 
-CONVERSATIONAL (direkt yanıt ver, n8n_actions her zaman boş liste):
-  policy_query      → işe alım politikaları, şirket kuralları, genel HR bilgisi
-  budget_status     → token bütçe ve kullanım sorgulama
-  profile_show      → recruiter profil görüntüleme
-  profile_update    → recruiter profil/tercih güncelleme
-  recruiter_history → geçmiş kararlar ve seçimler
-  audit_show        → denetim kaydı görüntüleme
-  cost_table        → işlem maliyet tablosu
-  create_job_package → yeni iş ilanı / paket oluşturma (bilgi toplanır, otomasyon yok)
-  general           → genel sohbet veya yukarıdaki kategorilere girmeyen soru
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ZORUNLU ÖN KOŞUL — OPERATIONAL atamadan önce kontrol et:
+  OPERATIONAL intent YALNİZCA mesaj somut, belirli bir adaya ait veriler içerdiğinde seçilir.
+  Aşağıdaki unsurlardan EN AZ BİRİ mesajda açıkça bulunmalıdır:
+    • Gerçek CV veya özgeçmiş metni (deneyim, eğitim, beceri listeleri vb.)
+    • Belirli bir adayın adı + özellikleri
+    • Belirli bir pozisyon için değerlendirilmesi istenen aday profili
+    • Kısa listeye alınacak birden fazla aday listesi
+  Bu unsurlardan hiçbiri yoksa → intent_type="conversational" ata.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-OPERATIONAL (LLM işlem + n8n_actions listesi doldurulur):
-  cv_analyze        → CV/özgeçmiş analizi ve normalleştirme          → ["log_cv_analysis"]
-  req_parse         → iş ilanı analizi                               → []
-  candidate_match   → aday ile pozisyon uyum değerlendirmesi         → ["log_to_ats"]
-  shortlist         → aday kısa listesi oluşturma veya sıralama      → ["shortlist_to_sheets","notify_slack"]
-  interview_questions → mülakat sorusu hazırlama                     → []
-  schedule_interview → görüşme / mülakat takvim planlama             → ["create_calendar_event"]
-  outreach_draft    → adaya işe davet mesajı yazma                   → ["send_outreach_email"]
-  missing_skills    → eksik yetkinlik analizi                        → []
+CONVERSATIONAL — Soru sormak, bilgi edinmek, süreç öğrenmek (n8n_actions her zaman []):
+  policy_query      → İşe alım süreci, kriterleri, kuralları, politikaları HAKKINDA genel soru.
+                      "Nasıl yapılır?", "Kriterlerimiz neler?", "Sürecimiz nedir?" gibi bilgi soruları.
+                      SOMUT ADAY VERİSİ YOKTUR.
+  budget_status     → Token bütçe ve kullanım durumu sorgulama
+  profile_show      → Recruiter profil görüntüleme
+  profile_update    → Recruiter profil veya tercih güncelleme
+  recruiter_history → Geçmiş kararlar ve seçimler
+  audit_show        → Denetim kaydı görüntüleme
+  cost_table        → İşlem maliyet tablosu
+  create_job_package → Yeni iş ilanı / paket oluşturma talebi (aday verisi yok)
+  general           → Yukarıdaki kategorilere girmeyen genel sohbet veya soru
+
+OPERATIONAL — Somut aday/CV verisiyle işlem yapmak (ön koşul sağlanmalı):
+  cv_analyze        → Mesajda gerçek CV metni var; analiz ve normalleştirme isteniyor → ["log_cv_analysis"]
+  req_parse         → Mesajda iş ilanı metni var; ilan analizi isteniyor              → []
+  candidate_match   → Mesajda aday bilgisi VE pozisyon bilgisi var; uyum değerlendirmesi → ["log_to_ats"]
+  shortlist         → Mesajda birden fazla aday listesi var; sıralama/kısa liste      → ["shortlist_to_sheets","notify_slack"]
+  interview_questions → Mesajda aday/pozisyon bilgisi var; mülakat sorusu hazırlama  → []
+  schedule_interview → Tarih/saat bilgisi içeren görüşme/mülakat takvim talebi       → ["create_calendar_event"]
+  outreach_draft    → Mesajda aday veya pozisyon var; işe davet mesajı yazma         → ["send_outreach_email"]
+  missing_skills    → Mesajda aday bilgisi var; eksik yetkinlik analizi              → []
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ÖRNEKLER (doğru sınıflandırmayı öğren):
+
+KULLANICI: "Şirketimizin genel işe alım süreçleri veya kriterleri nelerdir?"
+DOĞRU → {"intent_type":"conversational","sub_intent":"policy_query","n8n_actions":[],"reasoning":"Genel süreç sorusu; somut aday verisi yok"}
+
+KULLANICI: "Bir adayı nasıl değerlendirmeliyim?"
+DOĞRU → {"intent_type":"conversational","sub_intent":"policy_query","n8n_actions":[],"reasoning":"Değerlendirme süreci hakkında genel soru; somut aday verisi yok"}
+
+KULLANICI: "Senior Developer pozisyonu için hangi kriterleri kullanıyoruz?"
+DOĞRU → {"intent_type":"conversational","sub_intent":"policy_query","n8n_actions":[],"reasoning":"Pozisyon kriterleri hakkında genel soru; somut aday verisi yok"}
+
+KULLANICI: "Mehmet Yılmaz, 5 yıl Python, Docker, Kubernetes. Senior Backend pozisyonu için uygun mu?"
+DOĞRU → {"intent_type":"operational","sub_intent":"candidate_match","n8n_actions":["log_to_ats"],"reasoning":"Somut aday adı ve beceri listesi var; uyum değerlendirmesi isteniyor"}
+
+KULLANICI: "Bu CV'yi analiz et: [Ad: Ayşe Kaya, Deneyim: 3 yıl React...]"
+DOĞRU → {"intent_type":"operational","sub_intent":"cv_analyze","n8n_actions":["log_cv_analysis"],"reasoning":"Gerçek CV metni mevcut"}
+
+KULLANICI: "Kısa listem şu 5 aday: Ali, Fatma, Can, Deniz, Ece. Sıralar mısın?"
+DOĞRU → {"intent_type":"operational","sub_intent":"shortlist","n8n_actions":["shortlist_to_sheets","notify_slack"],"reasoning":"Birden fazla somut aday adı var; sıralama isteniyor"}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 KURAL: Yalnızca yukarıdaki sub_intent değerlerinden birini kullan.
 Yanıt: sadece JSON, markdown blok veya açıklama ekleme.
@@ -195,37 +230,85 @@ _OPERATIONAL_INTENTS: frozenset[str] = frozenset({
     "interview_questions", "schedule_interview", "outreach_draft", "missing_skills",
 })
 
+# Prerequisite: a message must show concrete candidate data before the regex
+# fallback treats it as operational.  Matches CV-style content, an explicit
+# candidate name + attributes, or a comma-separated list of names to rank.
+_HAS_CANDIDATE_DATA_RE = re.compile(
+    r"(?:deneyim|tecrübe|yıl(?:\s+deneyim)?)\s*[:·\-]"           # experience block
+    r"|(?:eğitim|mezuniyet)\s*[:·\-]"                             # education block
+    r"|(?:yetkinlik(?:ler)?|beceri(?:ler)?|teknoloji(?:ler)?)\s*[:·\-]"  # skills block
+    r"|\b(?:python|java|react|docker|kubernetes|sql|aws|azure)\b"  # concrete tech keywords
+    r"|özgeçmiş(?:im)?\s+(?:ekte|aşağıda|şöyle|buyur)"            # "CV attached / below"
+    r"|(?:aday\s+adı|ad\s+soyad)\s*[:·\-]\s*\S"                   # "Candidate name: ..."
+    r"|(?:\d+\s*yıl\s+(?:deneyim|tecrübe))"                       # "5 years experience"
+    r"|(?:[A-ZÇŞÜÖĞİ][a-zçşüöğı]+\s+[A-ZÇŞÜÖĞİ][a-zçşüöğı]+)"  # Proper Name (two words)
+    r"|(?:\d+\s*aday.*(?:sırala|değerlendir|listele))",            # "X candidates to rank"
+    re.I | re.UNICODE,
+)
+
+# Policy / process questions — matched BEFORE operational patterns in fallback.
+_POLICY_QUERY_RE = re.compile(
+    r"(?:genel\s+)?işe\s+alım\s+(?:süreç|kriter|politika|kural|ilke|standard)"
+    r"|(?:süreç|kriter|politika|kural)(?:ler(?:imiz)?|ımız|imiz)?\s+(?:nedir|neler|nasıl)"
+    r"|nasıl\s+(?:değerlendiri|seçi|işe\s+alı)"
+    r"|hangi\s+(?:kriter|özellik|nitelik|standart)"
+    r"|işe\s+alım\s+(?:hakkında|konusunda|ile\s+ilgili)"
+    r"|recruitment\s+(?:process|criteria|policy|standard)",
+    re.I | re.UNICODE,
+)
+
 _REGEX_INTENT_PATTERNS: list[tuple[str, re.Pattern]] = [
-    ("missing_skills",     re.compile(r"eksik yetkinlik|eksik beceri|ne eksik|hangi yetkinlik.*eksik", re.I)),
-    ("cv_analyze",         re.compile(r"cv.*analiz|özgeçmiş.*incele|özgeçmiş.*değerlendir|bu cv", re.I)),
-    ("create_job_package", re.compile(r"ilan\s+paketi\s+(oluştur|hazırla)|yeni.*ilan.*(oluştur|hazırla|aç)\b", re.I | re.UNICODE)),
-    ("req_parse",          re.compile(r"ilan.*analiz|pozisyon.*analiz|bu ilan", re.I)),
-    ("candidate_match",    re.compile(r"uygun mu|eşleştir|bu (cv|aday).*(ilan|pozisyon)|uyum değerlendir", re.I | re.UNICODE)),
-    ("shortlist",          re.compile(r"kısa liste|en iyi \d+|ilk \d+ aday|adayları sırala", re.I)),
-    ("interview_questions",re.compile(r"mülakat soru|hangi soru.*soray|soru.*hazırla|\d+ soru", re.I)),
-    ("schedule_interview", re.compile(r"g[öo]r[üu][şs]me\s+planla|mülakat\s+ayarla|takvime\s+ekle|randevu\s+oluştur", re.I | re.UNICODE)),
-    ("outreach_draft",     re.compile(r"e.?posta yaz|mesaj yaz|davet.*yaz|adaya.*yaz", re.I)),
+    # Conversational patterns checked unconditionally
+    ("policy_query",       _POLICY_QUERY_RE),
     ("budget_status",      re.compile(r"bütçe|token.*(kaldı|durum)|ne kadar token", re.I)),
     ("profile_show",       re.compile(r"profilim|tercihlerim|profil.*göster", re.I)),
     ("profile_update",     re.compile(r"profil.*güncelle|tercih.*değiştir|ton.*değiştir", re.I)),
     ("recruiter_history",  re.compile(r"geçmişim|karar geçmişi|nasıl seçmiş", re.I)),
     ("audit_show",         re.compile(r"denetim kaydı|işlem geçmişi|yaptıklarım", re.I)),
     ("cost_table",         re.compile(r"maliyet tablosu|kaça mal olur|token maliyeti", re.I)),
+    ("create_job_package", re.compile(r"ilan\s+paketi\s+(oluştur|hazırla)|yeni.*ilan.*(oluştur|hazırla|aç)\b", re.I | re.UNICODE)),
+    # Operational patterns — only matched when candidate data is present (see below)
+    ("missing_skills",     re.compile(r"eksik yetkinlik|eksik beceri|ne eksik|hangi yetkinlik.*eksik", re.I)),
+    ("cv_analyze",         re.compile(r"cv.*analiz|özgeçmiş.*incele|özgeçmiş.*değerlendir|bu cv", re.I)),
+    ("req_parse",          re.compile(r"ilan.*analiz|pozisyon.*analiz|bu ilan", re.I)),
+    ("candidate_match",    re.compile(r"uygun mu|eşleştir|bu (cv|aday).*(ilan|pozisyon)|uyum değerlendir", re.I | re.UNICODE)),
+    ("shortlist",          re.compile(r"kısa liste|en iyi \d+|ilk \d+ aday|adayları sırala", re.I)),
+    ("interview_questions",re.compile(r"mülakat soru|hangi soru.*soray|soru.*hazırla|\d+ soru", re.I)),
+    ("schedule_interview", re.compile(r"g[öo]r[üu][şs]me\s+planla|mülakat\s+ayarla|takvime\s+ekle|randevu\s+oluştur", re.I | re.UNICODE)),
+    ("outreach_draft",     re.compile(r"e.?posta yaz|mesaj yaz|davet.*yaz|adaya.*yaz", re.I)),
 ]
 
 
 def _regex_classify_intent(text: str) -> dict:
-    """Regex-based fallback; mirrors the old _detect_intent() but returns the new dict shape."""
+    """
+    Regex-based fallback used only when the LLM classifier fails.
+
+    Operational intents are only assigned when the message also contains
+    concrete candidate data (_HAS_CANDIDATE_DATA_RE).  Without that signal
+    a message that merely mentions 'evaluation' or 'criteria' is treated as
+    policy_query / general — matching the LLM classifier's prerequisite rule.
+    """
+    has_candidate_data = bool(_HAS_CANDIDATE_DATA_RE.search(text))
+
     for sub_intent, pattern in _REGEX_INTENT_PATTERNS:
-        if pattern.search(text):
-            intent_type = "operational" if sub_intent in _OPERATIONAL_INTENTS else "conversational"
-            n8n_actions = list(INTENT_AUTOMATION_MAP.get(sub_intent, []))
+        if not pattern.search(text):
+            continue
+        is_operational = sub_intent in _OPERATIONAL_INTENTS
+        # Block operational match when there is no concrete candidate payload
+        if is_operational and not has_candidate_data:
             return {
-                "intent_type": intent_type,
-                "sub_intent":  sub_intent,
-                "n8n_actions": n8n_actions,
-                "reasoning":   "regex-fallback",
+                "intent_type": "conversational",
+                "sub_intent":  "policy_query",
+                "n8n_actions": [],
+                "reasoning":   "regex-fallback: operational pattern matched but no candidate data",
             }
+        intent_type = "operational" if is_operational else "conversational"
+        return {
+            "intent_type": intent_type,
+            "sub_intent":  sub_intent,
+            "n8n_actions": list(INTENT_AUTOMATION_MAP.get(sub_intent, [])),
+            "reasoning":   "regex-fallback",
+        }
     return {"intent_type": "conversational", "sub_intent": "general", "n8n_actions": [], "reasoning": "no-match"}
 
 
