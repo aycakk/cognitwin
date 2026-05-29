@@ -27,6 +27,7 @@ from src.pipeline.shared import (
     SYSTEM_PROMPT_TUTORING,
     ACTIVE_SYSTEM_PROMPT_MEMORY,
     ACTIVE_SYSTEM_PROMPT_TUTORING,
+    ACTIVE_SYSTEM_PROMPT_EMAIL,
     STUDENT_RESPONSE_LANGUAGE,
     BLINDSPOT_TRIGGERS,
     _sanitize_output,
@@ -196,6 +197,38 @@ def _build_tutoring_messages(
     ]
 
 
+def _build_email_messages(
+    query: str,
+    personal_section: str,
+) -> list[dict]:
+    """Build base_messages for email_draft queries.
+
+    Uses ACTIVE_SYSTEM_PROMPT_EMAIL — a ghostwriter prompt that tells the LLM
+    to WRITE A NEW email from scratch.  No retrieval context is injected
+    because academic records are irrelevant to email composition.
+    The personal_section (persona profile) is included for tone/style steering
+    when a user_hash is present.
+    """
+    _lang = STUDENT_RESPONSE_LANGUAGE
+    parts: list[str] = [f"EMAIL REQUEST: {query}" if _lang == "en" else f"E-POSTA İSTEĞİ: {query}"]
+    if personal_section:
+        parts.append(f"\n{personal_section}")
+    if _lang == "en":
+        parts.append(
+            "\nINSTRUCTION: Compose a new, complete email based on the request above. "
+            "Do not search for existing emails. Write from scratch."
+        )
+    else:
+        parts.append(
+            "\nTALİMAT: Yukarıdaki isteğe göre yeni ve eksiksiz bir e-posta yaz. "
+            "Mevcut e-posta arama. Sıfırdan oluştur."
+        )
+    return [
+        {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_EMAIL},
+        {"role": "user",   "content": "\n".join(parts)},
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Pipeline
 # ---------------------------------------------------------------------------
@@ -311,12 +344,24 @@ def run_pipeline(task: AgentTask, user_hash: Optional[str] = None) -> AgentRespo
         personal_section += f"\n{persona_profile.to_full_block()}\n"
 
     # P6: Choose the appropriate prompt template based on query type.
-    # Tutoring queries (concept/coding with empty retrieval) use SYSTEM_PROMPT_TUTORING
-    # and receive no retrieval context — the LLM answers from training knowledge.
-    # All other queries use SYSTEM_PROMPT_MEMORY with the grounding instruction.
-    _is_tutoring = is_empty and task.subintent in _TUTORING_SUBINTENTS
+    #
+    # email_draft  → _build_email_messages (ghostwriter prompt; never retrieval)
+    # tutoring     → _build_tutoring_messages (LLM knowledge; concept/coding only)
+    #                Conditions: retrieval empty AND subintent in _TUTORING_SUBINTENTS
+    #                            AND intent is NOT course_memory
+    #                (course_memory is always memory-grounded even when retrieval
+    #                 returns 0 results — the LLM must report "nothing found" from
+    #                 the memory path, not generate from training knowledge.)
+    # all others   → _build_memory_messages (grounded on retrieved records)
+    _is_tutoring = (
+        is_empty
+        and task.subintent in _TUTORING_SUBINTENTS
+        and task.intent != "course_memory"   # Bug 2 fix: memory queries never skip to LLM knowledge
+    )
 
-    if _is_tutoring:
+    if _is_email:
+        base_messages = _build_email_messages(query, personal_section)
+    elif _is_tutoring:
         base_messages = _build_tutoring_messages(query, personal_section)
     else:
         base_messages = _build_memory_messages(
@@ -334,10 +379,16 @@ def run_pipeline(task: AgentTask, user_hash: Optional[str] = None) -> AgentRespo
         combined_context = vector_context + "\n" + personal_context
 
     # ── Stage 3 — Compliance Verification ────────────────────────────────────
-    # For tutoring subintents the REDO instruction must NOT tell the LLM to
-    # say "bulamadım" — that would undo the tutoring grounding instruction
-    # injected in Stage 2.  All other subintents keep the strict grounding rule.
-    if task.subintent in _TUTORING_SUBINTENTS:
+    # REDO rules vary by path:
+    #   email_draft  → tell the LLM to rewrite the email (not look up records)
+    #   tutoring     → tell the LLM to answer from training knowledge (not "bulamadım")
+    #   memory/other → enforce strict grounding ("kayıtlarda yoksa bulamadım")
+    if _is_email:
+        _redo_rules = (
+            "Compose a complete, polite email based on the student's request. "
+            "Do NOT say you cannot find records — write the email from scratch."
+        )
+    elif task.subintent in _TUTORING_SUBINTENTS:
         _redo_rules = (
             "Answer the conceptual/coding question from training knowledge. "
             "Do NOT say 'Bunu hafızamda bulamadım.' — give the actual answer."
