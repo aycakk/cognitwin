@@ -62,6 +62,12 @@ _MODEL_REGISTRY: list[dict] = [
         "group": "student",
         "label": "Llama 3.2 (Student)",
     },
+    # ── Personal Product Owner path ────────────────────────────────────────
+    {
+        "id":    "cognitwin-personal-product-owner",
+        "group": "personal",
+        "label": "CogniTwin Personal PO",
+    },
     # ── Agile / project-workflow path ─────────────────────────────────────
     {
         "id":    "cognitwin-product-owner",
@@ -100,9 +106,10 @@ _MODEL_REGISTRY: list[dict] = [
 # ─────────────────────────────────────────────────────────────────────────────
 
 _ROLE_GROUPS: dict[str, frozenset[str]] = {
-    "student": frozenset({"student"}),
-    "agile":   frozenset({"agile"}),
-    "admin":   frozenset({"student", "agile"}),
+    "student":  frozenset({"student"}),
+    "agile":    frozenset({"agile"}),
+    "personal": frozenset({"personal"}),
+    "admin":    frozenset({"student", "agile", "personal"}),
 }
 
 # Pre-built per-role model ID sets for O(1) access-check lookups.
@@ -125,21 +132,23 @@ def _build_key_role_map() -> dict[str, str]:
 
     Called once at module import.  Changing env vars requires restart.
     """
-    student_key = os.environ.get("COGNITWIN_STUDENT_KEY", "cognitwin-student")
-    agile_key   = os.environ.get("COGNITWIN_AGILE_KEY",   "cognitwin-agile")
-    admin_key   = os.environ.get("COGNITWIN_ADMIN_KEY",   "cognitwin-admin")
+    student_key  = os.environ.get("COGNITWIN_STUDENT_KEY",      "cognitwin-student")
+    agile_key    = os.environ.get("COGNITWIN_AGILE_KEY",        "cognitwin-agile")
+    admin_key    = os.environ.get("COGNITWIN_ADMIN_KEY",        "cognitwin-admin")
+    personal_key = os.environ.get("COGNITWIN_PO_PERSONAL_KEY",  "cognitwin-personal")
 
     mapping: dict[str, str] = {
-        student_key: "student",
-        agile_key:   "agile",
-        admin_key:   "admin",
+        student_key:  "student",
+        agile_key:    "agile",
+        admin_key:    "admin",
+        personal_key: "personal",
         # Legacy key — keeps existing deployments working without config change
         "cognitwin": "student",
     }
     logger.info(
         "model-access: key map initialised — %d keys registered "
-        "(student=%r agile=%r admin=%r)",
-        len(mapping), student_key, agile_key, admin_key,
+        "(student=%r agile=%r admin=%r personal=%r)",
+        len(mapping), student_key, agile_key, admin_key, personal_key,
     )
     return mapping
 

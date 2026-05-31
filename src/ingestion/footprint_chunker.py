@@ -1,10 +1,19 @@
-"""ingestion/footprint_chunker.py — split student footprint text into storable chunks.
+"""ingestion/footprint_chunker.py — split footprint text into storable chunks.
 
 Chunking strategy per footprint_type:
-  study_notes  : paragraph split (double-newline); max_words cap applies
-  assignment   : paragraph split
-  preference   : sentence split (period/semicolon) — each preference is short
-  behavioral   : single chunk per record (already small)
+
+Student types:
+  study_notes      : paragraph split (double-newline); max_words cap applies
+  assignment       : paragraph split
+  preference       : sentence split (period/semicolon) — each preference is short
+  behavioral       : single chunk per record (already small)
+
+Personal Product Owner types:
+  product_notes    : paragraph split — roadmap items, strategy notes
+  requirement      : paragraph split — feature requirements, user needs
+  decision         : single chunk — one decision per record (keep context intact)
+  stakeholder_note : sentence split — meeting notes, stakeholder feedback snippets
+  feedback         : sentence split — user/customer/team feedback
 
 All chunks are stripped and filtered for minimum length (≥ 15 chars).
 """
@@ -61,12 +70,15 @@ def chunk(content: str, footprint_type: str, max_words: int = 200) -> list[str]:
     if not content or not content.strip():
         return []
 
-    if footprint_type == "preference":
+    # ── Sentence-split types (short, discrete items) ──────────────────────────
+    if footprint_type in ("preference", "stakeholder_note", "feedback"):
         raw = _chunk_by_sentences(content)
-    elif footprint_type == "behavioral":
+    # ── Single-chunk types (self-contained records) ────────────────────────────
+    elif footprint_type in ("behavioral", "decision"):
         raw = [content.strip()]
+    # ── Paragraph-split types (longer prose) ─────────────────────────────────
     else:
-        # study_notes, assignment, and unknown types
+        # study_notes, assignment, product_notes, requirement, and unknown types
         raw = _chunk_by_paragraphs(content, max_words)
 
     return [c for c in raw if len(c) >= _MIN_CHARS]

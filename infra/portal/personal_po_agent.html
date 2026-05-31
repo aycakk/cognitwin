@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CogniTwin — Personal PO Agent</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-page:   #0b0d14;
+      --bg-panel:  #13161f;
+      --bg-card:   #1a1d29;
+      --bg-card-2: #1e2130;
+      --border:    #222637;
+      --border-hi: #3b3f56;
+      --accent:    #c084fc;   /* purple — PO brand */
+      --accent-2:  #a855f7;
+      --text:      #e5e7f0;
+      --muted:     #94a3b8;
+      --faint:     #64748b;
+      --ok:        #4ade80;
+      --warn:      #facc15;
+      --bad:       #f87171;
+    }
+
+    html, body { background: var(--bg-page); color: var(--text); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── App shell ───────────────────────────────────────────── */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 240px 1fr 320px;
+      gap: 1.25rem;
+      min-height: 100vh;
+      padding: 1.25rem;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────────── */
+    .sidebar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      position: sticky;
+      top: 1.25rem;
+      align-self: start;
+      max-height: calc(100vh - 2.5rem);
+      overflow-y: auto;
+    }
+
+    .brand {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      padding: 0.25rem 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0.5rem;
+    }
+    .brand-sub { font-size: 0.7rem; color: var(--faint); font-weight: 400; display: block; }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: 9px;
+      font-size: 0.875rem;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+    }
+    .nav-item:hover   { background: var(--bg-card); color: var(--text); }
+    .nav-item.active  { background: var(--bg-card-2); color: var(--accent); }
+    .nav-icon { font-size: 1rem; width: 1.25rem; text-align: center; }
+
+    /* Status chips */
+    .status-chips {
+      margin-top: auto;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .chip {
+      font-size: 0.7rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--bg-card);
+    }
+    .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+    .chip-dot.ok   { background: var(--ok); }
+    .chip-dot.warn { background: var(--warn); }
+    .chip-dot.bad  { background: var(--bad); }
+
+    /* ── Main column ─────────────────────────────────────────── */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* ── Section ─────────────────────────────────────────────── */
+    .section { display: none; }
+    .section.active { display: flex; flex-direction: column; gap: 1rem; }
+
+    /* ── Task cards ──────────────────────────────────────────── */
+    .task-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+
+    .task-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem 1rem;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .task-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 8px 32px rgba(192, 132, 252, 0.1);
+      transform: translateY(-3px);
+    }
+    .task-card.selected { border-color: var(--accent); background: #1f1535; }
+
+    .task-icon  { font-size: 1.75rem; }
+    .task-title { font-weight: 700; font-size: 0.95rem; }
+    .task-desc  { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+    .task-example {
+      font-size: 0.72rem;
+      color: var(--faint);
+      font-style: italic;
+      margin-top: 0.25rem;
+    }
+
+    /* ── Workspace / chat area ───────────────────────────────── */
+    .workspace {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .workspace-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .workspace-mode-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--accent);
+      padding: 0.2rem 0.7rem;
+      background: #2a1145;
+      border-radius: 6px;
+    }
+
+    .chat-history {
+      flex: 1;
+      min-height: 280px;
+      max-height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0.25rem 0;
+    }
+
+    .message {
+      max-width: 88%;
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+    .message.user {
+      align-self: flex-end;
+      background: #2a1145;
+      border: 1px solid var(--accent-2);
+      color: var(--text);
+    }
+    .message.agent {
+      align-self: flex-start;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .message.system {
+      align-self: center;
+      background: none;
+      border: none;
+      color: var(--faint);
+      font-size: 0.78rem;
+      font-style: italic;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    textarea {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 0.875rem;
+      padding: 0.7rem 1rem;
+      resize: none;
+      min-height: 64px;
+      outline: none;
+      font-family: inherit;
+      transition: border-color 0.15s;
+    }
+    textarea:focus { border-color: var(--accent); }
+
+    .send-btn {
+      background: var(--accent);
+      color: #0f0717;
+      border: none;
+      border-radius: 10px;
+      padding: 0 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+    .send-btn:hover   { opacity: 0.88; }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Note quick-add ──────────────────────────────────────── */
+    .note-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .note-panel h3 { font-size: 0.9rem; font-weight: 700; color: var(--accent); }
+
+    .form-row { display: flex; gap: 0.75rem; align-items: flex-start; }
+
+    input[type="text"] {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.875rem;
+      padding: 0.55rem 0.8rem;
+      outline: none;
+      font-family: inherit;
+      flex: 1;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    select {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      padding: 0.55rem 0.8rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .save-btn {
+      background: var(--accent);
+      color: #0f0717;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.82rem;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+    .save-btn:hover { opacity: 0.88; }
+
+    /* ── Right panel (evidence) ───────────────────────────────── */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      position: sticky;
+      top: 1.25rem;
+      align-self: start;
+      max-height: calc(100vh - 2.5rem);
+      overflow-y: auto;
+    }
+
+    .evidence-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .panel-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--faint);
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Gate items */
+    .gate-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .gate-item:last-child { border-bottom: none; }
+    .gate-code {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.15rem 0.45rem;
+      border-radius: 5px;
+      min-width: 32px;
+      text-align: center;
+    }
+    .gate-code.ok   { background: #14532d; color: var(--ok); }
+    .gate-code.fail { background: #450a0a; color: var(--bad); }
+
+    .gate-info { flex: 1; }
+    .gate-label { color: var(--muted); }
+    .gate-evidence { color: var(--faint); font-size: 0.72rem; margin-top: 0.1rem; }
+
+    /* Source items */
+    .source-item {
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .source-item:last-child { border-bottom: none; }
+    .source-rank { color: var(--accent); font-weight: 700; font-size: 0.7rem; }
+    .source-snippet { color: var(--muted); margin-top: 0.2rem; line-height: 1.5; }
+
+    /* Persona items */
+    .persona-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.35rem 0;
+      font-size: 0.78rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .persona-row:last-child { border-bottom: none; }
+    .persona-key   { color: var(--faint); }
+    .persona-value { color: var(--accent); font-weight: 600; font-size: 0.72rem; }
+
+    /* Product output */
+    .output-section { margin-bottom: 0.75rem; }
+    .output-label { font-size: 0.7rem; font-weight: 700; color: var(--faint); text-transform: uppercase; margin-bottom: 0.3rem; }
+    .output-tag {
+      display: inline-block;
+      background: #2a1145;
+      color: var(--accent);
+      font-size: 0.7rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+      margin: 0.15rem 0.15rem 0 0;
+    }
+    .output-step {
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding: 0.2rem 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+    .output-step::before { content: "→"; color: var(--accent); flex-shrink: 0; }
+
+    /* Empty state */
+    .empty-state {
+      color: var(--faint);
+      font-size: 0.78rem;
+      text-align: center;
+      padding: 1rem 0;
+      font-style: italic;
+    }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border-hi);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+
+    @media (max-width: 1024px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar, .right-col { position: static; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ── Sidebar ──────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      🧭 Personal PO
+      <span class="brand-sub">CogniTwin Product Owner Agent</span>
+    </div>
+
+    <button class="nav-item active" onclick="showSection('chat')" id="nav-chat">
+      <span class="nav-icon">💬</span> Chat
+    </button>
+    <button class="nav-item" onclick="showSection('notes')" id="nav-notes">
+      <span class="nav-icon">📝</span> Add Note
+    </button>
+    <button class="nav-item" onclick="showSection('evidence')" id="nav-evidence">
+      <span class="nav-icon">🔍</span> Evidence
+    </button>
+
+    <div style="height: 1px; background: var(--border); margin: 0.5rem 0;"></div>
+
+    <!-- Mode selector -->
+    <div style="padding: 0.25rem 0.5rem; font-size: 0.72rem; color: var(--faint); text-transform: uppercase; font-weight: 700;">Workspace Mode</div>
+    <button class="nav-item" onclick="setMode('ask')"         id="mode-ask">      <span class="nav-icon">💡</span> General</button>
+    <button class="nav-item" onclick="setMode('roadmap')"     id="mode-roadmap">  <span class="nav-icon">🗺️</span> Roadmap</button>
+    <button class="nav-item" onclick="setMode('story')"       id="mode-story">    <span class="nav-icon">📖</span> Story</button>
+    <button class="nav-item" onclick="setMode('decision')"    id="mode-decision"> <span class="nav-icon">⚖️</span> Decision</button>
+    <button class="nav-item" onclick="setMode('stakeholder')" id="mode-stakeholder"><span class="nav-icon">📧</span> Stakeholder</button>
+    <button class="nav-item" onclick="setMode('backlog')"     id="mode-backlog">  <span class="nav-icon">📋</span> Backlog</button>
+
+    <div class="status-chips">
+      <div class="chip"><div class="chip-dot" id="dot-memory"></div><span id="lbl-memory">Memory</span></div>
+      <div class="chip"><div class="chip-dot" id="dot-llm"></div><span id="lbl-llm">LLM</span></div>
+      <div class="chip"><div class="chip-dot" id="dot-gates"></div><span id="lbl-gates">Gates</span></div>
+    </div>
+  </aside>
+
+  <!-- ── Main column ───────────────────────────────────────────── -->
+  <main class="main-col">
+
+    <!-- Chat section -->
+    <div class="section active" id="section-chat">
+
+      <!-- Task cards -->
+      <div class="task-grid" id="task-grid">
+        <div class="task-card" onclick="selectTask('roadmap_planning','roadmap')">
+          <div class="task-icon">🗺️</div>
+          <div class="task-title">Roadmap Planning</div>
+          <div class="task-desc">Yol haritanızı analiz edin, milestone'ları özetleyin.</div>
+          <div class="task-example">"Q3 roadmap hedeflerimi özetle"</div>
+        </div>
+        <div class="task-card" onclick="selectTask('story_refinement','story')">
+          <div class="task-icon">📖</div>
+          <div class="task-title">Story Refinement</div>
+          <div class="task-desc">User story'leri geliştirin, kabul kriterleri tanımlayın.</div>
+          <div class="task-example">"Kullanıcı kayıt hikayesini böl"</div>
+        </div>
+        <div class="task-card" onclick="selectTask('decision_log','decision')">
+          <div class="task-icon">⚖️</div>
+          <div class="task-title">Decision Log</div>
+          <div class="task-desc">Ürün kararlarınızı kaydedin ve sorgulayın.</div>
+          <div class="task-example">"Ödeme sistemi kararımızı özetle"</div>
+        </div>
+        <div class="task-card" onclick="selectTask('stakeholder_comms','stakeholder')">
+          <div class="task-icon">📧</div>
+          <div class="task-title">Stakeholder Comms</div>
+          <div class="task-desc">Paydaş iletişimi ve toplantı notları.</div>
+          <div class="task-example">"Paydaşa sprint özeti e-postası yaz"</div>
+        </div>
+        <div class="task-card" onclick="selectTask('backlog_grooming','backlog')">
+          <div class="task-icon">📋</div>
+          <div class="task-title">Backlog Grooming</div>
+          <div class="task-desc">Backlog önceliklendirme ve sprint seçimi.</div>
+          <div class="task-example">"Sonraki sprint için en öncelikli maddeler"</div>
+        </div>
+        <div class="task-card" onclick="selectTask('product_qa','ask')">
+          <div class="task-icon">💡</div>
+          <div class="task-title">Product Q&A</div>
+          <div class="task-desc">Genel ürün soruları ve bellek araması.</div>
+          <div class="task-example">"Bu ay hangi kararları aldık?"</div>
+        </div>
+      </div>
+
+      <!-- Chat workspace -->
+      <div class="workspace">
+        <div class="workspace-header">
+          <span style="font-weight:700; font-size:0.95rem;">💬 PO Chat</span>
+          <span class="workspace-mode-label" id="mode-badge">Genel</span>
+          <button onclick="clearChat()" style="margin-left:auto; background:none; border:1px solid var(--border); color:var(--muted); border-radius:6px; padding:0.25rem 0.6rem; font-size:0.72rem; cursor:pointer;">Temizle</button>
+        </div>
+
+        <div class="chat-history" id="chat-history">
+          <div class="message system">Merhaba! Ürün hafızanızdan bilgi almak veya not eklemek için bir mod seçin ya da direkt yazın.</div>
+        </div>
+
+        <div class="input-row">
+          <textarea id="input-msg" placeholder="Sorunuzu yazın… (Shift+Enter yeni satır, Enter gönder)" rows="2"></textarea>
+          <button class="send-btn" id="send-btn" onclick="sendMessage()">Gönder ↑</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Notes section -->
+    <div class="section" id="section-notes">
+      <div class="note-panel">
+        <h3>📝 Ürün Notu Ekle</h3>
+        <p style="font-size:0.78rem; color:var(--muted);">Notunuz kişisel ürün hafızanıza eklenir ve sonraki sorularınızda kullanılır.</p>
+
+        <div>
+          <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">Başlık</label>
+          <input type="text" id="note-title" placeholder="Karar başlığı, roadmap maddesi…" />
+        </div>
+
+        <div>
+          <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">Tür</label>
+          <select id="note-type">
+            <option value="product_notes">Ürün Notu</option>
+            <option value="decision">Karar</option>
+            <option value="requirement">Gereksinim</option>
+            <option value="stakeholder_note">Paydaş Notu</option>
+            <option value="feedback">Geri Bildirim</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">İçerik</label>
+          <textarea id="note-body" style="min-height:120px; width:100%;" placeholder="Not içeriğini buraya yazın…"></textarea>
+        </div>
+
+        <div class="form-row">
+          <button class="save-btn" onclick="saveNote()">💾 Hafızaya Kaydet</button>
+          <span id="note-status" style="font-size:0.78rem; color:var(--faint); align-self:center;"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Evidence section (desktop fallback) -->
+    <div class="section" id="section-evidence">
+      <div class="evidence-panel" id="evidence-main-panel">
+        <div class="panel-title">Son Yanıt — Detaylı Kanıt</div>
+        <div class="empty-state" id="evidence-empty">Henüz bir soru sorulmadı.</div>
+        <div id="evidence-detail" style="display:none;">
+          <div style="margin-bottom:0.75rem;">
+            <div class="output-label">Yanıt Özeti</div>
+            <div id="ev-answer-summary" style="font-size:0.82rem; color:var(--muted); line-height:1.6;"></div>
+          </div>
+          <div style="margin-bottom:0.75rem;">
+            <div class="output-label">Kaynaklar</div>
+            <div id="ev-sources"></div>
+          </div>
+          <div>
+            <div class="output-label">Gate Sonuçları</div>
+            <div id="ev-gates"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── Right column (always visible on desktop) ──────────────── -->
+  <aside class="right-col">
+
+    <!-- Product output -->
+    <div class="evidence-panel" id="panel-output">
+      <div class="panel-title">Ürün Çıktısı</div>
+      <div class="empty-state" id="output-empty">Yanıt bekliyor…</div>
+      <div id="output-content" style="display:none;">
+        <div class="output-section">
+          <div class="output-label" id="out-intent-label">—</div>
+        </div>
+        <div class="output-section">
+          <div class="output-label">Odak Konular</div>
+          <div id="out-topics"></div>
+        </div>
+        <div class="output-section">
+          <div class="output-label">Sonraki Adımlar</div>
+          <div id="out-steps"></div>
+        </div>
+        <div class="output-section" id="risk-section" style="display:none;">
+          <div class="output-label">⚠ Riskler</div>
+          <div id="out-risks"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Persona -->
+    <div class="evidence-panel">
+      <div class="panel-title">PO Persona Profili</div>
+      <div class="empty-state" id="persona-empty">Profil henüz çıkarılmadı.</div>
+      <div id="persona-content" style="display:none;">
+        <div class="persona-row"><span class="persona-key">Karar stili</span><span class="persona-value" id="p-decision">—</span></div>
+        <div class="persona-row"><span class="persona-key">Planlama</span><span class="persona-value" id="p-planning">—</span></div>
+        <div class="persona-row"><span class="persona-key">İletişim</span><span class="persona-value" id="p-communication">—</span></div>
+        <div class="persona-row"><span class="persona-key">Risk iştahı</span><span class="persona-value" id="p-risk">—</span></div>
+      </div>
+    </div>
+
+    <!-- Sources -->
+    <div class="evidence-panel">
+      <div class="panel-title">Ürün Hafızası Kaynakları</div>
+      <div class="empty-state" id="sources-empty">Kaynak yok.</div>
+      <div id="sources-content"></div>
+    </div>
+
+    <!-- Gates -->
+    <div class="evidence-panel">
+      <div class="panel-title">Gate Sonuçları</div>
+      <div class="empty-state" id="gates-empty">Gate değerlendirmesi bekleniyor.</div>
+      <div id="gates-content"></div>
+    </div>
+
+    <!-- Why -->
+    <div class="evidence-panel" id="why-panel" style="display:none;">
+      <div class="panel-title">Neden Bu Yanıt?</div>
+      <div id="why-text" style="font-size:0.78rem; color:var(--muted); line-height:1.6;"></div>
+    </div>
+
+  </aside>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────────────────────────────────
+const STATE = {
+  mode:    'ask',
+  intent:  'product_qa',
+  userId:  null,
+  loading: false,
+};
+
+const MODE_LABELS = {
+  ask: 'Genel', roadmap: 'Roadmap', story: 'Story',
+  decision: 'Karar', stakeholder: 'Paydaş', backlog: 'Backlog',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Init
+// ─────────────────────────────────────────────────────────────────────────────
+(function init() {
+  // Try restore userId from localStorage
+  STATE.userId = localStorage.getItem('po_user_id') || null;
+
+  // Keyboard shortcut: Enter to send, Shift+Enter for newline
+  document.getElementById('input-msg').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Load status
+  loadStatus();
+})();
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Navigation
+// ─────────────────────────────────────────────────────────────────────────────
+function showSection(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById('section-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item[id^="nav-"]').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('nav-' + name);
+  if (btn) btn.classList.add('active');
+}
+
+function setMode(mode) {
+  STATE.mode = mode;
+  document.getElementById('mode-badge').textContent = MODE_LABELS[mode] || mode;
+  document.querySelectorAll('.nav-item[id^="mode-"]').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('mode-' + mode);
+  if (btn) btn.classList.add('active');
+  // Also show chat section
+  showSection('chat');
+  // Update textarea placeholder
+  const placeholders = {
+    ask:         'Genel ürün sorusu sorun…',
+    roadmap:     '"Q3 roadmap hedeflerimi özetle"',
+    story:       '"Bu user story\'yi böl ve AC tanımla"',
+    decision:    '"Ödeme altyapısı kararımızı getir"',
+    stakeholder: '"Paydaşa sprint özetini e-posta olarak yaz"',
+    backlog:     '"Sonraki sprint için öncelikli maddeleri listele"',
+  };
+  document.getElementById('input-msg').placeholder = placeholders[mode] || 'Sorunuzu yazın…';
+}
+
+function selectTask(intent, mode) {
+  document.querySelectorAll('.task-card').forEach(c => c.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  setMode(mode);
+  STATE.intent = intent;
+  showSection('chat');
+  document.getElementById('input-msg').focus();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Status
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/po/agent/status');
+    if (!r.ok) return;
+    const d = await r.json();
+
+    setChip('dot-memory', 'lbl-memory', d.personal_memory?.available, 'Hafıza');
+    setChip('dot-llm',    'lbl-llm',    d.llm?.available,             'LLM');
+    setChip('dot-gates',  'lbl-gates',  d.gates?.available,           'Gates');
+  } catch(e) {
+    ['dot-memory','dot-llm','dot-gates'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.className = 'chip-dot warn'; }
+    });
+  }
+}
+
+function setChip(dotId, lblId, ok, label) {
+  const dot = document.getElementById(dotId);
+  const lbl = document.getElementById(lblId);
+  if (dot) dot.className = 'chip-dot ' + (ok ? 'ok' : 'bad');
+  if (lbl) lbl.textContent = label + (ok ? '' : ' ✗');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Chat
+// ─────────────────────────────────────────────────────────────────────────────
+function clearChat() {
+  document.getElementById('chat-history').innerHTML =
+    '<div class="message system">Sohbet temizlendi.</div>';
+}
+
+function appendMessage(role, text) {
+  const el = document.createElement('div');
+  el.className = 'message ' + role;
+  el.textContent = text;
+  const hist = document.getElementById('chat-history');
+  hist.appendChild(el);
+  hist.scrollTop = hist.scrollHeight;
+  return el;
+}
+
+async function sendMessage() {
+  if (STATE.loading) return;
+  const input = document.getElementById('input-msg');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  input.value = '';
+  appendMessage('user', msg);
+
+  STATE.loading = true;
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>';
+
+  const loadingEl = appendMessage('agent', '⏳ Ürün hafızası taranıyor…');
+
+  try {
+    const body = { message: msg, mode: STATE.mode };
+    if (STATE.userId) body.user_id = STATE.userId;
+
+    const r = await fetch('/api/po/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({ detail: r.statusText }));
+      loadingEl.textContent = '❌ Hata: ' + (err.detail || r.statusText);
+      return;
+    }
+
+    const data = await r.json();
+    loadingEl.textContent = data.answer || '(boş yanıt)';
+
+    // Update right-panel
+    renderOutput(data);
+    renderSources(data.sources || []);
+    renderGates(data.gates || []);
+    renderPersona(data.persona || {});
+    renderWhy(data.why || '');
+
+    // Update evidence section too
+    updateEvidenceSection(data);
+
+  } catch(e) {
+    loadingEl.textContent = '❌ Bağlantı hatası: ' + e.message;
+  } finally {
+    STATE.loading = false;
+    btn.disabled = false;
+    btn.innerHTML = 'Gönder ↑';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Render helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function renderOutput(data) {
+  const po = data.product_output || {};
+  document.getElementById('output-empty').style.display = 'none';
+  document.getElementById('output-content').style.display = 'block';
+
+  document.getElementById('out-intent-label').textContent = po.intent_label || data.intent || '—';
+
+  // Topics
+  const topicsEl = document.getElementById('out-topics');
+  topicsEl.innerHTML = '';
+  (po.focus_topics || []).forEach(t => {
+    const span = document.createElement('span');
+    span.className = 'output-tag';
+    span.textContent = t;
+    topicsEl.appendChild(span);
+  });
+  if (!topicsEl.children.length) topicsEl.innerHTML = '<span style="color:var(--faint);font-size:0.72rem;">—</span>';
+
+  // Steps
+  const stepsEl = document.getElementById('out-steps');
+  stepsEl.innerHTML = '';
+  (po.next_steps || []).forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'output-step';
+    div.textContent = s;
+    stepsEl.appendChild(div);
+  });
+  if (!stepsEl.children.length) stepsEl.innerHTML = '<span style="color:var(--faint);font-size:0.72rem;">—</span>';
+
+  // Risks
+  const risks = po.risks || [];
+  const riskSection = document.getElementById('risk-section');
+  if (risks.length > 0) {
+    riskSection.style.display = 'block';
+    const risksEl = document.getElementById('out-risks');
+    risksEl.innerHTML = '';
+    risks.forEach(r => {
+      const div = document.createElement('div');
+      div.style.cssText = 'font-size:0.78rem;color:var(--warn);padding:0.2rem 0;';
+      div.textContent = '⚠ ' + r;
+      risksEl.appendChild(div);
+    });
+  } else {
+    riskSection.style.display = 'none';
+  }
+}
+
+function renderSources(sources) {
+  const el = document.getElementById('sources-content');
+  const empty = document.getElementById('sources-empty');
+  el.innerHTML = '';
+  if (!sources.length) {
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  sources.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'source-item';
+    div.innerHTML = `<div class="source-rank">#${s.rank} — ${s.type || 'product_memory'}</div>
+                     <div class="source-snippet">${esc(s.snippet)}</div>`;
+    el.appendChild(div);
+  });
+}
+
+function renderGates(gates) {
+  const el = document.getElementById('gates-content');
+  const empty = document.getElementById('gates-empty');
+  el.innerHTML = '';
+  if (!gates.length) {
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  gates.forEach(g => {
+    const div = document.createElement('div');
+    div.className = 'gate-item';
+    div.innerHTML = `
+      <span class="gate-code ${g.passed ? 'ok' : 'fail'}">${g.code}</span>
+      <div class="gate-info">
+        <div class="gate-label">${g.label}</div>
+        <div class="gate-evidence">${esc(g.evidence || '')}</div>
+        ${g.warning ? `<div style="color:var(--warn);font-size:0.7rem;margin-top:0.15rem;">⚠ ${esc(g.warning)}</div>` : ''}
+      </div>`;
+    el.appendChild(div);
+  });
+}
+
+function renderPersona(persona) {
+  const content = document.getElementById('persona-content');
+  const empty   = document.getElementById('persona-empty');
+  if (!persona || !Object.keys(persona).length) {
+    content.style.display = 'none';
+    empty.style.display   = 'block';
+    return;
+  }
+  content.style.display = 'block';
+  empty.style.display   = 'none';
+  setText('p-decision',      persona.decision_style      || '—');
+  setText('p-planning',      persona.planning_horizon    || '—');
+  setText('p-communication', persona.communication_style || '—');
+  setText('p-risk',          persona.risk_appetite       || '—');
+}
+
+function renderWhy(why) {
+  const panel = document.getElementById('why-panel');
+  const text  = document.getElementById('why-text');
+  if (!why) { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+  text.textContent = why;
+}
+
+function updateEvidenceSection(data) {
+  const empty  = document.getElementById('evidence-empty');
+  const detail = document.getElementById('evidence-detail');
+  empty.style.display  = 'none';
+  detail.style.display = 'block';
+
+  // Answer summary
+  const ans = data.answer || '';
+  document.getElementById('ev-answer-summary').textContent = ans.length > 300 ? ans.slice(0, 300) + '…' : ans;
+
+  // Sources
+  const srcEl = document.getElementById('ev-sources');
+  srcEl.innerHTML = '';
+  (data.sources || []).forEach(s => {
+    const d = document.createElement('div');
+    d.className = 'source-item';
+    d.innerHTML = `<div class="source-rank">#${s.rank}</div><div class="source-snippet">${esc(s.snippet)}</div>`;
+    srcEl.appendChild(d);
+  });
+
+  // Gates
+  const gEl = document.getElementById('ev-gates');
+  gEl.innerHTML = '';
+  (data.gates || []).forEach(g => {
+    const d = document.createElement('div');
+    d.className = 'gate-item';
+    d.innerHTML = `<span class="gate-code ${g.passed?'ok':'fail'}">${g.code}</span>
+                   <div class="gate-info"><div class="gate-label">${g.label}</div>
+                   <div class="gate-evidence">${esc(g.evidence||'')}</div></div>`;
+    gEl.appendChild(d);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Note saving
+// ─────────────────────────────────────────────────────────────────────────────
+async function saveNote() {
+  const title = document.getElementById('note-title').value.trim();
+  const body  = document.getElementById('note-body').value.trim();
+  const type  = document.getElementById('note-type').value;
+  const status = document.getElementById('note-status');
+
+  if (!title || !body) {
+    status.textContent = '⚠ Başlık ve içerik gerekli.';
+    status.style.color = 'var(--warn)';
+    return;
+  }
+
+  status.textContent = 'Kaydediliyor…';
+  status.style.color = 'var(--faint)';
+
+  try {
+    const r = await fetch('/api/po/agent/note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, body, footprint_type: type }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      status.textContent = `✓ ${d.stored} chunk hafızaya eklendi.`;
+      status.style.color = 'var(--ok)';
+      document.getElementById('note-title').value = '';
+      document.getElementById('note-body').value = '';
+    } else {
+      status.textContent = '❌ ' + (d.detail || 'Hata');
+      status.style.color = 'var(--bad)';
+    }
+  } catch(e) {
+    status.textContent = '❌ Bağlantı hatası.';
+    status.style.color = 'var(--bad)';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Utilities
+// ─────────────────────────────────────────────────────────────────────────────
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function esc(str) {
+  return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+
+</body>
+</html>
