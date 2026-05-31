@@ -20,9 +20,11 @@ import re
 
 from src.governance.policy import GATE_POLICY, DEFAULT_GATE_POLICY
 from src.shared.patterns import PII_PATTERNS
+from src.gates.c8_acceptance_criteria import check_acceptance_criteria as _check_c8
 from src.gates.c2_grounding import check_grounding as _check_c2
 from src.gates.c2_dev_grounding import check_dev_grounding as _check_c2_dev
 from src.gates.c3_ontology_compliance import check_ontology_compliance as _check_c3
+from src.gates.c3_agile_compliance import check_agile_compliance as _check_c3_agile
 from src.gates.c4_hallucination import check_hallucination as _check_c4
 from src.gates.c5_role_permission import check_role_permission as _check_c5
 from src.gates.c6_anti_sycophancy import check_anti_sycophancy as _check_c6
@@ -61,6 +63,8 @@ def gate_c2_memory_grounding(
     draft: str,
     vector_context: str,
     is_empty: bool,
+    *,
+    subintent: str = "",
 ) -> tuple[bool, str]:
     """C2 — Draft must be grounded in the retrieved vector context.
 
@@ -70,12 +74,23 @@ def gate_c2_memory_grounding(
     Exemptions (e.g. DeveloperAgent) are handled by GATE_POLICY in
     src/governance/policy.py — those roles simply do not have C2 in
     their gate list, so this function is never called for them.
+
+    When `subintent` is concept_explanation or coding_question and
+    memory is empty, returns a DEGRADED PASS — the word "DEGRADED" in
+    the evidence string triggers the confidence-penalty logic in
+    gate_result.py automatically.
     """
     passed, reason, overlap_count = _check_c2(
         draft,
         vector_context,
         vector_empty=is_empty,
+        subintent=subintent,
     )
+    if reason == "tutoring_pass":
+        return True, (
+            "C2 DEGRADED PASS — tutoring subintent with empty retrieval; "
+            "answer generated from training knowledge."
+        )
     if reason == "empty_pass":
         return True, "Vector memory empty; BlindSpot disclosure present."
     if reason == "empty_fail":
@@ -174,6 +189,17 @@ def gate_c3_ontology_compliance(draft: str) -> tuple[bool, str]:
     )
 
 
+def gate_c3_agile_compliance(agile_payload: dict | None) -> tuple[bool, str]:
+    """C3_AGILE — Ontology4Agile-backed Scrum-shape gate (Phase 5; inactive).
+
+    Wraps src.gates.c3_agile_compliance.check_agile_compliance. The gate
+    is invokable by name through the dispatch table in evaluate_all_gates,
+    but no role's GATE_POLICY currently includes 'C3_AGILE' — so this
+    function is dormant in production until Phase 6 wires it in.
+    """
+    return _check_c3_agile(agile_payload)
+
+
 def gate_c4_hallucination(draft: str) -> tuple[bool, str]:
     """C4 — No weight-only or hallucinatory claim markers.
 
@@ -217,20 +243,43 @@ def gate_c6_anti_sycophancy(draft: str) -> tuple[bool, str]:
     return False, "ASP violations: " + "; ".join(rendered)
 
 
-def gate_c7_blindspot(draft: str, is_empty: bool) -> tuple[bool, str]:
+def gate_c7_blindspot(
+    draft: str,
+    is_empty: bool,
+    *,
+    subintent: str = "",
+) -> tuple[bool, str]:
     """C7 — Unanswerable queries must carry a BlindSpot disclosure.
 
     Decision logic lives in src.gates.c7_blindspot. This wrapper
     preserves the original English messages byte-for-byte.
 
+    When `subintent` is concept_explanation or coding_question the
+    BlindSpot phrase is not required even when memory is empty —
+    the C2 advisory evidence already discloses the zero-memory state.
+
     Note: student_agent._gate_c7_blindspot uses a different policy
     (both_empty = vector AND ontology empty) and is not wired to this
     shared module — see Step 2.4 audit for details.
     """
-    passed, reason = _check_c7(draft, is_empty)
+    passed, reason = _check_c7(draft, is_empty, subintent=subintent)
     if passed:
         return True, "BlindSpot completeness verified."
     return False, "Empty vector memory but BlindSpot phrase missing."
+
+
+def gate_c8_acceptance_criteria(
+    draft: str,
+    acceptance_criteria: list[str],
+) -> tuple[bool, str]:
+    """C8 — Developer output must address every task acceptance criterion.
+
+    Delegates to src.gates.c8_acceptance_criteria.check_acceptance_criteria.
+    Returns PASS (True) immediately when acceptance_criteria is empty so
+    that tasks without AC are unaffected.
+    """
+    passed, evidence = _check_c8(draft, acceptance_criteria)
+    return passed, evidence
 
 
 def gate_a1_redo_checksum(redo_log: list[dict]) -> tuple[bool, str]:
@@ -258,6 +307,9 @@ def evaluate_all_gates(
     redo_log: list[dict],
     *,
     codebase_context: str = "",
+    acceptance_criteria: list[str] | None = None,
+    agile_payload: dict | None = None,
+    subintent: str = "",
 ) -> dict:
     """
     Execute the gate set defined in GATE_POLICY[agent_role] and return a
@@ -292,12 +344,14 @@ def evaluate_all_gates(
     _gate_dispatch: dict[str, tuple[bool, str]] = {}
 
     if "C2" in role_gates:
-        _gate_dispatch["C2"] = gate_c2_memory_grounding(draft, vector_context, is_empty)
+        _gate_dispatch["C2"] = gate_c2_memory_grounding(draft, vector_context, is_empty, subintent=subintent)
     if "C2_DEV" in role_gates:
         ctx_empty = not codebase_context or not codebase_context.strip()
         _gate_dispatch["C2_DEV"] = gate_c2_dev_grounding(draft, codebase_context, ctx_empty)
     if "C3" in role_gates:
         _gate_dispatch["C3"] = gate_c3_ontology_compliance(draft)
+    if "C3_AGILE" in role_gates:
+        _gate_dispatch["C3_AGILE"] = gate_c3_agile_compliance(agile_payload)
     if "C4" in role_gates:
         _gate_dispatch["C4"] = gate_c4_hallucination(draft)
     if "C5" in role_gates:
@@ -305,9 +359,13 @@ def evaluate_all_gates(
     if "C6" in role_gates:
         _gate_dispatch["C6"] = gate_c6_anti_sycophancy(draft)
     if "C7" in role_gates:
-        _gate_dispatch["C7"] = gate_c7_blindspot(draft, is_empty)
+        _gate_dispatch["C7"] = gate_c7_blindspot(draft, is_empty, subintent=subintent)
     if "A1" in role_gates:
         _gate_dispatch["A1"] = gate_a1_redo_checksum(redo_log)
+    if "C8" in role_gates:
+        _gate_dispatch["C8"] = gate_c8_acceptance_criteria(
+            draft, acceptance_criteria or []
+        )
 
     gates.update(_gate_dispatch)
 
@@ -332,6 +390,9 @@ def evaluate_all_gates_rich(
     redo_log: list[dict],
     *,
     codebase_context: str = "",
+    acceptance_criteria: list[str] | None = None,
+    agile_payload: dict | None = None,
+    subintent: str = "",
 ) -> dict:
     """
     Same as evaluate_all_gates() but attaches revision_hint and confidence_score
@@ -355,6 +416,9 @@ def evaluate_all_gates_rich(
         agent_role,
         redo_log,
         codebase_context=codebase_context,
+        acceptance_criteria=acceptance_criteria,
+        agile_payload=agile_payload,
+        subintent=subintent,
     )
 
     enriched: dict[str, dict] = {}

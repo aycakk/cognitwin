@@ -45,6 +45,21 @@ logger = logging.getLogger(__name__)
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _DEFAULT_STATE_PATH = _PROJECT_ROOT / "data" / "sprint_state.json"
+_PER_SPRINT_STATE_DIR = _PROJECT_ROOT / "data" / "sprints" / "state"
+
+_SPRINT_ID_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def per_sprint_state_path(sprint_id: str) -> Path:
+    """Return the per-sprint state file path for a given sprint_id.
+
+    Validates sprint_id to prevent path traversal: only alphanumerics,
+    dots, hyphens, and underscores are allowed; max 80 chars. Same
+    contract as cockpit_routes._validate_sprint_id.
+    """
+    if not isinstance(sprint_id, str) or not _SPRINT_ID_FILENAME_RE.match(sprint_id):
+        raise ValueError(f"invalid sprint_id for state file: {sprint_id!r}")
+    return _PER_SPRINT_STATE_DIR / f"{sprint_id}.json"
 
 DEFAULT_SPRINT_STATE: dict[str, Any] = {
     "sprint": {
@@ -54,10 +69,21 @@ DEFAULT_SPRINT_STATE: dict[str, Any] = {
         "end": "",
         "velocity": 0,
     },
+    "product_goal": "",
     "tasks": [],
     "backlog": [],
+    "roadmap": [],
+    "meeting_notes": [],
+    "increment": [],
+    "retro_actions": [],
     "team": [
-        {"id": "developer-default", "role": "Developer", "capacity": 8},
+        # Role IDs are scenario-specific. "developer-default" is a placeholder
+        # and must NEVER appear in SM or Developer output. The SM LLM assigns
+        # meaningful roles (backend-developer, frontend-developer, fullstack-developer)
+        # based on the PO stories. This team entry is only used for capacity tracking.
+        {"id": "backend-developer",    "role": "Backend Developer",    "capacity": 8},
+        {"id": "frontend-developer",   "role": "Frontend Developer",   "capacity": 8},
+        {"id": "fullstack-developer",  "role": "Fullstack Developer",  "capacity": 8},
     ],
 }
 
@@ -77,6 +103,16 @@ class SprintStateStore:
         self._thread_lock: threading.RLock = threading.RLock()
         _lock_path = self._path.with_suffix(".json.lock")
         self._file_lock = _FileLock(str(_lock_path)) if _FILELOCK_AVAILABLE else None
+
+    @classmethod
+    def for_sprint(cls, sprint_id: str) -> "SprintStateStore":
+        """Construct a sprint-scoped store backed by a per-sprint file.
+
+        Each sprint_id maps to its own state file under data/sprints/state/.
+        This isolates task lists, backlog, and increment data so one sprint's
+        run cannot leak into another sprint's board, review, or PO loop.
+        """
+        return cls(state_path=per_sprint_state_path(sprint_id))
 
     @contextmanager
     def state_lock(self) -> Generator[None, None, None]:
@@ -197,21 +233,54 @@ class SprintStateStore:
         priority: str = "medium",
         acceptance_criteria: list[str] | None = None,
         source_request: str = "",
+        *,
+        epic: str = "",
+        title_en: str = "",
+        title_tr: str = "",
+        user_story_en: str = "",
+        user_story_tr: str = "",
+        story_points: int = 0,
+        target_sprint: str = "",
+        target_date: str = "",
+        deployment_package: str = "",
+        source: str = "inferred",
     ) -> str:
-        """Append a new story to the backlog. Returns the story_id."""
+        """Append a new story to the backlog. Returns the story_id.
+
+        Canonical English fields (title_en, user_story_en, …) are optional but
+        recommended for reports and papers. Turkish display fields (title_tr,
+        user_story_tr) are likewise optional.
+
+        A story is marked 'needs_refinement' when acceptance_criteria is empty;
+        it becomes 'draft' once criteria are provided.
+        """
         with self.state_lock():
             state = self.load()
             story_id = self._next_story_id(state)
+            ac = acceptance_criteria or []
+            # Enforce AC requirement: no AC → needs_refinement, not draft
+            initial_status = "draft" if ac else "needs_refinement"
             story: dict[str, Any] = {
                 "story_id":            story_id,
                 "title":               title[:120],
                 "description":         description[:500],
                 "priority":            priority if priority in ("high", "medium", "low") else "medium",
-                "acceptance_criteria": acceptance_criteria or [],
+                "acceptance_criteria": ac,
                 "source_request":      source_request[:200],
-                "status":              "draft",
+                "status":              initial_status,
                 "created_at":          datetime.now().isoformat(timespec="seconds"),
                 "updated_at":          None,
+                # ── Canonical English fields ──────────────────────────────────
+                "epic":                epic[:80] if epic else "",
+                "title_en":            (title_en or title)[:120],
+                "title_tr":            title_tr[:120] if title_tr else "",
+                "user_story_en":       user_story_en[:500] if user_story_en else description[:500],
+                "user_story_tr":       user_story_tr[:500] if user_story_tr else "",
+                "story_points":        max(0, int(story_points)) if story_points else 0,
+                "target_sprint":       target_sprint[:30] if target_sprint else "",
+                "target_date":         target_date[:10] if target_date else "",
+                "deployment_package":  deployment_package[:80] if deployment_package else "",
+                "source":              source if source in ("user_goal", "inferred", "optional") else "inferred",
             }
             backlog = state.get("backlog", [])
             backlog.append(story)
@@ -245,7 +314,12 @@ class SprintStateStore:
             Allowed keys: title, description, priority, acceptance_criteria, status.
             Other keys are silently ignored.
         """
-        allowed = {"title", "description", "priority", "acceptance_criteria", "status"}
+        allowed = {
+            "title", "description", "priority", "acceptance_criteria", "status",
+            "epic", "title_en", "title_tr", "user_story_en", "user_story_tr",
+            "story_points", "target_sprint", "target_date", "deployment_package",
+            "source",
+        }
         with self.state_lock():
             state = self.load()
             for s in state.get("backlog", []):
@@ -253,17 +327,30 @@ class SprintStateStore:
                     for k, v in fields.items():
                         if k in allowed:
                             s[k] = v
+                    # Auto-promote needs_refinement → draft when AC are now defined
+                    if (
+                        "acceptance_criteria" in fields
+                        and fields["acceptance_criteria"]
+                        and s.get("status") == "needs_refinement"
+                    ):
+                        s["status"] = "draft"
                     s["updated_at"] = datetime.now().isoformat(timespec="seconds")
                     self.save(state)
                     return True
         return False
 
-    def accept_story(self, sid: str) -> bool:
-        """Mark a story as accepted by the Product Owner.
+    def accept_story(self, sid: str, actor_type: str = "agent") -> bool:
+        """Mark a story as accepted.
 
-        Also updates po_status on any linked sprint tasks from
-        'ready_for_review' → 'accepted', closing the review loop.
+        actor_type: "agent" (Product Owner Agent) or "human" (Human Supervisor).
+        Sets po_status on linked tasks to "agent_accepted" or "human_accepted"
+        accordingly (falls back to "accepted" for legacy callers).
         """
+        po_status_value = (
+            "agent_accepted" if actor_type == "agent"
+            else "human_accepted" if actor_type == "human"
+            else "accepted"
+        )
         with self.state_lock():
             state = self.load()
             found = False
@@ -277,9 +364,68 @@ class SprintStateStore:
                 return False
             for t in state.get("tasks", []):
                 if t.get("source_story_id") == sid and t.get("po_status") == "ready_for_review":
-                    t["po_status"] = "accepted"
+                    t["po_status"] = po_status_value
             self.save(state)
         return True
+
+    def apply_agent_review(
+        self,
+        task_id: str,
+        accepted: bool,
+        reason: str = "",
+        confidence: float = 1.0,
+        missing_criteria: list | None = None,
+    ) -> dict:
+        """Record a Product Owner Agent review result on a sprint task.
+
+        When accepted=True:
+          Sets po_status="agent_accepted". Records review metadata in
+          task["review_log"] with actor_type="agent".
+        When accepted=False:
+          Does NOT change po_status (caller handles retry/block).
+          Records the rejection in task["review_log"].
+
+        Returns {"ok": bool, "task": dict | None}
+        """
+        with self.state_lock():
+            state = self.load()
+            task: dict | None = next(
+                (t for t in state.get("tasks", []) if t.get("id") == task_id), None
+            )
+            if task is None:
+                return {"ok": False, "task": None}
+
+            now = datetime.now().isoformat(timespec="seconds")
+            entry = {
+                "actor_type":        "agent",
+                "actor_name":        "Product Owner Agent",
+                "decision":          "accept" if accepted else "reject",
+                "reason":            (reason or "")[:400],
+                "confidence":        round(float(confidence), 3),
+                "missing_criteria":  list(missing_criteria or []),
+                "timestamp":         now,
+            }
+            task.setdefault("review_log", []).append(entry)
+
+            # Top-level po_agent_review for easy board serialization
+            task["po_agent_review"] = {
+                "decision":   "accept" if accepted else "reject",
+                "reason":     (reason or "")[:400],
+                "confidence": round(float(confidence), 3),
+                "created_at": now,
+            }
+
+            if accepted:
+                task["po_status"] = "agent_accepted"
+                if task.get("status") == "done":
+                    increment: list = state.setdefault("increment", [])
+                    if task_id not in increment:
+                        increment.append(task_id)
+
+            task["updated_at"] = datetime.now().isoformat(timespec="seconds")
+            self.save(state)
+
+        return {"ok": True, "task": task}
 
     def reject_story(self, sid: str, reason: str = "") -> bool:
         """Mark a story as rejected by the Product Owner.
@@ -335,6 +481,7 @@ class SprintStateStore:
             ] or [0]
             new_task_id = f"T-{(max(nums) + 1):03d}"
 
+            task_ac = story.get("acceptance_criteria", [])
             new_task: dict[str, Any] = {
                 "id":                  new_task_id,
                 "title":               story.get("title", ""),
@@ -345,10 +492,14 @@ class SprintStateStore:
                 "priority":            story.get("priority", "medium"),
                 "story_points":        0,
                 "blocker":             None,
-                "acceptance_criteria": story.get("acceptance_criteria", []),
+                "acceptance_criteria": task_ac,
                 "source_story_id":     story_id,
                 "po_status":           "pending_review",
                 "created_at":          datetime.now().isoformat(timespec="seconds"),
+                # Legacy marker: tasks without AC bypass C8 and complete_task
+                # enforcement. Surfaced here so operators and reports can audit
+                # which completed tasks skipped the AC pipeline.
+                "legacy_no_ac":        not bool(task_ac),
             }
             tasks.append(new_task)
             state["tasks"] = tasks
@@ -423,12 +574,12 @@ class SprintStateStore:
                     return True
         return False
 
-    def complete_task(self, task_id: str, result_summary: str = "") -> bool:
-        """Mark a task as done and record the developer's result summary.
+    def mark_ac_validated(self, task_id: str) -> bool:
+        """Record that the C8 acceptance-criteria gate passed for this task.
 
-        When the task carries a source_story_id (i.e. it was promoted from
-        the PO backlog), the po_status field is set to 'ready_for_review'
-        so the PO can inspect and accept or reject the linked story.
+        Must be called by the sprint loop (or any caller) before complete_task()
+        when the task carries non-empty acceptance_criteria. Without this flag,
+        complete_task() will refuse to mark the task done.
 
         Returns False when the task_id is not found.
         """
@@ -436,8 +587,53 @@ class SprintStateStore:
             state = self.load()
             for t in state.get("tasks", []):
                 if t["id"] == task_id:
+                    t["ac_validated"] = True
+                    self.save(state)
+                    return True
+        return False
+
+    def complete_task(
+        self,
+        task_id: str,
+        result_summary: str = "",
+        artifact_type: str = "text_plan",
+    ) -> bool:
+        """Mark a task as done and record the developer's result summary.
+
+        Enforcement rule: a task that has non-empty acceptance_criteria can only
+        be marked done once ac_validated == True (set by mark_ac_validated()).
+        Tasks with empty acceptance_criteria are unaffected (legacy behaviour).
+
+        When the task carries a source_story_id (i.e. it was promoted from
+        the PO backlog), the po_status field is set to 'ready_for_review'
+        so the PO can inspect and accept or reject the linked story.
+
+        artifact_type records what the developer actually produced:
+          "text_plan" — LLM description only, no real files written.
+          "patch"     — unified diff / patch produced.
+          "file"      — real files were written to disk.
+
+        Returns False when the task_id is not found OR when AC have not been
+        validated (logs a warning in the latter case).
+        """
+        with self.state_lock():
+            state = self.load()
+            for t in state.get("tasks", []):
+                if t["id"] == task_id:
+                    # AC enforcement: block completion when criteria are defined
+                    # but have not been validated by the C8 gate.
+                    ac = t.get("acceptance_criteria", [])
+                    if ac and not t.get("ac_validated"):
+                        logger.warning(
+                            "complete_task blocked: task %s has %d acceptance criteria "
+                            "that have not been validated (ac_validated is not set). "
+                            "Call mark_ac_validated() after C8 gate passes.",
+                            task_id, len(ac),
+                        )
+                        return False
                     t["status"] = "done"
                     t["result_summary"] = result_summary[:500]
+                    t["artifact_type"] = artifact_type if isinstance(artifact_type, str) else "text_plan"
                     t["completed_at"] = datetime.now().isoformat(timespec="seconds")
                     if t.get("source_story_id"):
                         t["po_status"] = "ready_for_review"
@@ -461,12 +657,192 @@ class SprintStateStore:
                     return True
         return False
 
-    def get_tasks_ready_for_review(self) -> list[dict]:
-        """Return tasks the Developer completed that are awaiting PO acceptance.
+    def attach_gate_failures(self, task_id: str, items: list[dict]) -> bool:
+        """Persist a structured list of failing gates onto a task.
 
-        These are tasks with po_status == 'ready_for_review', meaning the
-        Developer called complete_task() and the story originated in the
-        PO backlog (has a source_story_id).
+        Each item should look like
+            {gate_id, title, status, reason, suggested_action}
+        so the cockpit can render human-readable failure detail under the
+        task card. Replaces any prior list (most recent failure wins).
+        """
+        with self.state_lock():
+            state = self.load()
+            for t in state.get("tasks", []):
+                if t.get("id") == task_id:
+                    t["last_gate_failures"] = list(items or [])[:8]
+                    t["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                    self.save(state)
+                    return True
+        return False
+
+    def set_retry_count(self, task_id: str, n: int) -> bool:
+        """Persist the current reroute/retry attempt count for a task."""
+        with self.state_lock():
+            state = self.load()
+            for t in state.get("tasks", []):
+                if t.get("id") == task_id:
+                    t["retry_count"] = max(0, int(n))
+                    t["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                    self.save(state)
+                    return True
+        return False
+
+    def set_phase(self, phase: str) -> None:
+        """Persist the current sprint phase to state.
+
+        The cockpit registry holds the live phase in memory; this method
+        mirrors it into the JSON file so a process restart does not lose
+        the terminal phase of a finished sprint.
+        """
+        with self.state_lock():
+            state = self.load()
+            state["phase"] = str(phase)[:40]
+            self.save(state)
+
+    def apply_human_feedback(
+        self,
+        task_id: str,
+        action: str,
+        reason: str = "",
+        actor: str = "human",
+        failed_acceptance_criteria: list[str] | None = None,
+    ) -> dict:
+        """Apply human feedback (accept / reject / change_request) to a sprint task.
+
+        Parameters
+        ----------
+        task_id : str
+            Sprint task ID to act on (e.g. "T-002").
+        action : str
+            One of "accept", "reject", "change_request".
+        reason : str
+            Free-text explanation shown in the report and stored on the task.
+        actor : str
+            Who triggered this feedback ("human", a user name, etc.).
+        failed_acceptance_criteria : list[str] | None
+            Specific AC items that were not satisfied (used for reject/change_request).
+
+        Behaviour
+        ---------
+        accept
+            Allowed only when ac_validated=True OR no acceptance_criteria exist.
+            Sets po_status="human_accepted". Adds to increment if task is done.
+        reject
+            Sets status="reopened", po_status="human_rejected".
+            Clears ac_validated. Removes task from increment.
+            Marks linked backlog story as "rejected".
+        change_request
+            Sets status="reopened", po_status="change_requested".
+            Clears ac_validated. Removes task from increment.
+            Appends reason to task["revision_hints"].
+            Marks linked backlog story as "change_requested".
+
+        Returns
+        -------
+        {"ok": bool, "message": str, "task": dict | None}
+        """
+        action = (action or "").strip().lower()
+        if action not in ("accept", "reject", "change_request"):
+            return {
+                "ok": False,
+                "message": (
+                    f"Unknown action {action!r}. "
+                    "Valid values: accept | reject | change_request"
+                ),
+                "task": None,
+            }
+
+        with self.state_lock():
+            state = self.load()
+            task: dict | None = None
+            for t in state.get("tasks", []):
+                if t.get("id") == task_id:
+                    task = t
+                    break
+            if task is None:
+                return {
+                    "ok": False,
+                    "message": f"Task {task_id!r} not found.",
+                    "task": None,
+                }
+
+            feedback_entry: dict = {
+                "action":                     action,
+                "reason":                     (reason or "")[:400],
+                "actor":                      actor,
+                "timestamp":                  datetime.now().isoformat(timespec="seconds"),
+                "failed_acceptance_criteria": list(failed_acceptance_criteria or []),
+            }
+            task.setdefault("human_feedback", []).append(feedback_entry)
+
+            if action == "accept":
+                ac = task.get("acceptance_criteria", [])
+                if ac and not task.get("ac_validated"):
+                    # Do NOT persist yet — AC guard failed; return early.
+                    # The feedback_entry was appended above; undo it to keep
+                    # state clean (accept that was blocked should not be recorded).
+                    task["human_feedback"].pop()
+                    self.save(state)
+                    return {
+                        "ok": False,
+                        "message": (
+                            f"Cannot accept {task_id}: acceptance criteria exist but "
+                            "ac_validated is False. The sprint gate must pass first."
+                        ),
+                        "task": task,
+                    }
+                task["po_status"] = "human_accepted"
+                if task.get("status") == "done":
+                    increment: list[str] = state.setdefault("increment", [])
+                    if task_id not in increment:
+                        increment.append(task_id)
+
+            else:  # reject or change_request
+                task["status"] = "reopened"
+                task["po_status"] = (
+                    "human_rejected" if action == "reject" else "change_requested"
+                )
+                task["ac_validated"] = False
+                task["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                if reason:
+                    task.setdefault("revision_hints", []).append((reason or "")[:400])
+                # Remove from product increment
+                state["increment"] = [
+                    tid for tid in state.get("increment", []) if tid != task_id
+                ]
+                # Propagate to linked backlog story
+                source_story_id = task.get("source_story_id")
+                if source_story_id:
+                    for s in state.get("backlog", []):
+                        if s.get("story_id") == source_story_id:
+                            s["status"] = (
+                                "rejected" if action == "reject" else "change_requested"
+                            )
+                            if action == "reject":
+                                s["rejection_reason"] = (reason or "")[:200]
+                            s["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                            break
+
+            self.save(state)
+
+        verb_map = {
+            "accept":         "accepted",
+            "reject":         "rejected",
+            "change_request": "change-requested",
+        }
+        return {
+            "ok": True,
+            "message": f"Task {task_id} {verb_map[action]} by {actor}.",
+            "task": task,
+        }
+
+    def get_tasks_ready_for_review(self) -> list[dict]:
+        """Return tasks awaiting human review.
+
+        Includes both:
+        - po_status == 'ready_for_review': human_required mode or low-confidence
+          PO Agent escalation (needs_human_review=True on the task).
+        - Excludes agent_accepted / human_accepted tasks (already resolved).
         """
         with self.state_lock():
             state = self.load()
@@ -496,6 +872,44 @@ class SprintStateStore:
                     return True
         return False
 
+    def reset_for_workflow(self) -> None:
+        """Clear stale tasks and backlog before a fresh agile workflow run.
+
+        Called by scrum_master_runner at the start of each workflow-mode sprint
+        planning step so that T-NNN tasks and S-NNN backlog items from previous
+        unrelated sessions do not contaminate the new project's sprint plan.
+
+        Sprint metadata (id, start, end, velocity) and team capacity are
+        preserved — only tasks and backlog are cleared.
+        """
+        with self.state_lock():
+            state = self.load()
+            state["tasks"]   = []
+            state["backlog"] = []
+            if "sprint" in state:
+                state["sprint"]["goal"] = "Sprint hedefi henüz tanımlanmamış."
+            self.save(state)
+        logger.info("sprint-state: cleared for new workflow run")
+
+    def reset_for_isolated_sprint(self) -> None:
+        """Full reset for an isolated sprint run.
+
+        Called by run_sprint_for_ui before each chat-completions sprint so that
+        stale backlog, tasks, roadmap, meeting notes, and product goal from a
+        previous unrelated goal do not contaminate the new sprint report.
+
+        Preserved: team capacity configuration.
+        Cleared:   tasks, backlog, increment, roadmap, meeting_notes,
+                   retro_actions, product_goal, sprint.goal.
+        """
+        with self.state_lock():
+            state = self.load()
+            team  = state.get("team") or copy.deepcopy(DEFAULT_SPRINT_STATE["team"])
+            new_state = copy.deepcopy(DEFAULT_SPRINT_STATE)
+            new_state["team"] = team
+            self.save(new_state)
+        logger.info("sprint-state: full reset for isolated sprint run")
+
     def set_sprint_goal(self, goal: str) -> None:
         """Update the sprint goal text.
 
@@ -507,3 +921,185 @@ class SprintStateStore:
             state = self.load()
             state.setdefault("sprint", {})["goal"] = goal[:200]
             self.save(state)
+
+    # ─────────────────────────────────────────────────────────────────────
+    #  Product Goal  (distinct from Sprint Goal)
+    # ─────────────────────────────────────────────────────────────────────
+
+    def set_product_goal(self, goal: str) -> None:
+        """Set the long-lived Product Goal (distinct from the Sprint Goal)."""
+        with self.state_lock():
+            state = self.load()
+            state["product_goal"] = goal[:500]
+            self.save(state)
+
+    def get_product_goal(self) -> str:
+        with self.state_lock():
+            state = self.load()
+        return state.get("product_goal", "")
+
+    # ─────────────────────────────────────────────────────────────────────
+    #  Product Increment
+    # ─────────────────────────────────────────────────────────────────────
+
+    def add_to_increment(self, task_id: str) -> bool:
+        """Record a completed+accepted task as part of the Product Increment.
+
+        Eligibility guard (all must hold):
+          • task.status == "done"
+          • task.po_status in ("accepted", "human_accepted")
+          • task.ac_validated == True  OR  acceptance_criteria is empty
+
+        Returns False when the task_id is not found OR when the task does not
+        satisfy the guard (logs a warning in the latter case).
+        """
+        with self.state_lock():
+            state = self.load()
+            task: dict | None = next(
+                (t for t in state.get("tasks", []) if t.get("id") == task_id),
+                None,
+            )
+            if task is None:
+                return False
+
+            ac = task.get("acceptance_criteria") or []
+            status   = task.get("status", "")
+            po       = task.get("po_status", "")
+            ac_valid = bool(task.get("ac_validated"))
+
+            _ACCEPTED_STATUSES = {"accepted", "agent_accepted", "human_accepted"}
+            if not (
+                status == "done"
+                and po in _ACCEPTED_STATUSES
+                and (ac_valid or not ac)
+            ):
+                logger.warning(
+                    "add_to_increment refused for task %s: "
+                    "status=%s po_status=%s ac_validated=%s ac_count=%d. "
+                    "Task must be done, accepted, and C8-validated.",
+                    task_id, status, po, ac_valid, len(ac),
+                )
+                return False
+
+            increment: list[str] = state.setdefault("increment", [])
+            if task_id not in increment:
+                increment.append(task_id)
+            self.save(state)
+        return True
+
+    def get_increment(self) -> list[str]:
+        """Return list of task IDs that form the current Product Increment."""
+        with self.state_lock():
+            state = self.load()
+        return state.get("increment", [])
+
+    # ─────────────────────────────────────────────────────────────────────
+    #  Roadmap
+    # ─────────────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _next_roadmap_id(state: dict[str, Any]) -> str:
+        roadmap = state.get("roadmap", [])
+        nums = [
+            int(e["package_id"].split("-")[1])
+            for e in roadmap
+            if re.match(r"PKG-\d+", e.get("package_id", ""))
+        ] or [0]
+        return f"PKG-{(max(nums) + 1):03d}"
+
+    def add_roadmap_entry(self, entry: dict[str, Any]) -> str:
+        """Persist a roadmap entry. Assigns a PKG-NNN id if missing.
+
+        Returns the package_id.
+        """
+        with self.state_lock():
+            state = self.load()
+            roadmap: list[dict] = state.setdefault("roadmap", [])
+            if not entry.get("package_id"):
+                entry = {**entry, "package_id": self._next_roadmap_id(state)}
+            roadmap.append(entry)
+            self.save(state)
+        return entry["package_id"]
+
+    def get_roadmap(self) -> list[dict[str, Any]]:
+        with self.state_lock():
+            state = self.load()
+        return state.get("roadmap", [])
+
+    # ─────────────────────────────────────────────────────────────────────
+    #  Meeting Notes
+    # ─────────────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _next_note_id(state: dict[str, Any]) -> str:
+        notes = state.get("meeting_notes", [])
+        nums = [
+            int(n["note_id"].split("-")[1])
+            for n in notes
+            if re.match(r"MN-\d+", n.get("note_id", ""))
+        ] or [0]
+        return f"MN-{(max(nums) + 1):03d}"
+
+    def add_meeting_note(self, note: dict[str, Any]) -> str:
+        """Persist a structured meeting note. Returns the note_id."""
+        with self.state_lock():
+            state = self.load()
+            notes: list[dict] = state.setdefault("meeting_notes", [])
+            note_id = self._next_note_id(state)
+            note = {**note, "note_id": note_id}
+            notes.append(note)
+            self.save(state)
+        return note_id
+
+    def get_meeting_notes(
+        self, event_type: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Return all meeting notes, optionally filtered by event_type."""
+        with self.state_lock():
+            state = self.load()
+        notes = state.get("meeting_notes", [])
+        if event_type:
+            notes = [n for n in notes if n.get("event_type") == event_type]
+        return notes
+
+    # ─────────────────────────────────────────────────────────────────────
+    #  Retrospective Action Items  (cross-sprint context)
+    # ─────────────────────────────────────────────────────────────────────
+
+    def add_retro_actions(self, actions: list[str]) -> None:
+        """Append retrospective action items (replacing previous retro actions).
+
+        Replaces rather than appends so that stale actions from two sprints ago
+        don't accumulate indefinitely.
+        """
+        with self.state_lock():
+            state = self.load()
+            state["retro_actions"] = [a[:200] for a in actions[:10]]
+            self.save(state)
+
+    def get_retro_actions(self) -> list[str]:
+        """Return action items from the most recent retrospective."""
+        with self.state_lock():
+            state = self.load()
+        return state.get("retro_actions", [])
+
+    # ─────────────────────────────────────────────────────────────────────
+    #  Legacy / audit helpers
+    # ─────────────────────────────────────────────────────────────────────
+
+    def get_legacy_tasks(self) -> list[dict[str, Any]]:
+        """Return tasks that bypass AC enforcement.
+
+        A task is legacy when it has no acceptance_criteria (either
+        explicitly flagged via legacy_no_ac=True, or implicitly by
+        having an empty acceptance_criteria list). These tasks can
+        be marked done without calling mark_ac_validated() — the
+        flag makes the bypass visible for auditing and reports.
+        """
+        with self.state_lock():
+            state = self.load()
+        return [
+            t for t in state.get("tasks", [])
+            if t.get("legacy_no_ac") is True
+            or not t.get("acceptance_criteria")
+        ]

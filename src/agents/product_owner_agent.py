@@ -21,9 +21,44 @@ import logging
 import re
 from typing import Any
 
+from src.agents.capability_manifest import CapabilityManifest
 from src.pipeline.scrum_team.sprint_state_store import SprintStateStore
 
 logger = logging.getLogger(__name__)
+
+
+_PO_MANIFEST = CapabilityManifest(
+    role="ProductOwnerAgent",
+    intents=(
+        "create_story",
+        "list_backlog",
+        "prioritize",
+        "define_criteria",
+        "accept_story",
+        "reject_story",
+        "backlog_status",
+        "review_completed",
+    ),
+    inputs=(
+        "product_goal",
+        "stakeholder_feedback",
+        "completed_story",
+        "acceptance_criteria",
+    ),
+    outputs=(
+        "product_backlog_item",
+        "ordered_backlog",
+        "po_review_decision",
+    ),
+    gates_consumed=("C1", "C4", "C5", "C7", "A1"),
+    ontology_classes_referenced=(
+        "ProductOwner",
+        "ProductBacklog",
+        "BacklogItem",
+        "SprintReview",
+        "ProductGoal",
+    ),
+)
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Intent detection — Turkish + English keywords
@@ -82,6 +117,10 @@ class ProductOwnerAgent:
 
     def __init__(self, state_store: SprintStateStore | None = None) -> None:
         self._store = state_store or SprintStateStore()
+
+    @classmethod
+    def capability_manifest(cls) -> CapabilityManifest:
+        return _PO_MANIFEST
 
     # ─────────────────────────────────────────────────────────────────────────
     #  Public API
@@ -180,6 +219,14 @@ class ProductOwnerAgent:
         """Set priority on a backlog story (S-NNN öncelik high/medium/low)."""
         story_match = re.search(r"\b(S-\d+)\b", query, re.I)
         if not story_match:
+            # Check whether this looks like a new-project planning request that
+            # slipped into command mode — give a helpful redirect instead of an error.
+            if re.search(r"yeni\s*proje|proje\s*başlat|hikaye\w*\s+oluştur|backlog\s+oluştur", query, re.I):
+                return (
+                    "Yeni proje için hikayeler otomatik oluşturulabilir.\n"
+                    "Örnek: 'Kullanıcı kaydı ve görev yönetimi için epic ve hikayeler oluştur'\n"
+                    "Veya Ürün Sahibi modeline geçerek agile workflow'u başlatın."
+                )
             return (
                 "Önceliklendirme için hikaye ID'si gerekli (örn. S-001).\n"
                 "Kullanım: S-001 öncelik high"
@@ -206,6 +253,13 @@ class ProductOwnerAgent:
         """
         story_match = re.search(r"\b(S-\d+)\b", query, re.I)
         if not story_match:
+            # Redirect new-project requests to the planning path instead of showing an error.
+            if re.search(r"yeni\s*proje|proje\s*başlat|hikaye\w*\s+(?:çıkar|oluştur|üret|belirle)|backlog\s+oluştur", query, re.I):
+                return (
+                    "Yeni proje için kabul kriterleri otomatik oluşturulabilir.\n"
+                    "Örnek: 'Kullanıcı kaydı ve görev yönetimi için epic ve hikayeler oluştur'\n"
+                    "Veya Ürün Sahibi modeline geçerek agile workflow'u başlatın."
+                )
             return (
                 "Kabul kriterleri için hikaye ID'si gerekli (örn. S-001).\n"
                 "Kullanım: S-001 kabul kriterleri: kriter1, kriter2"

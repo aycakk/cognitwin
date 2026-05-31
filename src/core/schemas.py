@@ -68,6 +68,13 @@ class AgentTask:
     # Classified intent label (e.g. "sprint_status", "code_review").
     intent:         str                  = ""
 
+    # Fine-grained classification of *what the user is asking right now*,
+    # independent of the workspace mode.  Set by the route handler before
+    # calling run_pipeline so the pipeline can adapt early-exit behaviour.
+    # Values: concept_explanation | coding_question | planning_request |
+    #         exam_strategy | resource_request | "" (unknown / not set).
+    subintent:      str                  = ""
+
     # Arbitrary context dict (codebase snippets, sprint state, etc.)
     context:        dict[str, Any]       = field(default_factory=dict)
 
@@ -110,3 +117,15 @@ class AgentResponse:
 
     # Arbitrary metadata (timing, model used, …)
     metadata:    dict[str, Any]       = field(default_factory=dict)
+
+    # Product-output detection fields.
+    # artifact_type distinguishes what the developer actually produced:
+    #   "text_plan" — LLM text description only; no files were written.
+    #   "patch"     — unified diff / patch produced.
+    #   "file"      — one or more real files were written.
+    #   "unknown"   — not yet classified.
+    # changed_files and test_evidence are empty until real file I/O or
+    # test-harness integration is implemented.
+    artifact_type:  str       = "unknown"
+    changed_files:  list[str] = field(default_factory=list)
+    test_evidence:  list[str] = field(default_factory=list)

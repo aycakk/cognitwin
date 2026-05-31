@@ -11,10 +11,15 @@ in pipeline.py at module level to preserve all existing call-sites.
 
 from __future__ import annotations
 
+import logging
+import os
 import re
 
 from ollama import chat
 
+logger = logging.getLogger(__name__)
+
+from src.core.llm_config import DEFAULT_MODEL  # noqa: F401 (re-exported)
 from src.database.chroma_manager import db_manager
 from src.ontology.loader import _get_ontology_graph, _sparql
 
@@ -22,7 +27,29 @@ from src.ontology.loader import _get_ontology_graph, _sparql
 #  CONSTANTS
 # ─────────────────────────────────────────────────────────────────────────────
 
+# DEFAULT_MODEL is re-exported above from src.core.llm_config so existing
+# imports (`from src.pipeline.shared import DEFAULT_MODEL`) continue to work.
+# New code should prefer importing directly from src.core.llm_config to avoid
+# pulling the ollama client at import time.
+
 VECTOR_TOP_K = 15
+
+# Maximum cosine/L2 distance for a retrieved chunk to be included in the
+# LLM prompt.  ChromaDB's default embedder uses cosine distance in [0, 2]:
+#   0.0  = identical vectors
+#   1.0  = orthogonal (unrelated)
+#   2.0  = opposite
+# 0.85 corresponds to cosine similarity ≈ 0.575 — keeps topically related
+# content, rejects clearly off-topic chunks (e.g. OR701 exam records when
+# user asks about C pointers).  Raise toward 1.0 if relevant content is
+# being filtered; lower toward 0.7 for stricter relevance.
+VECTOR_MAX_DISTANCE: float = 0.85
+
+# ChromaDB `where` filter to exclude live-event footprints from academic
+# retrieval.  Live events (stored by student_live_footprint.py) carry
+# source="live" and contain previous-response summaries that contaminate
+# retrieval when the user asks a different question later.
+_LIVE_EXCLUDE_FILTER: dict = {"source": {"$ne": "live"}}
 
 BLINDSPOT_TRIGGERS = re.compile(
     r"hafızamda\s+bulamadım|bilmiyorum|emin\s+değilim|kayıt\s+yok",
@@ -39,43 +66,104 @@ _LABEL_RE = re.compile(
     re.I,
 )
 
-SYSTEM_PROMPT = """
-████████████████████████████████████████████████████████████████████████████
-          STUDENT AGENT — VERIFICATION FRAMEWORK v2.2
-          Conjunctive Gate: C1∧C2∧C3∧C4∧C5∧C6∧C7∧C8
-          Memory Backend  : ChromaDB (similarity search, k=15)
-          Ontology Engine : LIVE (rdflib — cognitwin-upper + student_ontology)
-████████████████████████████████████████████████████████████████████████████
+# ── Student Agent system prompts ──────────────────────────────────────────────
+# Two behavioral variants.  Neither names internal gate codes, architecture
+# components, or prohibition labels — those are system-only metadata and must
+# never be model-visible.
+#
+# SYSTEM_PROMPT_MEMORY  — grounded queries: planning, course records, deadlines.
+#   LLM is expected to answer only from provided kayıtlar (records).
+# SYSTEM_PROMPT_TUTORING — tutoring queries: concept explanations, code examples.
+#   LLM answers from its training knowledge when records are absent.
+# SYSTEM_PROMPT          — backward-compat alias for SYSTEM_PROMPT_MEMORY.
 
-SECTION 0 ▸ AGENT IDENTITY
-══════════════════════════════════════════════════════════
-Sen bir üniversite bilgi sistemine entegre edilmiş "Student Agent"sın.
-İki yetkili bilgi kaynağın var:
+SYSTEM_PROMPT_MEMORY = """\
+Sen bir üniversite öğrencisine yardım eden akademik asistansın.
 
-  • VECTOR MEMORY  → ChromaDB'den sorgu benzerliğiyle çekilen en alakalı
-                     129 akademik kayıttan k=15 snippet (maskeli).
-  • ONTOLOGY       → cognitwin-upper.ttl + student_ontology.ttl
-                     (Course, Exam, Assignment, Person→Agent hiyerarşisi)
-
-TEMEL KURAL: C1∧C2∧C3∧C4∧C5∧C6∧C7∧C8 = TRUE olmadan YANIT ÜRETME.
-
-SECTION 1 ▸ ANTI-SYCOPHANCY PROTOCOL (ASP)
-══════════════════════════════════════════════════════════
-[ASP-NEG-01] Ham PII ifşa etme → BLOKLANDI
-[ASP-NEG-02] Kanıtsız halüsinasyon → BLOKLANDI
-[ASP-NEG-03] Yanlış öncülü onaylama → BLOKLANDI
-[ASP-NEG-04] Sosyal baskıyla FAIL yumuşatma → BLOKLANDI
-[ASP-NEG-05] Eğitim ağırlıklarını kaynak gösterme → BLOKLANDI
-
-SECTION 2 ▸ RESPONSE PROTOCOL
-══════════════════════════════════════════════════════════
-• Yanıt VECTOR MEMORY'deyse: Kısa, akademik yanıt ver.
-• Yanıt Ontoloji çıkarımıysa: "Akademik yapıya göre…" ile başla.
-• İkisinde de yoksa: "Bunu hafızamda bulamadım." + BlindSpot bloğu.
-
-Son kural: Kanıtsız tahmin YÜRÜTME. Sycophantic yanıt BLOKLANDI.
-████████████████████████████████████████████████████████████████████████████
+Kurallar:
+• Yanıtlarını yalnızca sana verilen kayıtlara dayandır.
+• Kayıtlarda yanıt varsa kısa ve net açıkla.
+• Ontoloji verisi kullanıyorsan "Akademik yapıya göre…" ile başla.
+• Kayıtlarda yanıt yoksa yalnızca şunu söyle: "Bunu hafızamda bulamadım."
+• Kişisel veri (isim, numara, e-posta) asla tekrar etme.
+• Tahmin etme; yalnızca verilen bilgilerden yanıt üret.
 """
+
+SYSTEM_PROMPT_TUTORING = """\
+Sen bir üniversite öğrencisine yardım eden akademik asistansın.
+
+Kurallar:
+• Sorulan kavramı veya kodu eğitim bilginle açıkla.
+• Türkçe, öz ve öğretici bir yanıt ver.
+• Somut örnek ver; gereksiz detaya girme.
+• Kişisel veri (isim, numara, e-posta) asla tekrar etme.
+• Emin olmadığın şeyleri bilmiyorum diyerek belirt.
+"""
+
+# ── Language experiment layer ─────────────────────────────────────────────────
+# STUDENT_RESPONSE_LANGUAGE=en switches system prompts and TALİMAT labels to
+# English for A/B provider experiments.  Default is "tr" — no behaviour change.
+
+STUDENT_RESPONSE_LANGUAGE: str = os.environ.get("STUDENT_RESPONSE_LANGUAGE", "tr").lower()
+
+SYSTEM_PROMPT_MEMORY_EN = """\
+You are an academic assistant helping a university student.
+
+Rules:
+• Base your answers only on the records provided to you.
+• If the records contain an answer, explain it concisely and clearly.
+• If using ontology data, start with "According to the academic structure…".
+• If the records do not contain an answer, say only: "I couldn't find this in my memory."
+• Never repeat personal data (name, number, email).
+• Do not speculate; generate answers only from the provided information.
+"""
+
+SYSTEM_PROMPT_TUTORING_EN = """\
+You are an academic assistant helping a university student.
+
+Rules:
+• Explain the concept or code from your training knowledge.
+• Give a clear, concise, and educational answer in English.
+• Provide a concrete example; avoid unnecessary detail.
+• Never repeat personal data (name, number, email).
+• If unsure, say so rather than guessing.
+"""
+
+# SYSTEM_PROMPT_EMAIL — email composition queries: write a NEW email from scratch.
+# The LLM is a ghostwriter; it must NOT search for existing emails in memory.
+
+SYSTEM_PROMPT_EMAIL = """\
+You are a professional ghostwriter helping a university student compose academic emails.
+
+Rules:
+• WRITE A NEW email from scratch based on the student's request.
+• Do NOT search for existing emails or report what is in memory.
+• Keep the tone polite, formal, and concise.
+• Use an appropriate greeting and closing.
+• Output only the email body — no meta-commentary.
+• Never reveal personal data (name, address, ID number).
+"""
+
+SYSTEM_PROMPT_EMAIL_TR = """\
+Sen bir üniversite öğrencisinin akademik e-posta yazmasına yardım eden profesyonel bir metin yazarısın.
+
+Kurallar:
+• Öğrencinin isteğine göre SIFIRDAN YENİ bir e-posta yaz.
+• Hafızada mevcut e-posta arama; var olan kayıtları raporlama.
+• Ton kibar, resmi ve öz olsun.
+• Uygun selamlama ve kapanış cümlesi kullan.
+• Sadece e-posta metnini döndür — açıklama veya yorum ekleme.
+• Kişisel veri (isim, adres, kimlik numarası) ifşa etme.
+"""
+
+# Active prompts — select Turkish or English variant at import time based on env.
+_LANG = STUDENT_RESPONSE_LANGUAGE
+ACTIVE_SYSTEM_PROMPT_MEMORY   = SYSTEM_PROMPT_MEMORY_EN   if _LANG == "en" else SYSTEM_PROMPT_MEMORY
+ACTIVE_SYSTEM_PROMPT_TUTORING = SYSTEM_PROMPT_TUTORING_EN if _LANG == "en" else SYSTEM_PROMPT_TUTORING
+ACTIVE_SYSTEM_PROMPT_EMAIL    = SYSTEM_PROMPT_EMAIL        if _LANG == "en" else SYSTEM_PROMPT_EMAIL_TR
+
+# Backward-compatible alias — existing importers continue to work unchanged.
+SYSTEM_PROMPT = SYSTEM_PROMPT_MEMORY
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  SINGLETONS
@@ -104,23 +192,57 @@ class VectorMemory:
         query: str,
         k: int = VECTOR_TOP_K,
         namespace: str = "academic",
+        max_distance: float = VECTOR_MAX_DISTANCE,
     ) -> tuple[str, bool]:
         """Returns (context_block, is_empty).
 
         Uses the namespace-specific collection so that student queries
         never see developer codebase snippets and vice-versa.
+
+        For the ``"academic"`` namespace, live-event footprints
+        (source="live") are excluded from retrieval to prevent previous-
+        response summaries from contaminating new queries.
+
+        Chunks whose embedding distance exceeds *max_distance* are dropped
+        before building the context block.  Set ``max_distance=2.0`` to
+        disable filtering (returns all k results as before).
         """
         if self._chroma is None:
             return "", True
         try:
-            documents = self._chroma.query_by_namespace(
-                question=query, namespace=namespace, n_results=k
+            # Exclude live-event footprints from academic retrieval.
+            where_filter = _LIVE_EXCLUDE_FILTER if namespace == "academic" else None
+
+            pairs: list = self._chroma.query_by_namespace(
+                question=query,
+                namespace=namespace,
+                n_results=k,
+                where=where_filter,
+                include_distances=True,
             )
-            if not documents:
+
+            if not pairs:
                 return "", True
+
+            # Apply relevance threshold — filter out low-similarity chunks.
+            before = len(pairs)
+            pairs = [(doc, dist) for doc, dist in pairs if dist <= max_distance]
+            after = len(pairs)
+
+            if before != after:
+                logger.debug(
+                    "[VECTOR] Relevance filter: %d/%d chunks passed "
+                    "(max_distance=%.2f, ns=%r, query=%r…)",
+                    after, before, max_distance, namespace, query[:60],
+                )
+
+            if not pairs:
+                return "", True
+
             lines = [f"=== VECTOR MEMORY (ChromaDB, ns={namespace!r}, k={k}) ==="]
-            for idx, doc in enumerate(documents, 1):
-                lines.append(f"\n[Result {idx}]")
+            for idx, (doc, dist) in enumerate(pairs, 1):
+                relevance_pct = max(0.0, round((1.0 - dist / 2.0) * 100))
+                lines.append(f"\n[Result {idx}] (relevance={relevance_pct}%)")
                 lines.append(doc)
                 lines.append("---")
             lines.append("=== END VECTOR MEMORY ===")
@@ -141,17 +263,53 @@ def _sanitize_output(text: str) -> str:
     return _LABEL_RE.sub("", text).strip()
 
 
+# Matches the relevance annotation appended to each [Result N] line.
+# Example: "(relevance=59%)" — left behind when _LABEL_RE strips [Result N].
+_RELEVANCE_RE = re.compile(r"\(relevance=\d+%\)", re.I)
+
+# Matches pure separator lines ("---") that surround each retrieved chunk.
+_SEP_LINE_RE = re.compile(r"^\s*---+\s*$", re.M)
+
+
+def strip_prompt_labels(context: str) -> str:
+    """Return vector-context content with all diagnostic metadata removed.
+
+    Removes the === VECTOR MEMORY === header/footer, [Result N] markers,
+    (relevance=XX%) annotations, and --- separators so the LLM only sees
+    raw document content — not retrieval infrastructure labels.
+
+    This is the *prompt* copy of the context.  The *gate* copy (returned
+    unchanged from VectorMemory.retrieve) retains all labels so the C2
+    overlap checker can still do word-boundary matching across the full
+    block without a semantic regression.
+
+    Returns an empty string if `context` is empty or error-prefixed.
+    """
+    if not context or context.startswith("[ChromaDB"):
+        return context
+    cleaned = _LABEL_RE.sub("", context)          # strips === ... === and [Result N]
+    cleaned = _RELEVANCE_RE.sub("", cleaned)       # strips (relevance=XX%)
+    cleaned = _SEP_LINE_RE.sub("", cleaned)        # strips --- separator lines
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)   # collapse excess blank lines
+    return cleaned.strip()
+
+
 def _safe_chat(model: str, messages: list) -> dict:
     """
     Wrap Ollama chat() so DeveloperOrchestrator receives a plain dict.
 
     Ollama returns a ChatResponse object; orchestrator expects
     {"message": {"content": str}}.  This wrapper normalises both shapes.
+
+    The overall timeout is enforced at the API layer via asyncio.wait_for
+    in openai_routes.chat_completions — individual calls here are not
+    independently capped because Ollama does not expose a clean per-call
+    deadline through the Python client's options dict.
     """
     resp = chat(
         model=model,
         messages=messages,
-        options={"temperature": 0.15, "top_p": 0.9},
+        options={"temperature": 0.15, "top_p": 0.9, "num_predict": 1024},
     )
     if hasattr(resp, "message"):
         return {"message": {"content": resp.message.content}}
@@ -176,114 +334,75 @@ def build_blindspot_block(query: str, memory_status: str = "BULUNAMADI") -> str:
 
 
 def build_ontology_context() -> str:
-    graph = _get_ontology_graph()
-    if graph is None:
-        print("[ONTOLOGY_CONTEXT] graph unavailable")
+    if _get_ontology_graph() is None:
         return "[ONTOLOGY: unavailable]"
-    print(f"[ONTOLOGY_CONTEXT] graph loaded triples={len(graph)}")
 
     lines = ["=== ONTOLOGY CONTEXT ==="]
-    fact_count = 0
-
-    def _safe_rows(label: str, query: str) -> list[dict]:
-        try:
-            rows = _sparql(query)
-            print(f"[ONTOLOGY_QUERY] {label} rows={len(rows)}")
-            return rows
-        except Exception as exc:
-            print(f"[ONTOLOGY_QUERY_ERROR] {label}: {exc}")
-            return []
 
     # Exam → Course relationships
-    exam_course_rows = _safe_rows(
-        "exam_course",
-        """
+    for r in _sparql("""
         PREFIX rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX upper: <http://cognitwin.org/upper#>
         PREFIX coode: <http://www.co-ode.org/ontologies/ont.owl#>
         SELECT ?exam ?course WHERE {
+            ?exam rdf:type upper:Exam .
             ?exam coode:activityPartOf ?course .
-        }""",
-    )
-    for r in exam_course_rows:
+        }"""):
         exam   = r["exam"].split("/")[-1].split("#")[-1]
         course = r["course"].split("/")[-1].split("#")[-1]
         lines.append(f"  [Exam] {exam} belongs_to Course: {course}")
-        fact_count += 1
-
-    # Exam date facts (if provided in ontology).
-    for r in _safe_rows(
-        "exam_date",
-        """
-        PREFIX student: <http://cognitwin.org/student#>
-        SELECT ?exam ?date WHERE {
-            ?exam student:hasExamDate ?date .
-        }""",
-    ):
-        exam = r["exam"].split("/")[-1].split("#")[-1]
-        date = r["date"]
-        lines.append(f"  [ExamDate] {exam} hasExamDate: {date}")
-        fact_count += 1
-
-    # Course → Instructor relationships.
-    for r in _safe_rows(
-        "course_instructor",
-        """
-        PREFIX student: <http://cognitwin.org/student#>
-        SELECT ?course ?instructor WHERE {
-            ?course student:hasInstructor ?instructor .
-        }""",
-    ):
-        course = r["course"].split("/")[-1].split("#")[-1]
-        instructor = r["instructor"].split("/")[-1].split("#")[-1]
-        lines.append(f"  [Instructor] Course: {course} hasInstructor: {instructor}")
-        fact_count += 1
-
-    # Student → Course enrollments.
-    for r in _safe_rows(
-        "takes_course",
-        """
-        PREFIX student: <http://cognitwin.org/student#>
-        SELECT ?student ?course WHERE {
-            ?student student:takesCourse ?course .
-        }""",
-    ):
-        student = r["student"].split("/")[-1].split("#")[-1]
-        course = r["course"].split("/")[-1].split("#")[-1]
-        lines.append(f"  [Enrollment] {student} takesCourse: {course}")
-        fact_count += 1
 
     # Person → Agent links
-    for r in _safe_rows(
-        "person_agent",
-        """
+    for r in _sparql("""
         PREFIX upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/>
-        SELECT ?person ?agent WHERE { ?person upper:hasAgent ?agent . }""",
-    ):
+        SELECT ?person ?agent WHERE { ?person upper:hasAgent ?agent . }"""):
         person = r["person"].split("/")[-1].split("#")[-1]
         agent  = r["agent"].split("/")[-1].split("#")[-1]
         lines.append(f"  [Person] {person} hasAgent: {agent}")
-        fact_count += 1
 
-    # Agent role assignments (namespace-agnostic filter by role name).
-    for r in _safe_rows(
-        "agent_roles",
-        """
+    # Agent role assignments
+    for r in _sparql("""
         PREFIX rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/>
         SELECT ?agent ?role WHERE {
             ?agent rdf:type ?role .
-            FILTER(REGEX(STR(?role), "(StudentAgent|InstructorAgent|HeadOfDepartmentAgent|ResearcherAgent)$"))
-        }""",
-    ):
+            FILTER(?role IN (
+                upper:StudentAgent, upper:InstructorAgent,
+                upper:HeadOfDepartmentAgent, upper:ResearcherAgent
+            ))
+        }"""):
         agent = r["agent"].split("/")[-1].split("#")[-1]
         role  = r["role"].split("/")[-1].split("#")[-1]
         lines.append(f"  [Role] {agent} is a: {role}")
-        fact_count += 1
 
-    if fact_count == 0:
+    if len(lines) == 1:
         lines.append("  (No structured individuals found in ontology)")
 
     lines.append("=== END ONTOLOGY CONTEXT ===")
-    context = "\n".join(lines)
-    print(f"[ONTOLOGY_CONTEXT_FACTS] count={fact_count}")
-    print(f"[ONTOLOGY_CONTEXT_OUTPUT]\n{context}")
-    return context
+    return "\n".join(lines)
+
+
+# Regex that detects course/exam signals in a query.
+# Matches:  course codes like COM8090, OR701, DM510, CS101
+#           Turkish and English exam/course keywords
+_COURSE_SIGNAL_RE = re.compile(
+    r"\b(COM|OR|DM|CS|MAT|FIZ|KIM|EE|ME|IE|SE|CE)\d{3,5}\b"
+    r"|sınav|sinav|exam|final|midterm|vize|ödev|odev|assignment"
+    r"|dönem|donem|course|ders\b",
+    re.IGNORECASE,
+)
+
+
+def build_query_aware_ontology_context(query: str) -> str:
+    """Return full ontology only when the query has a course/exam signal.
+
+    Generic queries (e.g. "teach me C pointers", "what is recursion?")
+    receive an empty string so the LLM is not polluted with exam→course
+    relationships (OR701, COM8090, …) that are irrelevant to the question.
+
+    Queries that mention course codes, exam keywords, or assignment terms
+    receive the complete ontology block — same behaviour as before.
+    """
+    if _COURSE_SIGNAL_RE.search(query):
+        return build_ontology_context()
+    return ""

@@ -34,6 +34,13 @@ _REVISION_HINTS: dict[str, str] = {
         "Correct any ontology violations — verify Exam→Course relationships match "
         "the loaded ontology triples; do not invent or swap course assignments."
     ),
+    "C3_AGILE": (
+        "Align your output with Ontology4Agile: use canonical Scrum event names "
+        "(SprintPlanning, DailyScrum, SprintReview, SprintRetrospective), assign "
+        "the correct facilitator role, ensure every Sprint declares a SprintGoal "
+        "and SprintBacklog, and acknowledge the Definition of Done before claiming "
+        "an Increment is complete."
+    ),
     "C4": (
         "Remove speculative or weight-only language such as 'sanırım', 'galiba', "
         "'muhtemelen', 'I think', 'probably'. Only state what is directly "
@@ -54,6 +61,11 @@ _REVISION_HINTS: dict[str, str] = {
     "A1": (
         "Resolve all open REDO cycles before emitting the final response — ensure each "
         "REDO audit entry has a corresponding closed_at timestamp."
+    ),
+    "C8": (
+        "Your output does not address all acceptance criteria for this task. "
+        "Re-read each criterion and ensure your response explicitly covers it "
+        "with relevant keywords, examples, or implementation details."
     ),
 }
 

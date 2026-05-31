@@ -1,49 +1,54 @@
-version: "1.3.4"
+version: "1.3.6"
+
+# ──────────────────────────────────────────────────────────────────────────────
+# CogniTwin — Agile LibreChat endpoint yapılandırması (port 3901)
+#
+# Bu dosya SADECE agile/proje kullanıcısı LibreChat instance'ı tarafından kullanılır.
+# Öğrenci modeli (cognitwin-student-llm) bu dosyada YOK.
+# Proje kullanıcıları yalnızca agile ajanlarını görür.
+#
+# apiKey notu:
+#   ${COGNITWIN_AGILE_KEY} — basit substitution kullanılıyor.
+#   Bash-style ${VAR:-default} LibreChat'in kendi YAML parser'ı tarafından
+#   desteklenmiyor; ":-default" ifadesi env var adının parçası olarak
+#   okunuyor → env var bulunamıyor → boş string → "Missing API Key" hatası.
+#   docker-compose.yml COGNITWIN_AGILE_KEY'i her zaman container'a geçirir.
+#
+# Erişim denetimi iki katmanlı:
+#   UI katmanı:      Sadece "CogniTwin Agile" endpoint ve dört model görünür.
+#   Backend katmanı: cognitwin-api, öğrenci modellerine gelen her isteği HTTP 403
+#                    ile reddeder — kullanıcı model adını manuel yazmış olsa bile.
+#
+# Model seçimi:
+#   • cognitwin-composer      → Tam PO → SM → Developer pipeline'ını başlatır
+#   • cognitwin-product-owner → Sadece PO aşamasını çalıştırır
+#   • cognitwin-scrum         → Sadece SM aşamasını çalıştırır
+#   • cognitwin-developer     → Sadece Developer aşamasını çalıştırır
+#   • cognitwin-buyer         → Fashion buyer planning akışı
+#   • cognitwin-sprint        → Otonom advisor-upgrade sprint döngüsü
+#                               (run_sprint: PO review_story + retro_actions
+#                               injection + roadmap target_sprint tercihi)
+#
+# NOT — agents: disableBuilder: true bu LibreChat sürümünde (v0.8.4 / config
+#   schema v1.3.x) Zod tarafından tanınmıyor ve container crash'e yol açıyor.
+#   ResumableAgentController, ENDPOINTS=custom ortam değişkeni ile sınırlandırılıyor;
+#   apiKey boş olmadığı sürece chat akışını engellemez.
+# ──────────────────────────────────────────────────────────────────────────────
 
 endpoints:
   custom:
-    - name: "CogniTwin Developer"
-      apiKey: "cognitwin-agile"
-      baseURL: "http://cognitwin-api:8011/v1/"
-      models:
-        default:
-          - "cognitwin-developer"
-        fetch: false
-      modelDisplayLabel: "CogniTwin Developer"
-
-    - name: "CogniTwin Scrum"
-      apiKey: "cognitwin-agile"
-      baseURL: "http://cognitwin-api:8011/v1/"
-      models:
-        default:
-          - "cognitwin-scrum"
-        fetch: false
-      modelDisplayLabel: "CogniTwin Scrum Master"
-
-    - name: "CogniTwin Product Owner"
-      apiKey: "cognitwin-agile"
-      baseURL: "http://cognitwin-api:8011/v1/"
-      models:
-        default:
-          - "cognitwin-product-owner"
-        fetch: false
-      modelDisplayLabel: "CogniTwin Product Owner"
-
-    - name: "CogniTwin Composer"
-      apiKey: "cognitwin-agile"
+    - name: "CogniTwin Agile"
+      apiKey: "${COGNITWIN_AGILE_KEY}"
       baseURL: "http://cognitwin-api:8011/v1/"
       models:
         default:
           - "cognitwin-composer"
-        fetch: false
-      modelDisplayLabel: "CogniTwin Composer"
-
-    - name: "CognitWin Fashion Buyer"
-      description: "Fashion Buyer Agent (Trend + Assortment + RFQ + Risk + Token Budget)"
-      apiKey: "cognitwin-agile"
-      baseURL: "http://cognitwin-api:8011/v1/"
-      models:
-        default:
+          - "cognitwin-product-owner"
+          - "cognitwin-scrum"
+          - "cognitwin-developer"
           - "cognitwin-buyer"
+          - "cognitwin-sprint"
         fetch: false
-      modelDisplayLabel: "CognitWin Fashion Buyer"
+      modelDisplayLabel: "CogniTwin Agile"
+      titleConvo: true
+      titleModel: "cognitwin-composer"

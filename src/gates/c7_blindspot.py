@@ -20,16 +20,33 @@ from __future__ import annotations
 
 from typing import Optional
 
+# Subintents exempt from the BlindSpot phrase requirement when memory is empty.
+# These queries are answered from LLM training knowledge, so demanding the
+# "bulamadım" disclosure would contradict the tutoring grounding instruction.
+_TUTORING_SUBINTENTS_C7: frozenset[str] = frozenset({"concept_explanation", "coding_question"})
+
 
 def check_blindspot(
     draft: str,
     vector_empty: bool,
+    *,
+    subintent: str = "",
 ) -> tuple[bool, Optional[str]]:
     """Decide whether `draft` satisfies the BlindSpot completeness rule.
+
+    Parameters
+    ----------
+    draft:        the LLM-produced response text to evaluate
+    vector_empty: True when the vector store returned no documents
+    subintent:    fine-grained message classification; tutoring subintents
+                  are exempt from the BlindSpot phrase requirement when
+                  memory is empty — the C2 advisory evidence already
+                  discloses the zero-memory condition.
 
     Returns (passed, reason_kind). The caller is responsible for
     formatting the user-visible message.
     """
-    if vector_empty and "bulamadım" not in draft.lower():
-        return False, "missing_phrase"
+    if vector_empty and subintent not in _TUTORING_SUBINTENTS_C7:
+        if "bulamadım" not in draft.lower():
+            return False, "missing_phrase"
     return True, None

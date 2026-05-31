@@ -6,319 +6,326 @@ pipeline.py re-imports and re-exports run_pipeline for backward compat.
 
 from __future__ import annotations
 
-import re
+import logging
+from typing import Optional
 
-from ollama import chat
+from src.core.llm_provider import get_chat_fn as _get_chat_fn
+
+logger = logging.getLogger(__name__)
 
 from src.core.schemas import AgentTask, AgentResponse, AgentRole, TaskStatus
 from src.gates.evaluator import evaluate_all_gates
+from src.ingestion.persona_log import append_log, now_iso
+from src.ingestion.persona_profiler import extract_persona_profile
 from src.pipeline.redo import run_redo_loop
 from src.pipeline.shared import (
+    DEFAULT_MODEL,
     VECTOR_MEM,
     VECTOR_TOP_K,
-    SYSTEM_PROMPT,
+    SYSTEM_PROMPT,           # backward-compat alias (= SYSTEM_PROMPT_MEMORY)
+    SYSTEM_PROMPT_MEMORY,
+    SYSTEM_PROMPT_TUTORING,
+    ACTIVE_SYSTEM_PROMPT_MEMORY,
+    ACTIVE_SYSTEM_PROMPT_TUTORING,
+    ACTIVE_SYSTEM_PROMPT_EMAIL,
+    STUDENT_RESPONSE_LANGUAGE,
+    BLINDSPOT_TRIGGERS,
+    _sanitize_output,
     build_ontology_context,
     build_blindspot_block,
-)
-from src.intent_classifier import predict_intent
-
-
-_ONTOLOGY_FIRST_INTENTS = {"exam_info", "course_info", "instructor_info"}
-_BLINDSPOT_PHRASE = "Bunu hafızamda bulamadım."
-_BLINDSPOT_BLOCK_RE = re.compile(r"\n?┌─.*?┘\n?", re.S)
-_INTERNAL_TERM_RE = re.compile(
-    r"\b(VECTOR MEMORY|ONTOLOGY CONTEXT|ROLE|INTENT|SORU|Result)\b",
-    re.I,
-)
-_EN_FILLER_RE = re.compile(
-    r"\b(information|unknown|combine|respond|note that|context|summary)\b",
-    re.I,
-)
-_FORBIDDEN_DETERMINISTIC_RE = re.compile(
-    r"(VECTOR MEMORY|ONTOLOGY|OntologyContext|information|combine|respond)",
-    re.I,
+    build_query_aware_ontology_context,
+    strip_prompt_labels,
 )
 
 
-def _extract_exam_override_from_ontology(
-    ontology_context: str,
+# ---------------------------------------------------------------------------
+# Module-level constants
+# ---------------------------------------------------------------------------
+
+# Subintents that should answer from LLM training knowledge even when
+# retrieval is empty — memory gates the *grounding quality* of these
+# answers, not whether an answer is generated at all.
+_TUTORING_SUBINTENTS: frozenset[str] = frozenset({
+    "concept_explanation",
+    "coding_question",
+})
+
+
+# ---------------------------------------------------------------------------
+# Personal context helpers
+# ---------------------------------------------------------------------------
+
+def _fetch_personal_docs(user_hash: str, query: str, n_results: int = 5) -> list[str]:
+    """Fetch raw personal footprint docs from ChromaDB for *user_hash*.
+
+    Writes a JSONL record to personal_retrieval.jsonl regardless of outcome.
+    Returns [] on any failure so callers never need to guard.
+    """
+    query_preview = (query[:40] + "…") if len(query) > 40 else query
+    error_msg: Optional[str] = None
+    docs: list[str] = []
+
+    try:
+        from src.database.chroma_manager import db_manager
+        docs = db_manager.query_by_namespace(
+            question=query,
+            namespace="persona_student",
+            n_results=n_results,
+            where={"user_hash": user_hash},
+        )
+    except Exception as exc:
+        error_msg = str(exc)
+
+    logger.info(
+        "[PERSONAL] user_hash=%r ns=persona_student requested=%d retrieved=%d",
+        user_hash, n_results, len(docs),
+    )
+    append_log("personal_retrieval.jsonl", {
+        "timestamp": now_iso(),
+        "event": "personal_retrieval",
+        "user_hash": user_hash,
+        "namespace": "persona_student",
+        "query_preview": query_preview,
+        "requested_n_results": n_results,
+        "retrieved_count": len(docs),
+        "used_in_prompt": len(docs) > 0,
+        "error": error_msg,
+    })
+    return docs
+
+
+def _format_source_c(docs: list[str]) -> str:
+    """Format raw docs as the SOURCE C prompt block.  Returns '' when empty."""
+    if not docs:
+        return ""
+    lines = ["=== SOURCE C — PERSONAL STUDY PROFILE ==="]
+    for idx, doc in enumerate(docs, 1):
+        lines.append(f"[Profile {idx}] {doc}")
+        lines.append("---")
+    lines.append("=== END PERSONAL STUDY PROFILE ===")
+    return "\n".join(lines)
+
+
+def _retrieve_personal_context(user_hash: str, query: str, n_results: int = 5) -> str:
+    """Backward-compatible wrapper: fetch docs and format as SOURCE C block.
+
+    Existing tests and the legacy route handler call this function and expect
+    a plain string (empty or a SOURCE C block).  New code should call
+    _fetch_personal_docs() directly and use extract_persona_profile() for
+    the behavioral steering layer.
+    """
+    return _format_source_c(_fetch_personal_docs(user_hash, query, n_results))
+
+
+# ---------------------------------------------------------------------------
+# Prompt builders (P6) — separate templates per query type
+# ---------------------------------------------------------------------------
+
+def _build_memory_messages(
     query: str,
-) -> str | None:
-    """Build deterministic exam answer if ontology context exposes a usable date."""
-    if not ontology_context.strip():
-        return None
-
-    date_match = re.search(
-        (
-            r"\b("
-            r"\d{1,2}[./]\d{1,2}[./]\d{2,4}"
-            r"|\d{4}-\d{2}-\d{2}"
-            r"|\d{1,2}\s+"
-            r"(Ocak|Subat|Şubat|Mart|Nisan|Mayıs|Mayis|Haziran|Temmuz|Agustos|Ağustos|"
-            r"Eylul|Eylül|Ekim|Kasim|Kasım|Aralik|Aralık|"
-            r"January|February|March|April|May|June|July|August|September|October|November|December)"
-            r"\s+\d{4}"
-            r")\b"
-        ),
-        ontology_context,
-        re.I,
-    )
-    if not date_match:
-        return None
-    date_text = date_match.group(1)
-
-    course_name = ""
-    # Preferred: ontology relationship line.
-    rel_match = re.search(r"belongs_to\s+Course:\s*([^\n]+)", ontology_context, re.I)
-    if rel_match:
-        course_name = rel_match.group(1).replace("_", " ").strip()
-
-    # Fallback: infer from query phrasing.
-    if not course_name:
-        q_match = re.search(r"([A-Za-zÇĞİÖŞÜçğıöşü0-9_-]+)\s+sınav", query, re.I)
-        if q_match:
-            course_name = q_match.group(1).replace("_", " ").strip()
-
-    if course_name:
-        return f"{course_name} dersi vize sınavı {date_text} tarihinde yapılacaktır."
-    return f"Bu dersin vize sınavı {date_text} tarihinde yapılacaktır."
-
-
-def _sanitize_student_output(
-    draft: str,
-    *,
-    intent: str,
-    has_ontology_facts: bool,
-) -> str:
-    """Keep output concise/source-grounded for ontology-first intents."""
-    text = _sanitize_visible_text(draft)
-    if not text:
-        return text
-
-    # Remove contradictory blindspot phrase only when meaningful content exists.
-    without_phrase = re.sub(re.escape(_BLINDSPOT_PHRASE), "", text, flags=re.I).strip(" \t\n\r.,;:-")
-    if without_phrase and any(ch.isalpha() for ch in without_phrase):
-        text = without_phrase
-
-    if intent in _ONTOLOGY_FIRST_INTENTS and has_ontology_facts:
-        # Prevent contradictory outputs: drop blindspot scaffold for ontology-first intents.
-        stripped = _BLINDSPOT_BLOCK_RE.sub(" ", text)
-        stripped = re.sub(re.escape(_BLINDSPOT_PHRASE), "", stripped, flags=re.I)
-        stripped = " ".join(stripped.split()).strip(" \t\n\r.,;:-")
-        if stripped:
-            text = stripped
-
-        # Keep a single concise sentence for ontology-first intents.
-        parts = [p.strip(" \t\n\r.,;:-") for p in re.split(r"[.!?]+", text) if p.strip()]
-        if parts:
-            text = parts[0] + "."
-        else:
-            fallback = {
-                "exam_info": "Akademik yapıya göre sınav bilgisi bulundu ancak tarih bilgisi net değil.",
-                "course_info": "Akademik yapıya göre ders bilgisi mevcut ancak soru net yanıtlanamadı.",
-                "instructor_info": "Akademik yapıya göre öğretim elemanı bilgisi mevcut ancak soru net yanıtlanamadı.",
-            }
-            text = fallback.get(intent, "Akademik yapıya göre ilgili bilgi bulundu.")
-
-    return text
-
-
-def _sanitize_visible_text(text: str) -> str:
-    cleaned = _BLINDSPOT_BLOCK_RE.sub(" ", text or "")
-    cleaned = _INTERNAL_TERM_RE.sub(" ", cleaned)
-    cleaned = _EN_FILLER_RE.sub(" ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" \t\n\r.,;:-")
-    return cleaned
-
-
-def _finalize_deterministic_output(text: str) -> str:
-    cleaned = _sanitize_visible_text(text)
-    cleaned = re.sub(re.escape(_BLINDSPOT_PHRASE), "", cleaned, flags=re.I).strip(" \t\n\r.,;:-")
-    cleaned = re.split(
-        r"(Soru:|Cevap:|Düşündüğüm|Vector Memory|Ontology|Ayrıca|Bu nedenle)",
-        cleaned,
-        maxsplit=1,
-        flags=re.I,
-    )[0]
-    cleaned = cleaned.strip()
-    # Deterministic output must be single-line and single-sentence.
-    cleaned = (cleaned.split("\n")[0] if cleaned else "").strip()
-    if cleaned:
-        cleaned = cleaned.split(".")[0].strip(" \t\n\r.,;:-") + "."
-    # Optional safety requested by user.
-    if _FORBIDDEN_DETERMINISTIC_RE.search(cleaned):
-        head = cleaned.split(".")[0].strip(" \t\n\r.,;:-")
-        cleaned = (head + ".") if head else ""
-    return cleaned
-
-
-def _deterministic_response(
-    task: AgentTask,
-    *,
-    text: str,
-    redo_log: list[dict],
-    source: str,
-) -> AgentResponse:
-    final_text = _finalize_deterministic_output(text)
-    # Final guard: deterministic outputs must stay single-line.
-    final_text = final_text.split("\n")[0].strip()
-    if _FORBIDDEN_DETERMINISTIC_RE.search(final_text):
-        head = final_text.split(".")[0].strip(" \t\n\r.,;:-")
-        final_text = (head + ".") if head else final_text
-    return AgentResponse(
-        task_id=task.task_id,
-        agent_role=task.role,
-        draft=final_text,
-        status=TaskStatus.COMPLETED,
-        redo_log=redo_log,
-        metadata={"source": source},
-    )
-
-
-def _extract_courses_from_ontology_context(ontology_context: str) -> list[str]:
-    raw = re.findall(r"belongs_to\s+Course:\s*([^\n]+)", ontology_context, flags=re.I)
-    seen: set[str] = set()
-    result: list[str] = []
-    for item in raw:
-        course = item.replace("_", " ").strip(" \t\n\r.,;:-")
-        key = course.lower()
-        if course and key not in seen:
-            seen.add(key)
-            result.append(course)
-    return result
-
-
-def _extract_courses_from_memory_context(vector_context: str) -> list[str]:
-    # Common course-code pattern (e.g., COM8090, OR701, CSE-101).
-    raw = re.findall(r"\b[A-Z]{2,6}-?\d{3,4}\b", vector_context or "")
-    seen: set[str] = set()
-    result: list[str] = []
-    for item in raw:
-        course = item.strip()
-        key = course.lower()
-        if course and key not in seen:
-            seen.add(key)
-            result.append(course)
-    return result
-
-
-def _build_course_info_answer(ontology_context: str, vector_context: str) -> str:
-    courses = _extract_courses_from_ontology_context(ontology_context)
-    if not courses:
-        courses = _extract_courses_from_memory_context(vector_context)
-
-    if courses:
-        return "Bu dönem aldığınız dersler: " + ", ".join(courses[:8]) + "."
-    return "Bu dönem ders bilgisi net bulunamadı."
-
-
-def _extract_course_from_query(query: str) -> str | None:
-    code_match = re.search(r"\b([A-Z]{2,6}-?\d{3,4})\b", query or "", flags=re.I)
-    if code_match:
-        return code_match.group(1).upper()
-
-    name_match = re.search(
-        r"\b([A-Za-zÇĞİÖŞÜçğıöşü0-9_-]{2,})\s+ders(?:i|in)\b",
-        query or "",
-        flags=re.I,
-    )
-    if not name_match:
-        return None
-    candidate = name_match.group(1).strip()
-    if candidate.lower() in {"bu", "şu", "su", "o"}:
-        return None
-    return candidate.replace("_", " ")
-
-
-def _extract_instructor_for_course(
-    course: str,
-    *,
+    prompt_context: str,
     ontology_context: str,
-    vector_context: str,
-) -> str | None:
-    if not course:
-        return None
-    ctx = "\n".join([ontology_context or "", vector_context or ""])
-    course_re = re.escape(course)
+    personal_section: str,
+) -> list[dict]:
+    """Build base_messages for memory-grounded queries (planning, records, deadlines).
 
-    patterns = [
-        rf"{course_re}.*?(?:hocası|hoca|öğretim elemanı|instructor|lecturer)\s*[:=-]?\s*([A-Za-zÇĞİÖŞÜçğıöşü.\- ]{{2,80}})",
-        rf"(?:hocası|hoca|öğretim elemanı|instructor|lecturer)\s*[:=-]?\s*([A-Za-zÇĞİÖŞÜçğıöşü.\- ]{{2,80}}).*?{course_re}",
+    Uses ACTIVE_SYSTEM_PROMPT_MEMORY — selected at import time from
+    STUDENT_RESPONSE_LANGUAGE env var (tr=Turkish, en=English).
+    prompt_context must already have diagnostic labels stripped (via
+    strip_prompt_labels) so the LLM only sees raw document content.
+    """
+    _lang = STUDENT_RESPONSE_LANGUAGE
+    parts: list[str] = [f"QUERY: {query}" if _lang == "en" else f"SORU: {query}"]
+    if prompt_context:
+        label = "RECORDS" if _lang == "en" else "KAYITLAR"
+        parts.append(f"\n{label}:\n{prompt_context}")
+    if ontology_context:
+        label = "ONTOLOGY" if _lang == "en" else "ONTOLOJİ"
+        parts.append(f"\n{label}:\n{ontology_context}")
+    if personal_section:
+        parts.append(f"\n{personal_section}")
+    if _lang == "en":
+        parts.append(
+            "\nINSTRUCTION: Answer only from the records above. "
+            "If not found: \"I couldn't find this in my memory.\" "
+            "Do not reveal personal data. "
+            "If using ontology, start with 'According to the academic structure…'."
+        )
+    else:
+        parts.append(
+            "\nTALİMAT: Yalnızca yukarıdaki kayıtlardan yanıt ver. "
+            "Kayıtlarda yoksa: \"Bunu hafızamda bulamadım.\" "
+            "Kişisel veri ifşa etme. "
+            "Ontoloji verisini kullanıyorsan 'Akademik yapıya göre…' ile başla."
+        )
+    return [
+        {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_MEMORY},
+        {"role": "user",   "content": "\n".join(parts)},
     ]
-    for pat in patterns:
-        m = re.search(pat, ctx, flags=re.I)
-        if m:
-            name = m.group(1).strip(" \t\n\r.,;:-")
-            if name and not re.search(r"\d", name):
-                return name
-    return None
 
 
-def _build_instructor_info_answer(
+def _build_tutoring_messages(
     query: str,
-    *,
-    ontology_context: str,
-    vector_context: str,
-) -> str:
-    course = _extract_course_from_query(query)
-    if not course:
-        return "Hangi ders için hoca bilgisini istediğini belirtir misin?"
+    personal_section: str,
+) -> list[dict]:
+    """Build base_messages for tutoring queries (concept explanations, code examples).
 
-    instructor = _extract_instructor_for_course(
-        course,
-        ontology_context=ontology_context,
-        vector_context=vector_context,
-    )
-    if instructor:
-        return f"{course} dersi hocası {instructor}."
-    return f"{course} dersi için hoca bilgisi net bulunamadı."
+    Uses ACTIVE_SYSTEM_PROMPT_TUTORING — selected at import time from
+    STUDENT_RESPONSE_LANGUAGE env var.  No retrieval context is injected — the
+    LLM answers from training knowledge.  personal_section (persona profile) is
+    included when present so behavioral steering (answer style, depth) still works.
+    """
+    _lang = STUDENT_RESPONSE_LANGUAGE
+    parts: list[str] = [f"QUERY: {query}" if _lang == "en" else f"SORU: {query}"]
+    if personal_section:
+        parts.append(f"\n{personal_section}")
+    if _lang == "en":
+        parts.append(
+            "\nINSTRUCTION: Answer this question from your training knowledge. "
+            "Give a clear, concise, educational response in English. "
+            "Do not reveal personal data."
+        )
+    else:
+        parts.append(
+            "\nTALİMAT: Bu soruyu eğitim bilginle yanıtla. "
+            "Türkçe, öz ve öğretici bir yanıt ver. "
+            "Kişisel veri ifşa etme."
+        )
+    return [
+        {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_TUTORING},
+        {"role": "user",   "content": "\n".join(parts)},
+    ]
 
 
-def run_pipeline(task: AgentTask) -> AgentResponse:
+def _build_email_messages(
+    query: str,
+    personal_section: str,
+) -> list[dict]:
+    """Build base_messages for email_draft queries.
+
+    Uses ACTIVE_SYSTEM_PROMPT_EMAIL — a ghostwriter prompt that tells the LLM
+    to WRITE A NEW email from scratch.  No retrieval context is injected
+    because academic records are irrelevant to email composition.
+    The personal_section (persona profile) is included for tone/style steering
+    when a user_hash is present.
+    """
+    _lang = STUDENT_RESPONSE_LANGUAGE
+    parts: list[str] = [f"EMAIL REQUEST: {query}" if _lang == "en" else f"E-POSTA İSTEĞİ: {query}"]
+    if personal_section:
+        parts.append(f"\n{personal_section}")
+    if _lang == "en":
+        parts.append(
+            "\nINSTRUCTION: Compose a new, complete email based on the request above. "
+            "Do not search for existing emails. Write from scratch."
+        )
+    else:
+        parts.append(
+            "\nTALİMAT: Yukarıdaki isteğe göre yeni ve eksiksiz bir e-posta yaz. "
+            "Mevcut e-posta arama. Sıfırdan oluştur."
+        )
+    return [
+        {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_EMAIL},
+        {"role": "user",   "content": "\n".join(parts)},
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Pipeline
+# ---------------------------------------------------------------------------
+
+def run_pipeline(task: AgentTask, user_hash: Optional[str] = None) -> AgentResponse:
     """
     Execute the 4-stage ZT4SWE verification pipeline.
 
     Stage 1 — Retrieval & Grounding  : ChromaDB (k=15) + ontology context
+                                       + personal footprints (SOURCE C)
+                                       + behavioral profiling (PERSONA PROFILE)
     Stage 2 — Draft Synthesis        : LLM via Ollama llama3.2
     Stage 3 — Compliance Verification: C1–C8 gate array + REDO loop (max 2)
     Stage 4 — Emission               : BlindSpot prepended if needed
 
     redo_log is per-request (thread-safe — no shared mutable state).
     """
-    query = task.masked_input
+    _chat = _get_chat_fn()   # provider selected by LLM_PROVIDER env var
+
+    query      = task.masked_input
     agent_role = task.role.value
     session_id = task.session_id
-    intent = predict_intent(query)
+
     redo_log: list[dict] = []
 
-    print(f"[INTENT ROUTER] query={query!r} intent={intent}")
-
     # ── Stage 1 — Retrieval & Grounding ──────────────────────────────────────
-    vector_context, is_empty = VECTOR_MEM.retrieve(query, k=VECTOR_TOP_K, namespace="academic")
-    ontology_context = build_ontology_context()
 
-    print("=== DEBUG START ===")
-    print("USER QUERY:", query)
-    print("MEMORY:", vector_context)
-    print("ONTOLOGY:", ontology_context)
-    print("=== DEBUG END ===")
+    # P7: email_draft queries don't benefit from academic namespace retrieval.
+    # Personal footprints (persona_student) are still fetched for persona steering.
+    _is_email = task.intent == "email_draft"
 
-    intent_prefers_ontology = intent in _ONTOLOGY_FIRST_INTENTS
-    has_ontology_facts = bool(ontology_context.strip()) and (
-        "[ONTOLOGY: unavailable]" not in ontology_context
-        and "No structured individuals found in ontology" not in ontology_context
-    )
-
-    # BlindSpot is disabled for deterministic intents.
-    if intent in _ONTOLOGY_FIRST_INTENTS:
-        skip_blindspot = True
+    if _is_email:
+        # Skip academic retrieval; email composition is not grounded in
+        # course/assignment records — those would only contaminate the prompt.
+        vector_context = ""
+        is_empty       = True
     else:
-        skip_blindspot = False
+        # namespace="academic" isolates student queries from developer/agile data.
+        vector_context, is_empty = VECTOR_MEM.retrieve(
+            query, k=VECTOR_TOP_K, namespace="academic",
+        )
 
-    # BlindSpot only when BOTH sources are unavailable on non-deterministic intents.
-    no_sources = is_empty and not has_ontology_facts
-    if no_sources and not skip_blindspot:
-        draft = build_blindspot_block(query, "VEKTÖR HAFIZA BOŞ") + _BLINDSPOT_PHRASE
+    logger.debug("[STUDENT_RUNNER] vector_retrieve: is_empty=%s, query=%r…", is_empty, query[:60])
+
+    # P2: Build a clean prompt copy of the vector context — no diagnostic
+    # headers, no [Result N] markers, no (relevance=XX%) annotations.
+    # The gate copy (vector_context, full format) is kept for C2 overlap checks.
+    prompt_context = strip_prompt_labels(vector_context)
+
+    # Query-aware ontology: suppress exam→course triples for generic queries
+    # (e.g. "teach me C pointers") to avoid contaminating the LLM prompt with
+    # stale course codes.  Full ontology is returned when the query contains a
+    # course code or exam keyword.
+    ontology_context = build_query_aware_ontology_context(query)
+
+    # Personal footprint context (SOURCE C + PERSONA PROFILE)
+    # Fetch raw docs once; derive both the SOURCE C block and the behavioral
+    # profile from the same result — no second DB round-trip.
+    personal_docs    = _fetch_personal_docs(user_hash, query) if user_hash else []
+    personal_context = _format_source_c(personal_docs)
+    # Fresh extraction still runs so the route handler can update the store.
+    # For the LLM prompt, prefer the stored profile (cross-session stability).
+    _fresh_persona = extract_persona_profile(personal_docs)  # None when no docs
+    if user_hash:
+        try:
+            from src.services.api.persona_store import (
+                get_or_create_persona,
+                stored_to_persona_profile,
+            )
+            _stored_row = get_or_create_persona(user_hash)
+            # First-ever interaction (interaction_count == 0): the stored row
+            # holds only defaults — prefer the fresh extraction for the LLM
+            # prompt so behavioural steering is accurate from session 1.
+            # Repeat visitors (count > 0): use the stored (EMA-reinforced)
+            # profile for cross-session stability.
+            if _stored_row["interaction_count"] == 0 and _fresh_persona is not None:
+                persona_profile = _fresh_persona
+            else:
+                persona_profile = stored_to_persona_profile(_stored_row)
+        except Exception as _pstore_exc:
+            logger.warning(
+                "persona_store unavailable, falling back to fresh extraction: %s",
+                _pstore_exc,
+            )
+            persona_profile = _fresh_persona
+    else:
+        persona_profile = _fresh_persona
+
+    # Skip to blindspot only when BOTH shared and personal memory are empty
+    # AND the query is NOT a tutoring request.  Concept and coding questions
+    # fall through to the LLM so the student gets a real explanation rather
+    # than a "not found" disclosure.
+    if is_empty and not personal_context and task.subintent not in _TUTORING_SUBINTENTS:
+        draft = (
+            build_blindspot_block(query, "VEKTÖR HAFIZA BOŞ")
+            + "Bunu hafızamda bulamadım."
+        )
         return AgentResponse(
             task_id=task.task_id,
             agent_role=task.role,
@@ -326,136 +333,87 @@ def run_pipeline(task: AgentTask) -> AgentResponse:
             status=TaskStatus.COMPLETED,
         )
 
-    # Ontology-first intents get ontology grounding priority, but gates still run.
-    if intent_prefers_ontology and has_ontology_facts:
-        grounding_context = (
-            f"{vector_context}\n\n{ontology_context}"
-            if vector_context.strip()
-            else ontology_context
-        )
-    else:
-        grounding_context = vector_context
-    grounding_is_empty = no_sources
+    # ── Stage 2 — Draft Synthesis ─────────────────────────────────────────────
+    # Build the personal context section: SOURCE C + PERSONA PROFILE block.
+    # The profile block contains both the structured profile and explicit
+    # adaptation instructions, making behavioral steering deterministic.
+    personal_section = ""
+    if personal_context:
+        personal_section = f"\n{personal_context}\n"
+    if persona_profile is not None:
+        personal_section += f"\n{persona_profile.to_full_block()}\n"
 
-    exam_override = None
-    if intent == "exam_info" and has_ontology_facts:
-        exam_override = _extract_exam_override_from_ontology(ontology_context, query)
-
-    # ── Deterministic Branches (high-confidence intents) ────────────────────
-    if intent == "exam_info":
-        print("[ROUTE:EXAM_DEBUG_MARKER]")
-        return AgentResponse(
-            task_id=task.task_id,
-            agent_role=task.role,
-            draft="CT_EXAM_OK_2026",
-            status=TaskStatus.COMPLETED,
-            metadata={"debug": "exam_branch_hit"},
-        )
-
-    if intent == "course_info":
-        print("[ROUTE:COURSE_DEBUG_MARKER]")
-        return AgentResponse(
-            task_id=task.task_id,
-            agent_role=task.role,
-            draft="CT_COURSE_OK_2026",
-            status=TaskStatus.COMPLETED,
-            metadata={"debug": "course_branch_hit"},
-        )
-
-    if intent == "instructor_info":
-        course_name = _extract_course_from_query(query)
-        if not course_name:
-            print("[ROUTE:INSTRUCTOR_DEBUG_MARKER]")
-            return AgentResponse(
-                task_id=task.task_id,
-                agent_role=task.role,
-                draft="CT_INSTRUCTOR_OK_2026",
-                status=TaskStatus.COMPLETED,
-                metadata={"debug": "instructor_clarify_hit"},
-            )
-        print("[ROUTE:INSTRUCTOR_STRUCTURED]")
-        print("[BLOCK:LLM_SKIPPED_FOR_DETERMINISTIC_INTENT]")
-        return _deterministic_response(
-            task,
-            text=_build_instructor_info_answer(
-                query,
-                ontology_context=ontology_context,
-                vector_context=vector_context,
-            ),
-            redo_log=redo_log,
-            source="ontology_or_memory",
-        )
-
-    # Hard block: deterministic intents must never reach LLM/REDO.
-    if intent in _ONTOLOGY_FIRST_INTENTS:
-        print("[BLOCK:LLM_SKIPPED_FOR_DETERMINISTIC_INTENT]")
-        return _deterministic_response(
-            task,
-            text="İlgili bilgi net bulunamadı.",
-            redo_log=redo_log,
-            source="deterministic_fallback",
-        )
-
-    # ── Stage 2 — Prompt + LLM ───────────────────────────────────────────────
-    print("[ROUTE:GENERAL_LLM]")
-    user_message = (
-        f"{vector_context}\n\n"
-        f"{ontology_context}\n\n"
-        f"ROLE: {agent_role}\n\n"
-        f"INTENT: {intent}\n\n"
-        f"SORU: {query}\n\n"
-        "YANIT KURALLARI:\n"
-        "- Sadece yukarıdaki VECTOR MEMORY ve ONTOLOGY CONTEXT verilerini kullan.\n"
-        "- Son çıktıyı yalnızca Türkçe üret; İngilizce-Türkçe karışık cümle yazma.\n"
-        "- Desteklenmeyen kelime, isim, tarih veya olay uydurma.\n"
-        "- Konu dışı cümle, ek yorum ve takip sorusu ekleme.\n"
-        "- exam_info/course_info/instructor_info için ontology verisi varsa ontology önceliklidir.\n"
-        "- exam_info için ontology içinde tarih varsa tek cümle formatı kullan:\n"
-        "  '<Ders adı> dersi vize sınavı <tarih> tarihinde yapılacaktır.'\n"
-        "- PII maskelemesini bozma. Halüsinasyon üretme."
+    # P6: Choose the appropriate prompt template based on query type.
+    #
+    # email_draft  → _build_email_messages (ghostwriter prompt; never retrieval)
+    # tutoring     → _build_tutoring_messages (LLM knowledge; concept/coding only)
+    #                Conditions: retrieval empty AND subintent in _TUTORING_SUBINTENTS
+    #                            AND intent is NOT course_memory
+    #                (course_memory is always memory-grounded even when retrieval
+    #                 returns 0 results — the LLM must report "nothing found" from
+    #                 the memory path, not generate from training knowledge.)
+    # all others   → _build_memory_messages (grounded on retrieved records)
+    _is_tutoring = (
+        is_empty
+        and task.subintent in _TUTORING_SUBINTENTS
+        and task.intent != "course_memory"   # Bug 2 fix: memory queries never skip to LLM knowledge
     )
-    base_messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_message},
-    ]
 
-    resp = chat(model="llama3.2", messages=base_messages)
+    if _is_email:
+        base_messages = _build_email_messages(query, personal_section)
+    elif _is_tutoring:
+        base_messages = _build_tutoring_messages(query, personal_section)
+    else:
+        base_messages = _build_memory_messages(
+            query, prompt_context, ontology_context, personal_section,
+        )
+
+    resp  = _chat(model=DEFAULT_MODEL, messages=base_messages)
     draft = resp.message.content.strip()
 
-    # exam_info override: ontology date varsa LLM metnini geçersiz kıl.
-    if exam_override:
-        draft = exam_override
+    # Combined context for grounding checks: academic + personal footprints.
+    # Gates receive the full vector_context (with diagnostic labels) because
+    # the C2 overlap checker relies on word-boundary matching across the block.
+    combined_context = vector_context
+    if personal_context:
+        combined_context = vector_context + "\n" + personal_context
 
-    draft = _sanitize_student_output(
-        draft,
-        intent=intent,
-        has_ontology_facts=has_ontology_facts,
-    )
-
-    # ── Stage 3 — Compliance Verification (single REDO loop) ────────────────
+    # ── Stage 3 — Compliance Verification ────────────────────────────────────
+    # REDO rules vary by path:
+    #   email_draft  → tell the LLM to rewrite the email (not look up records)
+    #   tutoring     → tell the LLM to answer from training knowledge (not "bulamadım")
+    #   memory/other → enforce strict grounding ("kayıtlarda yoksa bulamadım")
+    if _is_email:
+        _redo_rules = (
+            "Compose a complete, polite email based on the student's request. "
+            "Do NOT say you cannot find records — write the email from scratch."
+        )
+    elif task.subintent in _TUTORING_SUBINTENTS:
+        _redo_rules = (
+            "Answer the conceptual/coding question from training knowledge. "
+            "Do NOT say 'Bunu hafızamda bulamadım.' — give the actual answer."
+        )
+    else:
+        _redo_rules = (
+            "Kayıtlarda yanıt yoksa: \"Bunu hafızamda bulamadım.\""
+        )
+    combined_is_empty = is_empty and not personal_context
     draft, limit_hit = run_redo_loop(
-        draft,
-        base_messages,
-        grounding_context,
-        grounding_is_empty,
-        redo_log,
+        draft, base_messages, combined_context, combined_is_empty, redo_log,
         agent_role=agent_role,
         query=query,
-        redo_rules=(
-            "Yanıtı yalnızca VECTOR MEMORY ve ONTOLOGY CONTEXT verilerinden üret. "
-            "Konu dışı içerik üretme; Türkçe ve kısa kal."
-        ),
+        redo_rules=_redo_rules,
+        gate_kwargs={"subintent": task.subintent},
         limit_message_template=(
             "⚠ Doğrulama başarısız (Gate {gate}). "
-            "Yanıt güvenli biçimde teslim edilemiyor."
+            "Yanıt güvenli biçimde teslim edilemiyor.\n"
+            "Bunu hafızamda bulamadım."
         ),
-        post_process=lambda s: _sanitize_student_output(
-            s,
-            intent=intent,
-            has_ontology_facts=has_ontology_facts,
-        ),
+        # P4: sanitize each REDO draft before re-evaluation so vector memory
+        # headers accumulated across attempts never reach the next gate check.
+        post_process=_sanitize_output,
         gate_fn=evaluate_all_gates,
-        chat_fn=chat,
+        chat_fn=_chat,
         blindspot_fn=build_blindspot_block,
         session_id=session_id,
     )
@@ -468,18 +426,13 @@ def run_pipeline(task: AgentTask) -> AgentResponse:
             redo_log=redo_log,
         )
 
-    # ── Stage 4 — Final sanitize + emission ──────────────────────────────────
-    draft = _sanitize_student_output(
-        draft,
-        intent=intent,
-        has_ontology_facts=has_ontology_facts,
-    )
-
-    # Never allow mixed substantive answer + blindspot phrase when sources exist.
-    if not no_sources:
-        cleaned = re.sub(re.escape(_BLINDSPOT_PHRASE), "", draft, flags=re.I).strip(" \t\n\r.,;:-")
-        if cleaned:
-            draft = cleaned
+    # ── Stage 4 — Emission ────────────────────────────────────────────────────
+    # Only prepend a blindspot block when retrieval was genuinely empty.
+    # Checking draft text alone is wrong: the LLM may say "Bunu hafızamda
+    # bulamadım" for a sub-topic it couldn't resolve even though memory docs
+    # *were* retrieved, which should not produce the blindspot wrapper.
+    if is_empty and BLINDSPOT_TRIGGERS.search(draft):
+        draft = build_blindspot_block(query) + draft
 
     return AgentResponse(
         task_id=task.task_id,
