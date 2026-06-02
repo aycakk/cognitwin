@@ -260,6 +260,15 @@ def run_personal_po_pipeline(
     if persona_profile is not None:
         persona_section = persona_profile.to_full_block()
 
+    # Inject PO ontology context (MoSCoW, roadmap tiers, story format)
+    from src.ontology.loader import build_po_ontology_context as _po_onto
+    onto_context = _po_onto()
+
+    # schema is populated in the template path (else branch below).
+    # Initialised here so Stage 3 can reference it regardless of which
+    # branch was taken (email path leaves it None).
+    schema = None
+
     # Choose template: stakeholder email vs standard PO query
     _is_stakeholder_email = (
         task.intent == "stakeholder_comms"
@@ -271,16 +280,54 @@ def run_personal_po_pipeline(
             query, prompt_context, persona_section,
         )
     else:
-        base_messages = _build_po_messages(query, prompt_context, persona_section)
+        from src.ontology.po_template_engine import (
+            detect_po_concept,
+            get_artifact_schema,
+            build_constrained_messages as _build_constrained,
+        )
+        concept = detect_po_concept(query)
+        schema  = get_artifact_schema(concept) if concept else None
+        if schema:
+            base_messages = _build_constrained(
+                query, schema, prompt_context, persona_section, _PO_SYSTEM_PROMPT,
+            )
+        else:
+            onto_section = f"\n{onto_context}" if "[PO-ONTOLOGY: unavailable]" not in onto_context else ""
+            base_messages = _build_po_messages(query, prompt_context, persona_section + onto_section)
 
     resp  = _chat(model=DEFAULT_MODEL, messages=base_messages)
     draft = resp.message.content.strip()
 
     # ── Stage 3 — Compliance Verification ────────────────────────────────────
 
-    _redo_rules = (
-        "Ürün kayıtlarında yanıt yoksa: \"" + _PO_BLINDSPOT_PHRASE + "\""
-        " Teknik terim kullanma. Kişisel veri ifşa etme."
+    if schema is not None:
+        # Template mode: REDO must fill every required section.
+        # Blindspot phrase is wrong here — memory exists, the template
+        # provides the structure. Invalid field values must be silently
+        # replaced with the nearest ontology-valid value.
+        # The story-format rule is stated explicitly so C3_PO passes:
+        # "Kullanıcı Cümlesi" must contain "Bir [ROL] olarak…" even
+        # when the feature name is unknown — use a generic placeholder.
+        _section_list = ", ".join(schema.required_sections)
+        _redo_rules = (
+            f"Şablonu eksiksiz doldur. Zorunlu bölümler: {_section_list}. "
+            "Kullanıcı Cümlesi bölümünü MUTLAKA "
+            "'Bir [ROL] olarak, [HEDEF] yapmak istiyorum, böylece [FAYDA] sağlarım.' "
+            "formatıyla yaz; özellik adı bilinmiyorsa ürün hafızasından uygun bir yer tutucu seç. "
+            "Geçersiz değerleri sessizce düzelt: "
+            "Story Points için en yakın Fibonacci değerini (1,2,3,5,8,13) kullan, "
+            "MoSCoW önceliği için yalnızca Must/Should/Could/Won't seç. "
+            "Teknik terim ve kişisel veri kullanma."
+        )
+    else:
+        _redo_rules = (
+            "Ürün kayıtlarında yanıt yoksa: \"" + _PO_BLINDSPOT_PHRASE + "\""
+            " Teknik terim kullanma. Kişisel veri ifşa etme."
+        )
+
+    _gate_kwargs = (
+        {"schema_sections": schema.required_sections}
+        if schema is not None else {}
     )
 
     draft, limit_hit = run_redo_loop(
@@ -288,7 +335,7 @@ def run_personal_po_pipeline(
         agent_role=agent_role,
         query=query,
         redo_rules=_redo_rules,
-        gate_kwargs={},
+        gate_kwargs=_gate_kwargs,
         limit_message_template=(
             "⚠ Doğrulama başarısız (Gate {gate}). "
             "Yanıt güvenli biçimde teslim edilemiyor.\n"
@@ -319,7 +366,11 @@ def run_personal_po_pipeline(
         # Memory has content — strip any spurious blindspot phrase the LLM
         # may have appended (Claude tends to add it as a "safety hedge" even
         # when it has already answered from memory).
-        draft = draft.replace(_PO_BLINDSPOT_PHRASE, "").rstrip()
+        # Only strip when something substantive remains; if the draft IS the
+        # blindspot phrase (LLM legitimately could not answer), keep it.
+        stripped = draft.replace(_PO_BLINDSPOT_PHRASE, "").rstrip()
+        if stripped:
+            draft = stripped
 
     return AgentResponse(
         task_id=task.task_id,

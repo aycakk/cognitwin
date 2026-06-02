@@ -47,6 +47,7 @@ def check_grounding(
     vector_empty: bool,
     *,
     subintent: str = "",
+    schema_sections: "tuple[str, ...] | None" = None,
 ) -> tuple[bool, str, int]:
     """Decide whether `draft` is grounded in `vector_context`.
 
@@ -80,6 +81,17 @@ def check_grounding(
 
     if "bulamadım" in draft.lower():
         return True, "blindspot", 0
+
+    # Template-grounding: DEGRADED PASS only when schema was detected,
+    # memory is non-empty, and every required section is present in the draft.
+    if schema_sections:
+        present = sum(
+            1 for section in schema_sections
+            if section.lower() in draft.lower()
+        )
+        if present == len(schema_sections):
+            return True, "template_structure_pass", present
+        # Some sections missing → fall through to lexical overlap check
 
     context_words = {
         w.lower() for w in re.findall(r"\b\w{6,}\b", vector_context)

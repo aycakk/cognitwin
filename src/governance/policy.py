@@ -95,15 +95,16 @@ GATE_POLICY: dict[str, list[str]] = {
     # ── Personal Product Owner Agent ──────────────────────────────────────────
     # Independent personal agent — NOT part of the Agile sprint workflow.
     # Retrieves PO's own notes, decisions, roadmap items from persona_product_owner namespace.
-    # C3/C3_AGILE intentionally omitted (no ontology attribution rule for PO domain).
+    # C3_PO: PO ontology terminology compliance (po_ontology.ttl).
     # C6 intentionally omitted (anti-sycophancy not critical for personal PO context).
     # C8 intentionally omitted (Agile AC gate is sprint-specific, not personal PO).
     "PersonalProductOwnerAgent": [
-        "C2",   # memory grounding (persona_product_owner namespace)
-        "C4",   # hallucination markers
-        "C5",   # role-permission boundary
-        "C7",   # blindspot completeness
-        "A1",   # REDO cycle audit
+        "C2",    # memory grounding (persona_product_owner namespace)
+        "C3_PO", # PO ontology terminology compliance
+        "C4",    # hallucination markers
+        "C5",    # role-permission boundary
+        "C7",    # blindspot completeness
+        "A1",    # REDO cycle audit
     ],
 }
 
