@@ -156,6 +156,175 @@
       font-style: italic;
       margin-top: 0.25rem;
     }
+    .task-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 10px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0 5px;
+      margin-left: auto;
+      align-self: flex-start;
+      display: none;
+    }
+    .task-badge.visible { display: inline-flex; }
+    .task-card-top { display: flex; align-items: flex-start; gap: 0.5rem; }
+
+    /* ── Save button + category picker ───────────────────────── */
+    .msg-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin-top: 0.6rem;
+    }
+    .msg-save-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.7rem;
+      font-size: 0.72rem;
+      background: none;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+      align-self: flex-start;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .msg-save-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .msg-save-btn.saved { border-color: #22c55e; color: #22c55e; cursor: default; }
+    .category-picker {
+      display: none;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      padding: 0.5rem 0.6rem;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      align-items: center;
+    }
+    .category-picker.open { display: flex; }
+    .category-picker-label {
+      font-size: 0.68rem;
+      color: var(--faint);
+      width: 100%;
+      margin-bottom: 0.1rem;
+    }
+    .cat-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.2rem 0.55rem;
+      font-size: 0.72rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s, background 0.12s;
+    }
+    .cat-btn:hover { border-color: var(--accent); color: var(--accent); background: #1f1535; }
+
+    /* ── Artifact board (full-page section) ──────────────────── */
+    .board-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    .board-icon { font-size: 1.6rem; }
+    .board-title { font-weight: 800; font-size: 1.15rem; }
+    .board-back {
+      margin-left: auto;
+      background: none;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 0.3rem 0.8rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .board-back:hover { border-color: var(--accent); color: var(--accent); }
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+    .artifact-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .artifact-card:hover { border-color: var(--border-hi); box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
+    .artifact-title {
+      font-weight: 700;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+    .artifact-date { font-size: 0.65rem; color: var(--faint); margin-left: auto; white-space: nowrap; }
+    .artifact-content {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.6;
+      white-space: pre-wrap;
+      max-height: 140px;
+      overflow-y: auto;
+      border-top: 1px solid var(--border);
+      padding-top: 0.4rem;
+    }
+    .artifact-actions { display: flex; gap: 0.4rem; margin-top: 0.25rem; }
+    .artifact-del {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--faint);
+      border-radius: 5px;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.65rem;
+      cursor: pointer;
+    }
+    .artifact-del:hover { border-color: #ef4444; color: #ef4444; }
+    .artifact-chat-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--faint);
+      border-radius: 5px;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.65rem;
+      cursor: pointer;
+    }
+    .artifact-chat-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .artifact-empty {
+      color: var(--faint);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 3rem 1rem;
+      grid-column: 1 / -1;
+    }
+    .artifact-empty .empty-cta {
+      display: inline-block;
+      margin-top: 0.75rem;
+      padding: 0.4rem 1rem;
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .artifact-empty .empty-cta:hover { background: #1f1535; }
+    .board-loading { color: var(--faint); font-size: 0.82rem; padding: 2rem; text-align: center; }
 
     /* ── Workspace / chat area ───────────────────────────────── */
     .workspace {
@@ -442,6 +611,103 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
 
+    /* ── Project selector ───────────────────────────────────── */
+    .proj-section-label {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--faint);
+      padding: 0.5rem 0.75rem 0.2rem;
+    }
+
+    .proj-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+      transition: background 0.12s, color 0.12s;
+    }
+    .proj-item:hover { background: var(--bg-card); color: var(--text); }
+    .proj-item.active {
+      background: rgba(168, 85, 247, 0.12);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .proj-item .proj-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--faint); flex-shrink: 0;
+    }
+    .proj-item.active .proj-dot { background: var(--accent); }
+
+    .proj-add-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      color: var(--faint);
+      cursor: pointer;
+      border: 1px dashed var(--border);
+      background: none;
+      width: 100%;
+      text-align: left;
+      margin-top: 0.25rem;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .proj-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .proj-new-row {
+      display: none;
+      gap: 0.4rem;
+      padding: 0.3rem 0.25rem 0.1rem;
+    }
+    .proj-new-row.open { display: flex; }
+    .proj-new-row input {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-size: 0.78rem;
+      padding: 0.35rem 0.6rem;
+      outline: none;
+    }
+    .proj-new-row input:focus { border-color: var(--accent); }
+    .proj-new-row button {
+      background: var(--accent);
+      color: #0f0717;
+      border: none;
+      border-radius: 7px;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Active project banner in workspace header */
+    .proj-badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 0.15rem 0.55rem;
+      border-radius: 5px;
+      background: rgba(168, 85, 247, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(168, 85, 247, 0.25);
+      display: none;
+    }
+    .proj-badge.visible { display: inline-block; }
+
     @media (max-width: 1024px) {
       .app-shell { grid-template-columns: 1fr; }
       .sidebar, .right-col { position: static; max-height: none; }
@@ -471,6 +737,27 @@
 
     <div style="height: 1px; background: var(--border); margin: 0.5rem 0;"></div>
 
+    <!-- ── Project Selector ─────────────────────────────────────── -->
+    <div class="proj-section-label">Proje</div>
+
+    <!-- "All Notes" option (no project filter) -->
+    <button class="proj-item active" id="proj-all" onclick="selectProject(null, 'Tüm Notlar')">
+      <span class="proj-dot"></span> Tüm Notlar
+    </button>
+
+    <!-- Dynamic project list -->
+    <div id="project-list"></div>
+
+    <!-- Add new project -->
+    <button class="proj-add-btn" onclick="toggleNewProjectInput()">＋ Yeni Proje</button>
+    <div class="proj-new-row" id="new-proj-row">
+      <input type="text" id="new-proj-input" placeholder="Proje adı…"
+             onkeydown="if(event.key==='Enter') createProject()" />
+      <button onclick="createProject()">Ekle</button>
+    </div>
+
+    <div style="height: 1px; background: var(--border); margin: 0.5rem 0;"></div>
+
     <!-- Mode selector -->
     <div style="padding: 0.25rem 0.5rem; font-size: 0.72rem; color: var(--faint); text-transform: uppercase; font-weight: 700;">Workspace Mode</div>
     <button class="nav-item" onclick="setMode('ask')"         id="mode-ask">      <span class="nav-icon">💡</span> General</button>
@@ -493,43 +780,60 @@
     <!-- Chat section -->
     <div class="section active" id="section-chat">
 
-      <!-- Task cards -->
+      <!-- Category boards — click opens the board page for that category -->
       <div class="task-grid" id="task-grid">
-        <div class="task-card" onclick="selectTask('roadmap_planning','roadmap')">
-          <div class="task-icon">🗺️</div>
+        <div class="task-card" id="card-roadmap" onclick="openBoard('roadmap')">
+          <div class="task-card-top">
+            <div class="task-icon">🗺️</div>
+            <span class="task-badge" id="badge-roadmap">0</span>
+          </div>
           <div class="task-title">Roadmap Planning</div>
-          <div class="task-desc">Yol haritanızı analiz edin, milestone'ları özetleyin.</div>
-          <div class="task-example">"Q3 roadmap hedeflerimi özetle"</div>
+          <div class="task-desc">Yol haritası kararları ve milestone notları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
         </div>
-        <div class="task-card" onclick="selectTask('story_refinement','story')">
-          <div class="task-icon">📖</div>
+        <div class="task-card" id="card-story" onclick="openBoard('story')">
+          <div class="task-card-top">
+            <div class="task-icon">📖</div>
+            <span class="task-badge" id="badge-story">0</span>
+          </div>
           <div class="task-title">Story Refinement</div>
-          <div class="task-desc">User story'leri geliştirin, kabul kriterleri tanımlayın.</div>
-          <div class="task-example">"Kullanıcı kayıt hikayesini böl"</div>
+          <div class="task-desc">User story'ler ve kabul kriterleri.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
         </div>
-        <div class="task-card" onclick="selectTask('decision_log','decision')">
-          <div class="task-icon">⚖️</div>
+        <div class="task-card" id="card-decision" onclick="openBoard('decision')">
+          <div class="task-card-top">
+            <div class="task-icon">⚖️</div>
+            <span class="task-badge" id="badge-decision">0</span>
+          </div>
           <div class="task-title">Decision Log</div>
-          <div class="task-desc">Ürün kararlarınızı kaydedin ve sorgulayın.</div>
-          <div class="task-example">"Ödeme sistemi kararımızı özetle"</div>
+          <div class="task-desc">Ürün kararları ve tradeoff notları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
         </div>
-        <div class="task-card" onclick="selectTask('stakeholder_comms','stakeholder')">
-          <div class="task-icon">📧</div>
+        <div class="task-card" id="card-stakeholder" onclick="openBoard('stakeholder')">
+          <div class="task-card-top">
+            <div class="task-icon">📧</div>
+            <span class="task-badge" id="badge-stakeholder">0</span>
+          </div>
           <div class="task-title">Stakeholder Comms</div>
-          <div class="task-desc">Paydaş iletişimi ve toplantı notları.</div>
-          <div class="task-example">"Paydaşa sprint özeti e-postası yaz"</div>
+          <div class="task-desc">Paydaş iletişimi ve toplantı çıktıları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
         </div>
-        <div class="task-card" onclick="selectTask('backlog_grooming','backlog')">
-          <div class="task-icon">📋</div>
+        <div class="task-card" id="card-backlog" onclick="openBoard('backlog')">
+          <div class="task-card-top">
+            <div class="task-icon">📋</div>
+            <span class="task-badge" id="badge-backlog">0</span>
+          </div>
           <div class="task-title">Backlog Grooming</div>
-          <div class="task-desc">Backlog önceliklendirme ve sprint seçimi.</div>
-          <div class="task-example">"Sonraki sprint için en öncelikli maddeler"</div>
+          <div class="task-desc">Önceliklendirme ve sprint notları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
         </div>
-        <div class="task-card" onclick="selectTask('product_qa','ask')">
-          <div class="task-icon">💡</div>
-          <div class="task-title">Product Q&A</div>
+        <div class="task-card" onclick="showSection('chat'); setMode('ask');" style="opacity:0.75;">
+          <div class="task-card-top">
+            <div class="task-icon">💡</div>
+          </div>
+          <div class="task-title">Serbest Chat</div>
           <div class="task-desc">Genel ürün soruları ve bellek araması.</div>
-          <div class="task-example">"Bu ay hangi kararları aldık?"</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Chat'e git</div>
         </div>
       </div>
 
@@ -538,6 +842,7 @@
         <div class="workspace-header">
           <span style="font-weight:700; font-size:0.95rem;">💬 PO Chat</span>
           <span class="workspace-mode-label" id="mode-badge">Genel</span>
+          <span class="proj-badge" id="proj-header-badge"></span>
           <button onclick="clearChat()" style="margin-left:auto; background:none; border:1px solid var(--border); color:var(--muted); border-radius:6px; padding:0.25rem 0.6rem; font-size:0.72rem; cursor:pointer;">Temizle</button>
         </div>
 
@@ -553,11 +858,26 @@
 
     </div>
 
+    <!-- Board section — shows artifacts for a selected category -->
+    <div class="section" id="section-board">
+      <div class="board-header">
+        <span class="board-icon" id="board-icon">🗺️</span>
+        <span class="board-title" id="board-title">Pano</span>
+        <button class="board-back" onclick="showSection('chat')">← Geri</button>
+      </div>
+      <div class="board-grid" id="board-grid">
+        <div class="board-loading">Yükleniyor…</div>
+      </div>
+    </div>
+
     <!-- Notes section -->
     <div class="section" id="section-notes">
       <div class="note-panel">
         <h3>📝 Ürün Notu Ekle</h3>
-        <p style="font-size:0.78rem; color:var(--muted);">Notunuz kişisel ürün hafızanıza eklenir ve sonraki sorularınızda kullanılır.</p>
+        <p style="font-size:0.78rem; color:var(--muted);">
+          Notunuz kişisel ürün hafızanıza eklenir ve sonraki sorularınızda kullanılır.
+          <span id="note-proj-info" style="color:var(--accent);"></span>
+        </p>
 
         <div>
           <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">Başlık</label>
@@ -673,15 +993,18 @@
 
 </div>
 
+
 <script>
 // ─────────────────────────────────────────────────────────────────────────────
 //  State
 // ─────────────────────────────────────────────────────────────────────────────
 const STATE = {
-  mode:    'ask',
-  intent:  'product_qa',
-  userId:  null,
-  loading: false,
+  mode:        'ask',
+  intent:      'product_qa',
+  userId:      null,
+  loading:     false,
+  projectId:   null,   // active project slug, e.g. "focusflow"
+  projectName: null,   // display name, e.g. "FocusFlow"
 };
 
 const MODE_LABELS = {
@@ -693,8 +1016,16 @@ const MODE_LABELS = {
 //  Init
 // ─────────────────────────────────────────────────────────────────────────────
 (function init() {
-  // Try restore userId from localStorage
+  // Restore persisted userId from localStorage
   STATE.userId = localStorage.getItem('po_user_id') || null;
+
+  // Restore last-used project from localStorage
+  const savedProjId   = localStorage.getItem('po_project_id');
+  const savedProjName = localStorage.getItem('po_project_name');
+  if (savedProjId) {
+    STATE.projectId   = savedProjId;
+    STATE.projectName = savedProjName || savedProjId;
+  }
 
   // Keyboard shortcut: Enter to send, Shift+Enter for newline
   document.getElementById('input-msg').addEventListener('keydown', function(e) {
@@ -704,8 +1035,18 @@ const MODE_LABELS = {
     }
   });
 
-  // Load status
+  // Apply persisted project to UI badges immediately (before API responds)
+  _updateProjectBadge();
+  _updateNoteProjInfo();
+
+  // Load subsystem status
   loadStatus();
+
+  // Load project list from API (will also re-highlight active project)
+  loadProjects();
+
+  // Load artifact counts for card badges
+  loadArtifactCounts();
 })();
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -746,6 +1087,123 @@ function selectTask(intent, mode) {
   STATE.intent = intent;
   showSection('chat');
   document.getElementById('input-msg').focus();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Project management
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function loadProjects() {
+  try {
+    const url = STATE.userId
+      ? `/api/po/projects?user_id=${encodeURIComponent(STATE.userId)}`
+      : '/api/po/projects';
+    const r = await fetch(url);
+    if (!r.ok) return;
+    const d = await r.json();
+    renderProjectList(d.projects || []);
+  } catch (e) { /* silent */ }
+}
+
+function renderProjectList(projects) {
+  const container = document.getElementById('project-list');
+  container.innerHTML = '';
+
+  projects.forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = 'proj-item' + (STATE.projectId === p.id ? ' active' : '');
+    btn.id = 'proj-' + p.id;
+    btn.innerHTML = `<span class="proj-dot"></span> ${esc(p.name)}`;
+    btn.onclick = () => selectProject(p.id, p.name);
+    container.appendChild(btn);
+  });
+
+  // Re-apply active state from STATE (including "All Notes" button)
+  _highlightActiveProject();
+}
+
+function selectProject(projectId, projectName) {
+  STATE.projectId   = projectId;
+  STATE.projectName = projectName;
+
+  // Persist
+  if (projectId) {
+    localStorage.setItem('po_project_id',   projectId);
+    localStorage.setItem('po_project_name', projectName);
+  } else {
+    localStorage.removeItem('po_project_id');
+    localStorage.removeItem('po_project_name');
+  }
+
+  _highlightActiveProject();
+  _updateProjectBadge();
+  _updateNoteProjInfo();
+
+  // Show a system message in chat
+  const label = projectName || 'Tüm Notlar';
+  appendMessage('system', `📂 Aktif proje: ${label}`);
+}
+
+function _highlightActiveProject() {
+  // All-notes button
+  const allBtn = document.getElementById('proj-all');
+  if (allBtn) {
+    allBtn.classList.toggle('active', !STATE.projectId);
+  }
+  // Individual project buttons
+  document.querySelectorAll('#project-list .proj-item').forEach(btn => {
+    const pid = btn.id.replace('proj-', '');
+    btn.classList.toggle('active', pid === STATE.projectId);
+  });
+}
+
+function _updateProjectBadge() {
+  const badge = document.getElementById('proj-header-badge');
+  if (!badge) return;
+  if (STATE.projectId) {
+    badge.textContent  = '📂 ' + (STATE.projectName || STATE.projectId);
+    badge.classList.add('visible');
+  } else {
+    badge.classList.remove('visible');
+  }
+}
+
+function _updateNoteProjInfo() {
+  const el = document.getElementById('note-proj-info');
+  if (!el) return;
+  el.textContent = STATE.projectId
+    ? ` — Proje: ${STATE.projectName || STATE.projectId}`
+    : '';
+}
+
+function toggleNewProjectInput() {
+  const row = document.getElementById('new-proj-row');
+  const isOpen = row.classList.toggle('open');
+  if (isOpen) document.getElementById('new-proj-input').focus();
+}
+
+async function createProject() {
+  const input = document.getElementById('new-proj-input');
+  const name  = input.value.trim();
+  if (!name) return;
+
+  try {
+    const body = { id: name, name };
+    const qs   = STATE.userId ? `?user_id=${encodeURIComponent(STATE.userId)}` : '';
+    const r    = await fetch(`/api/po/projects${qs}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      input.value = '';
+      document.getElementById('new-proj-row').classList.remove('open');
+      // Refresh list and auto-select new project
+      await loadProjects();
+      selectProject(d.id, d.name);
+    }
+  } catch (e) { /* silent */ }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -811,7 +1269,8 @@ async function sendMessage() {
 
   try {
     const body = { message: msg, mode: STATE.mode };
-    if (STATE.userId) body.user_id = STATE.userId;
+    if (STATE.userId)   body.user_id    = STATE.userId;
+    if (STATE.projectId) body.project_id = STATE.projectId;
 
     const r = await fetch('/api/po/agent/chat', {
       method: 'POST',
@@ -826,7 +1285,41 @@ async function sendMessage() {
     }
 
     const data = await r.json();
-    loadingEl.textContent = data.answer || '(boş yanıt)';
+    const answer = data.answer || '(boş yanıt)';
+    loadingEl.textContent = answer;
+
+    // Add save area under the response
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'msg-save-btn';
+    saveBtn.innerHTML = '💾 Panoya kaydet';
+    actions.appendChild(saveBtn);
+
+    const picker = document.createElement('div');
+    picker.className = 'category-picker';
+    picker.innerHTML = `<div class="category-picker-label">Hangi panoya kaydet?</div>
+      ${[['roadmap','🗺️','Roadmap'],['story','📖','Story'],['decision','⚖️','Karar'],['stakeholder','📧','Paydaş'],['backlog','📋','Backlog']]
+        .map(([cat,icon,label]) => `<button class="cat-btn" data-cat="${cat}">${icon} ${label}</button>`).join('')}`;
+    actions.appendChild(picker);
+
+    saveBtn.onclick = () => {
+      const isOpen = picker.classList.contains('open');
+      picker.classList.toggle('open', !isOpen);
+      saveBtn.innerHTML = isOpen ? '💾 Panoya kaydet' : '✕ İptal';
+    };
+
+    picker.querySelectorAll('.cat-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const category = btn.dataset.cat;
+        btn.disabled = true;
+        btn.innerHTML = '⏳';
+        await saveArtifact(msg, answer, category, saveBtn, picker);
+      };
+    });
+
+    loadingEl.parentElement.appendChild(actions);
 
     // Update right-panel
     renderOutput(data);
@@ -844,6 +1337,155 @@ async function sendMessage() {
     STATE.loading = false;
     btn.disabled = false;
     btn.innerHTML = 'Gönder ↑';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Artifact — Save
+// ─────────────────────────────────────────────────────────────────────────────
+const CATEGORY_ICONS = {
+  roadmap: '🗺️', story: '📖', decision: '⚖️', stakeholder: '📧', backlog: '📋'
+};
+const CATEGORY_LABELS = {
+  roadmap: 'Roadmap', story: 'Story', decision: 'Decision', stakeholder: 'Stakeholder', backlog: 'Backlog'
+};
+
+async function saveArtifact(question, answer, category, saveBtn, picker) {
+  const title = question.length > 80 ? question.slice(0, 77) + '…' : question;
+
+  try {
+    const body = { title, content: answer, category };
+    if (STATE.projectId) body.project_id = STATE.projectId;
+    if (STATE.userId)    body.user_id    = STATE.userId;
+
+    const r = await fetch('/api/po/artifacts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (!r.ok) throw new Error(await r.text());
+
+    // Collapse picker, show success on save button
+    picker.classList.remove('open');
+    saveBtn.className = 'msg-save-btn saved';
+    saveBtn.innerHTML = `✓ ${CATEGORY_ICONS[category]} ${CATEGORY_LABELS[category]} panosuna kaydedildi`;
+    saveBtn.onclick = () => openBoard(category);
+
+    loadArtifactCounts();
+  } catch(e) {
+    picker.classList.remove('open');
+    saveBtn.disabled = false;
+    saveBtn.innerHTML = '💾 Panoya kaydet (tekrar dene)';
+    saveBtn.onclick = () => picker.classList.add('open');
+    console.error('Artifact save error:', e);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Artifact — Badge counts
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadArtifactCounts() {
+  const categories = ['roadmap', 'story', 'decision', 'stakeholder', 'backlog'];
+  for (const cat of categories) {
+    try {
+      let url = `/api/po/artifacts?category=${cat}`;
+      if (STATE.projectId) url += `&project_id=${encodeURIComponent(STATE.projectId)}`;
+      if (STATE.userId)    url += `&user_id=${encodeURIComponent(STATE.userId)}`;
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      const data = await r.json();
+      const count = data.total || 0;
+      const badge = document.getElementById('badge-' + cat);
+      if (badge) {
+        badge.textContent = count;
+        badge.classList.toggle('visible', count > 0);
+      }
+    } catch(_) {}
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Artifact — Board (full page)
+// ─────────────────────────────────────────────────────────────────────────────
+let _currentBoardCategory = null;
+
+async function openBoard(category) {
+  _currentBoardCategory = category;
+  document.getElementById('board-icon').textContent  = CATEGORY_ICONS[category] || '📋';
+  document.getElementById('board-title').textContent = (CATEGORY_LABELS[category] || category) + ' Panosu';
+  document.getElementById('board-grid').innerHTML    = '<div class="board-loading">Yükleniyor…</div>';
+
+  showSection('board');
+  await _renderBoard(category);
+}
+
+async function _renderBoard(category) {
+  const grid = document.getElementById('board-grid');
+  try {
+    let url = `/api/po/artifacts?category=${category}`;
+    if (STATE.projectId) url += `&project_id=${encodeURIComponent(STATE.projectId)}`;
+    if (STATE.userId)    url += `&user_id=${encodeURIComponent(STATE.userId)}`;
+    const r    = await fetch(url);
+    const data = await r.json();
+    const items = data.artifacts || [];
+
+    if (!items.length) {
+      grid.innerHTML = `
+        <div class="artifact-empty">
+          <div>Bu kategoride henüz kayıtlı çıktı yok.</div>
+          <div class="empty-cta" onclick="showSection('chat'); setMode('${category}');">
+            💬 Chat'te soru sor → beğen → 💾 Kaydet
+          </div>
+        </div>`;
+      return;
+    }
+
+    grid.innerHTML = '';
+    items.forEach(item => {
+      const date = item.timestamp
+        ? new Date(item.timestamp).toLocaleDateString('tr-TR', {day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'})
+        : '';
+      const card = document.createElement('div');
+      card.className = 'artifact-card';
+      card.id = 'artifact-' + item.id;
+      card.innerHTML = `
+        <div class="artifact-title">
+          ${esc(item.title)}
+          <span class="artifact-date">${date}</span>
+        </div>
+        <div class="artifact-content">${esc(item.content)}</div>
+        <div class="artifact-actions">
+          <button class="artifact-chat-btn" onclick="continueInChat(${JSON.stringify(esc(item.content))})">💬 Chat'te devam et</button>
+          <button class="artifact-del" onclick="deleteArtifact('${esc(item.id)}', '${category}')">🗑 Sil</button>
+        </div>`;
+      grid.appendChild(card);
+    });
+  } catch(e) {
+    grid.innerHTML = `<div class="board-loading">Hata: ${e.message}</div>`;
+  }
+}
+
+function continueInChat(content) {
+  showSection('chat');
+  document.getElementById('input-msg').value = content.slice(0, 200);
+  document.getElementById('input-msg').focus();
+}
+
+async function deleteArtifact(id, category) {
+  const card = document.getElementById('artifact-' + id);
+  if (card) card.style.opacity = '0.4';
+  try {
+    await fetch(`/api/po/artifacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (card) card.remove();
+    loadArtifactCounts();
+    const grid = document.getElementById('board-grid');
+    if (grid && !grid.querySelector('.artifact-card')) {
+      grid.innerHTML = `<div class="artifact-empty"><div>Bu kategoride kayıtlı çıktı kalmadı.</div>
+        <div class="empty-cta" onclick="showSection('chat'); setMode('${category}');">💬 Chat'e git</div></div>`;
+    }
+  } catch(e) {
+    if (card) card.style.opacity = '1';
   }
 }
 
@@ -1014,14 +1656,21 @@ async function saveNote() {
   status.style.color = 'var(--faint)';
 
   try {
+    const payload = { title, body, footprint_type: type };
+    if (STATE.projectId) {
+      payload.project_id   = STATE.projectId;
+      payload.project_name = STATE.projectName || STATE.projectId;
+    }
+
     const r = await fetch('/api/po/agent/note', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body, footprint_type: type }),
+      body: JSON.stringify(payload),
     });
     const d = await r.json();
     if (r.ok) {
-      status.textContent = `✓ ${d.stored} chunk hafızaya eklendi.`;
+      const projLabel = d.project_name ? ` (${d.project_name})` : '';
+      status.textContent = `✓ ${d.stored} chunk hafızaya eklendi${projLabel}.`;
       status.style.color = 'var(--ok)';
       document.getElementById('note-title').value = '';
       document.getElementById('note-body').value = '';

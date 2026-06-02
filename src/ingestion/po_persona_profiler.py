@@ -182,6 +182,8 @@ def extract_po_persona_profile(snippets: list[str]) -> Optional[POPersonaProfile
     Returns:
         POPersonaProfile if snippets is non-empty, else None.
     """
+    # Filter out any None values that may arrive from a ChromaDB fallback query
+    snippets = [s for s in snippets if s is not None]
     if not snippets:
         return None
 

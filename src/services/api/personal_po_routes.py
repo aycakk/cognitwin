@@ -116,12 +116,29 @@ class POChatRequest(BaseModel):
     message:    str           = Field(..., min_length=1)
     mode:       str           = Field(default="ask")
     user_id:    Optional[str] = None
+    project_id: Optional[str] = None   # slugified project key, e.g. "focusflow"
 
 
 class PONoteRequest(BaseModel):
-    title:          str = Field(..., min_length=1, max_length=200)
-    body:           str = Field(..., min_length=1)
-    footprint_type: str = Field(default="product_notes")
+    title:          str           = Field(..., min_length=1, max_length=200)
+    body:           str           = Field(..., min_length=1)
+    footprint_type: str           = Field(default="product_notes")
+    project_id:     Optional[str] = None   # which project this note belongs to
+    project_name:   Optional[str] = None   # human-readable project label
+    category:       Optional[str] = None   # artifact category: roadmap|story|decision|stakeholder|backlog
+
+
+class POArtifactRequest(BaseModel):
+    title:      str           = Field(..., min_length=1, max_length=200)
+    content:    str           = Field(..., min_length=1)
+    category:   str           = Field(...)   # roadmap|story|decision|stakeholder|backlog
+    project_id: Optional[str] = None
+    user_id:    Optional[str] = None
+
+
+class POProjectRequest(BaseModel):
+    id:   str = Field(..., min_length=1, max_length=60)   # slug, e.g. "focusflow"
+    name: str = Field(..., min_length=1, max_length=100)  # display name
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -252,6 +269,125 @@ def _build_why(
 #  Routes
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ─────────────────────────────────────────────────────────────────────────────
+#  Project management helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _slugify(name: str) -> str:
+    """Convert a display name to a URL-safe slug for use as project_id."""
+    import re
+    slug = name.lower().strip()
+    slug = re.sub(r"[^a-z0-9À-ž]+", "-", slug)  # include Turkish chars
+    slug = slug.strip("-")
+    return slug or "project"
+
+
+def _build_where_filter(
+    user_hash: Optional[str],
+    project_id: Optional[str],
+) -> Optional[dict]:
+    """Build a ChromaDB `where` filter from optional user_hash and project_id.
+
+    - Both set  → {"$and": [...]} compound filter
+    - One set   → single-field filter
+    - Neither   → None (no filter, all docs)
+    """
+    conditions: list[dict] = []
+    if user_hash:
+        conditions.append({"user_hash": user_hash})
+    if project_id:
+        conditions.append({"project_id": project_id})
+
+    if not conditions:
+        return None
+    if len(conditions) == 1:
+        return conditions[0]
+    return {"$and": conditions}
+
+
+@personal_po_router.get("/api/po/projects")
+async def list_po_projects(user_id: Optional[str] = None):
+    """List all distinct projects stored in the persona_product_owner namespace.
+
+    Scans ChromaDB metadata for unique project_id values.
+    Optionally filtered by user_id (SHA-256 hash) so each user sees only
+    their own projects.
+    """
+    from src.database.chroma_manager import db_manager
+    try:
+        col = db_manager.get_collection("persona_product_owner")
+        total = col.count()
+        if total == 0:
+            return {"projects": []}
+
+        # Pull all metadatas (no embedding vectors needed)
+        result = col.get(include=["metadatas"])
+        metadatas = result.get("metadatas") or []
+
+        uh = _user_hash(user_id) if user_id else None
+
+        projects: dict[str, str] = {}
+        for m in metadatas:
+            if not m:
+                continue
+            # If user scoped, skip docs belonging to other users
+            if uh and m.get("user_hash") and m["user_hash"] != uh:
+                continue
+            pid = m.get("project_id")
+            if pid:
+                pname = m.get("project_name") or pid
+                if pid not in projects:
+                    projects[pid] = pname
+
+        return {
+            "projects": [{"id": k, "name": v} for k, v in projects.items()]
+        }
+    except Exception as exc:
+        logger.warning("[PO_PROJECTS] list error: %s", exc)
+        return {"projects": []}
+
+
+@personal_po_router.post("/api/po/projects", status_code=201)
+async def create_po_project(req: POProjectRequest, user_id: Optional[str] = None):
+    """Register a new project by writing a lightweight marker document to ChromaDB.
+
+    The marker has footprint_type="project_descriptor" so it can be queried
+    but won't pollute product memory retrieval (the retrieval query returns
+    semantic neighbours, and a short descriptor won't score highly unless
+    the question is about the project itself).
+    """
+    from src.database.chroma_manager import db_manager
+    uh = _user_hash(user_id) if user_id else None
+    pid = _slugify(req.id) or _slugify(req.name)
+
+    marker_text = f"Project: {req.name}. Project ID: {pid}."
+    doc_id = f"proj-descriptor-{pid}-{uuid.uuid4().hex[:8]}"
+
+    metadata: dict = {
+        "namespace":       "persona_product_owner",
+        "footprint_type":  "project_descriptor",
+        "project_id":      pid,
+        "project_name":    req.name,
+        "source":          "portal",
+        "timestamp":       datetime.now(timezone.utc).isoformat(),
+    }
+    if uh:
+        metadata["user_hash"] = uh
+
+    try:
+        db_manager.add_with_namespace(
+            text=marker_text,
+            namespace="persona_product_owner",
+            metadata=metadata,
+            doc_id=doc_id,
+        )
+    except Exception as exc:
+        logger.exception("[PO_PROJECT_CREATE] error: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Storage error: {exc}")
+
+    return {"id": pid, "name": req.name, "created": True}
+
+
 @personal_po_router.get("/api/po/agent/status")
 async def po_agent_status():
     """Return subsystem availability for the Personal PO Agent."""
@@ -284,6 +420,7 @@ async def po_agent_chat(req: POChatRequest):
     from src.pipeline.personal_po_runner import run_personal_po_pipeline
 
     user_hash_val = _user_hash(req.user_id)
+    project_id    = req.project_id or None
     intent        = _classify_intent(req.message, req.mode)
     subintent     = _detect_subintent(req.message)
     task_id       = str(uuid.uuid4())
@@ -300,7 +437,9 @@ async def po_agent_chat(req: POChatRequest):
 
     # Run pipeline
     try:
-        response = run_personal_po_pipeline(task, user_hash=user_hash_val)
+        response = run_personal_po_pipeline(
+            task, user_hash=user_hash_val, project_id=project_id,
+        )
     except Exception as exc:
         logger.exception("[PO_AGENT] pipeline error: %s", exc)
         raise HTTPException(status_code=500, detail=f"Pipeline error: {exc}")
@@ -310,17 +449,19 @@ async def po_agent_chat(req: POChatRequest):
     # Fetch PO docs for source display (re-use runner's already-retrieved docs
     # by re-fetching here cheaply — pipeline already logged the retrieval).
     po_docs: list[str] = []
-    if user_hash_val:
-        try:
-            from src.database.chroma_manager import db_manager
-            po_docs = db_manager.query_by_namespace(
-                question=req.message,
-                namespace="persona_product_owner",
-                n_results=5,
-                where={"user_hash": user_hash_val},
-            )
-        except Exception:
-            pass
+    try:
+        from src.database.chroma_manager import db_manager
+        fetch_kwargs: dict = {
+            "question":  req.message,
+            "namespace": "persona_product_owner",
+            "n_results": 5,
+        }
+        where_filter = _build_where_filter(user_hash_val, project_id)
+        if where_filter:
+            fetch_kwargs["where"] = where_filter
+        po_docs = db_manager.query_by_namespace(**fetch_kwargs)
+    except Exception:
+        pass
 
     # Gate report (re-run lightweight for display — pipeline already ran the
     # blocking version; this gives us the structured display dict).
@@ -402,18 +543,24 @@ async def po_agent_note(req: PONoteRequest):
     stored = 0
     try:
         from src.database.chroma_manager import db_manager
+        base_meta: dict = {
+            "namespace":      "persona_product_owner",
+            "footprint_type": ft,
+            "title":          req.title,
+            "source":         "manual",
+            "timestamp":      datetime.now(timezone.utc).isoformat(),
+        }
+        if req.project_id:
+            base_meta["project_id"]   = req.project_id
+            base_meta["project_name"] = req.project_name or req.project_id
+
         for i, text in enumerate(chunks):
             chunk_id = f"po-note-{uuid.uuid4()}-{i}"
-            db_manager.collection.add(
-                documents=[text],
-                metadatas=[{
-                    "namespace":      "persona_product_owner",
-                    "footprint_type": ft,
-                    "title":          req.title,
-                    "source":         "manual",
-                    "timestamp":      datetime.now(timezone.utc).isoformat(),
-                }],
-                ids=[chunk_id],
+            db_manager.add_with_namespace(
+                text=text,
+                namespace="persona_product_owner",
+                metadata=base_meta,
+                doc_id=chunk_id,
             )
             stored += 1
     except Exception as exc:
@@ -425,4 +572,124 @@ async def po_agent_note(req: PONoteRequest):
         "footprint_type":  ft,
         "namespace":       "persona_product_owner",
         "title":           req.title,
+        "project_id":      req.project_id,
+        "project_name":    req.project_name,
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Artifact endpoints  (save chat output → category board)
+# ─────────────────────────────────────────────────────────────────────────────
+
+VALID_CATEGORIES = {"roadmap", "story", "decision", "stakeholder", "backlog"}
+
+
+@personal_po_router.post("/api/po/artifacts", status_code=201)
+async def save_artifact(req: POArtifactRequest):
+    """
+    Save a chat output as a named artifact under a category board.
+    Stored in ChromaDB with footprint_type='artifact' + category metadata.
+    """
+    from src.database.chroma_manager import db_manager
+
+    category = req.category if req.category in VALID_CATEGORIES else "backlog"
+    user_hash_val = hashlib.sha256(req.user_id.encode()).hexdigest()[:16] if req.user_id else None
+    artifact_id   = f"po-artifact-{uuid.uuid4()}"
+    ts = datetime.now(timezone.utc).isoformat()
+
+    metadata: dict = {
+        "namespace":      "persona_product_owner",
+        "footprint_type": "artifact",
+        "category":       category,
+        "title":          req.title,
+        "source":         "chat_output",
+        "timestamp":      ts,
+    }
+    if req.project_id:
+        metadata["project_id"] = req.project_id
+    if user_hash_val:
+        metadata["user_hash"] = user_hash_val
+
+    try:
+        db_manager.add_with_namespace(
+            text=req.content,
+            namespace="persona_product_owner",
+            metadata=metadata,
+            doc_id=artifact_id,
+        )
+    except Exception as exc:
+        logger.exception("[PO_ARTIFACT] storage error: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Storage error: {exc}")
+
+    return {
+        "id":         artifact_id,
+        "category":   category,
+        "title":      req.title,
+        "project_id": req.project_id,
+        "timestamp":  ts,
+    }
+
+
+@personal_po_router.get("/api/po/artifacts")
+async def list_artifacts(
+    project_id: Optional[str] = None,
+    category:   Optional[str] = None,
+    user_id:    Optional[str] = None,
+):
+    """
+    List saved artifacts, optionally filtered by project_id and/or category.
+    Returns items sorted newest-first.
+    """
+    from src.database.chroma_manager import db_manager
+
+    user_hash_val = hashlib.sha256(user_id.encode()).hexdigest()[:16] if user_id else None
+
+    # Build where filter
+    conditions: list[dict] = [{"footprint_type": "artifact"}]
+    if project_id:
+        conditions.append({"project_id": project_id})
+    if user_hash_val:
+        conditions.append({"user_hash": user_hash_val})
+    if category:
+        conditions.append({"category": category})
+
+    where = {"$and": conditions} if len(conditions) > 1 else conditions[0]
+
+    try:
+        col = db_manager.get_collection("persona_product_owner")
+        result = col.get(where=where, include=["documents", "metadatas"])
+    except Exception as exc:
+        logger.exception("[PO_ARTIFACT] list error: %s", exc)
+        return {"artifacts": [], "total": 0}
+
+    ids       = result.get("ids") or []
+    docs      = result.get("documents") or []
+    metas     = result.get("metadatas") or []
+
+    items = []
+    for aid, doc, meta in zip(ids, docs, metas):
+        items.append({
+            "id":         aid,
+            "title":      meta.get("title", ""),
+            "content":    doc,
+            "category":   meta.get("category", ""),
+            "project_id": meta.get("project_id"),
+            "timestamp":  meta.get("timestamp", ""),
+        })
+
+    # Sort newest-first
+    items.sort(key=lambda x: x["timestamp"], reverse=True)
+
+    return {"artifacts": items, "total": len(items)}
+
+
+@personal_po_router.delete("/api/po/artifacts/{artifact_id}", status_code=200)
+async def delete_artifact(artifact_id: str):
+    """Delete a single artifact by its ChromaDB document ID."""
+    from src.database.chroma_manager import db_manager
+    try:
+        col = db_manager.get_collection("persona_product_owner")
+        col.delete(ids=[artifact_id])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return {"deleted": artifact_id}

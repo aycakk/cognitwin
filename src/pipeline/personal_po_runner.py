@@ -64,36 +64,67 @@ _PO_STAKEHOLDER_EMAIL_PROMPT = (
 #  Personal context helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _fetch_po_docs(user_hash: str, query: str, n_results: int = 5) -> list[str]:
-    """Fetch personal PO footprint docs from ChromaDB for *user_hash*.
+def _build_where_filter(
+    user_hash: Optional[str],
+    project_id: Optional[str],
+) -> Optional[dict]:
+    """Compose a ChromaDB ``where`` filter from optional user_hash / project_id.
 
-    Namespace: persona_product_owner (isolated from academic / student namespaces).
-    Writes a JSONL record to po_persona_logs/footprint_ingestion.jsonl.
-    Returns [] on any failure.
+    Returns None when neither is set (retrieve all docs in namespace).
+    """
+    conditions: list[dict] = []
+    if user_hash:
+        conditions.append({"user_hash": user_hash})
+    if project_id:
+        conditions.append({"project_id": project_id})
+
+    if not conditions:
+        return None
+    if len(conditions) == 1:
+        return conditions[0]
+    return {"$and": conditions}
+
+
+def _fetch_po_docs(
+    query: str,
+    n_results: int = 5,
+    user_hash: Optional[str] = None,
+    project_id: Optional[str] = None,
+) -> list[str]:
+    """Fetch personal PO footprint docs from ChromaDB.
+
+    Filters by user_hash and/or project_id when provided.
+    When neither is set, retrieves all docs in the namespace (anonymous / single-user mode).
+    Writes a JSONL audit record. Returns [] on any failure.
     """
     query_preview = (query[:40] + "…") if len(query) > 40 else query
     error_msg: Optional[str] = None
     docs: list[str] = []
 
+    where_filter = _build_where_filter(user_hash, project_id)
+
     try:
         from src.database.chroma_manager import db_manager
-        docs = db_manager.query_by_namespace(
-            question=query,
-            namespace=_PO_NAMESPACE,
-            n_results=n_results,
-            where={"user_hash": user_hash},
-        )
+        kwargs: dict = {
+            "question":  query,
+            "namespace": _PO_NAMESPACE,
+            "n_results": n_results,
+        }
+        if where_filter:
+            kwargs["where"] = where_filter
+        docs = db_manager.query_by_namespace(**kwargs)
     except Exception as exc:
         error_msg = str(exc)
 
     logger.info(
-        "[PO_RUNNER] user_hash=%r ns=%s requested=%d retrieved=%d",
-        user_hash, _PO_NAMESPACE, n_results, len(docs),
+        "[PO_RUNNER] user_hash=%r project_id=%r ns=%s requested=%d retrieved=%d",
+        user_hash, project_id, _PO_NAMESPACE, n_results, len(docs),
     )
     append_log("po_footprint_retrieval.jsonl", {
         "timestamp": now_iso(),
         "event": "po_personal_retrieval",
         "user_hash": user_hash,
+        "project_id": project_id,
         "namespace": _PO_NAMESPACE,
         "query_preview": query_preview,
         "requested_n_results": n_results,
@@ -169,6 +200,7 @@ def _build_stakeholder_email_messages(
 def run_personal_po_pipeline(
     task: AgentTask,
     user_hash: Optional[str] = None,
+    project_id: Optional[str] = None,
 ) -> AgentResponse:
     """
     Execute the 4-stage Personal PO pipeline.
@@ -178,6 +210,10 @@ def run_personal_po_pipeline(
     Stage 2 — Draft        : LLM
     Stage 3 — Verification : C2 ∧ C4 ∧ C5 ∧ C7 ∧ A1 + REDO (max 2)
     Stage 4 — Emission     : BlindSpot prepended if memory empty
+
+    Args:
+        user_hash:  SHA-256[:16] of user_id (None = anonymous / single-user mode)
+        project_id: Slugified project key (None = all projects in namespace)
     """
     _chat = _get_chat_fn()
 
@@ -191,21 +227,13 @@ def run_personal_po_pipeline(
 
     # Always retrieve from PO namespace (no tutoring bypass).
     # Stakeholder email intent still benefits from product memory context.
-    po_docs, is_empty = [], True
-    if user_hash:
-        po_docs = _fetch_po_docs(user_hash, query, n_results=VECTOR_TOP_K)
-        is_empty = len(po_docs) == 0
-    else:
-        # No user_hash: try anonymous namespace query (all PO records)
-        try:
-            vector_context_raw, is_empty = VECTOR_MEM.retrieve(
-                query, k=VECTOR_TOP_K, namespace=_PO_NAMESPACE,
-            )
-            # Reconstruct docs list from formatted context for profile extraction
-            po_docs = [vector_context_raw] if vector_context_raw.strip() else []
-        except Exception:
-            po_docs = []
-            is_empty = True
+    po_docs = _fetch_po_docs(
+        query,
+        n_results=VECTOR_TOP_K,
+        user_hash=user_hash,
+        project_id=project_id,
+    )
+    is_empty = len(po_docs) == 0
 
     po_source = _format_po_source(po_docs)
     prompt_context = strip_prompt_labels(po_source)
@@ -287,6 +315,11 @@ def run_personal_po_pipeline(
     if is_empty and _PO_BLINDSPOT_PHRASE.lower()[:10] in draft.lower():
         from src.agents.personal_po_agent import PersonalPOAgent
         draft = PersonalPOAgent.build_blindspot_block(query) + draft
+    elif not is_empty:
+        # Memory has content — strip any spurious blindspot phrase the LLM
+        # may have appended (Claude tends to add it as a "safety hedge" even
+        # when it has already answered from memory).
+        draft = draft.replace(_PO_BLINDSPOT_PHRASE, "").rstrip()
 
     return AgentResponse(
         task_id=task.task_id,
