@@ -146,15 +146,48 @@
       color: var(--text-faint); }
     .agent-stats strong { color: var(--text-dim); }
 
+    /* ── LIFECYCLE TRACKER ───────────────────────────────────────── */
+    .lifecycle {
+      display: flex; align-items: center; gap: 0;
+      padding: 0 18px; height: 32px; flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elev); overflow-x: auto; overflow-y: hidden;
+    }
+    .lifecycle::-webkit-scrollbar { display: none; }
+    .lc-step {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--text-faint); white-space: nowrap;
+      padding: 0 8px; height: 100%; position: relative;
+      transition: color 0.2s;
+    }
+    .lc-sep {
+      color: var(--text-faint); font-size: 10px; opacity: 0.4; flex-shrink: 0;
+    }
+    .lc-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--text-faint); flex-shrink: 0; transition: background 0.2s;
+    }
+    .lc-step.done   { color: var(--text-dim); }
+    .lc-step.done   .lc-dot { background: var(--done); }
+    .lc-step.active { color: var(--accent); font-weight: 600; }
+    .lc-step.active .lc-dot { background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(212,255,58,.2); animation: blink 1.6s infinite; }
+    .lc-step.locked { opacity: 0.35; }
+    .lc-divider {
+      width: 1px; height: 16px; background: var(--border-strong);
+      flex-shrink: 0; margin: 0 4px;
+    }
+
     /* ── CENTER ──────────────────────────────────────────────────── */
     .center { display: flex; flex-direction: column; overflow: hidden;
       border-right: 1px solid var(--border); }
-    .center-head { padding: 12px 18px; border-bottom: 1px solid var(--border);
+    .center-head { padding: 10px 18px 8px; border-bottom: 1px solid var(--border);
       background: var(--bg); }
-    .goal-text { font-family: 'Fraunces', serif; font-size: 16px; font-weight: 500;
+    .goal-text { font-family: 'Fraunces', serif; font-size: 15px; font-weight: 500;
       letter-spacing: -0.01em; }
-    .sprint-meta { font-size: 10px; color: var(--text-dim); margin-top: 2px;
-      text-transform: uppercase; letter-spacing: 0.09em; }
+    .sprint-meta { font-size: 10px; color: var(--text-dim); margin-top: 1px;
+      text-transform: uppercase; letter-spacing: 0.09em; display:none; }
     .sprint-meta .ph { color: var(--accent); }
     .complete-banner { padding: 10px 18px; background: linear-gradient(90deg,
       rgba(122,217,122,.07), transparent); border-bottom: 1px solid rgba(122,217,122,.25);
@@ -944,6 +977,41 @@
       <div class="center-head">
         <div class="goal-text" id="goalDisplay">—</div>
         <div class="sprint-meta">Phase: <span class="ph" id="phaseDisplay">—</span></div>
+      </div>
+
+      <!-- Lifecycle tracker -->
+      <div class="lifecycle" id="lifecycleTracker">
+        <!-- Pre-Sprint -->
+        <div class="lc-step" id="lc-backlog"><div class="lc-dot"></div>Product Backlog</div>
+        <div class="lc-sep">›</div>
+        <!-- Sprint Planning boundary -->
+        <div class="lc-divider"></div>
+        <div class="lc-step" id="lc-planning"><div class="lc-dot"></div>Sprint Planning</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-backlog-sprint"><div class="lc-dot"></div>Sprint Backlog</div>
+        <div class="lc-sep">›</div>
+        <!-- Sprint starts -->
+        <div class="lc-divider"></div>
+        <div class="lc-step" id="lc-execution"><div class="lc-dot"></div>Execution</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-gates"><div class="lc-dot"></div>Gate Array</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-arc"><div class="lc-dot"></div>ARC</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-ac"><div class="lc-dot"></div>AC Validation</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-po"><div class="lc-dot"></div>PO Acceptance</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-dod"><div class="lc-dot"></div>DoD</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-increment"><div class="lc-dot"></div>Increment</div>
+        <!-- Sprint ends -->
+        <div class="lc-divider"></div>
+        <div class="lc-step" id="lc-review"><div class="lc-dot"></div>Sprint Review</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-retro"><div class="lc-dot"></div>Retro</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-memory"><div class="lc-dot"></div>Sprint Memory</div>
       </div>
 
       <div class="complete-banner" id="completeBanner">
@@ -2444,6 +2512,7 @@ function renderBoard(data) {
   document.getElementById('dev-done').textContent   = s.done || 0;
 
   deriveAgentStates(data);
+  updateLifecycle(state.phase, state._lastEvents || []);
 }
 
 function makeTaskCard(t) {
@@ -2490,6 +2559,87 @@ function makeTaskCard(t) {
 // ══════════════════════════════════════════════════════════════════════════════
 //  AGENT STATE DERIVATION
 // ══════════════════════════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════════════════════
+//  LIFECYCLE TRACKER
+// ══════════════════════════════════════════════════════════════════════════════
+const _LC_STEPS = [
+  'backlog','planning','backlog-sprint',
+  'execution','gates','arc','ac','po','dod','increment',
+  'review','retro','memory',
+];
+
+function _lcSet(id, cls) {
+  const el = document.getElementById('lc-' + id);
+  if (!el) return;
+  el.className = 'lc-step ' + cls;
+}
+
+function updateLifecycle(phase, events) {
+  const evMsgs = (events || []).map(e => (e.message || '').toLowerCase());
+
+  const has = (substr) => evMsgs.some(m => m.includes(substr));
+
+  // Phase → step mapping
+  const isPlanning   = phase === 'planning';
+  const isExecuting  = phase === 'executing';
+  const isComplete   = ['complete','reviewed_partial','blocked','waiting_sprint_review'].includes(phase);
+  const isReview     = phase === 'waiting_sprint_review' || phase === 'reviewed_partial';
+  const isRetro      = has('retro');
+  const isMemory     = isComplete;
+
+  // Execution sub-steps — lit up when corresponding events appear
+  const arcReady  = has('artifact readiness: ready');
+  const arcFail   = has('artifact readiness: not ready');
+  const acPass    = has('acceptance criteria: passed');
+  const acFail    = has('acceptance criteria: failed');
+  const acSkip    = has('acceptance criteria: skipped');
+  const poAccept  = has('product owner agent accepted');
+  const poReject  = has('product owner agent rejected');
+  const dodDone   = has('definition of done achieved');
+  const dodFail   = has('definition of done not satisfied');
+  const increment = has('increment updated');
+
+  // Pre-sprint (backlog) — always done once sprint starts
+  _lcSet('backlog',        isPlanning || isExecuting || isComplete ? 'done' : 'active');
+
+  // Sprint Planning
+  if (isPlanning && !has('sprint backlog ready')) {
+    _lcSet('planning', 'active');
+    _lcSet('backlog-sprint', 'locked');
+  } else if (isPlanning && has('sprint backlog ready')) {
+    _lcSet('planning', 'done');
+    _lcSet('backlog-sprint', 'active');
+  } else if (isExecuting || isComplete) {
+    _lcSet('planning',       'done');
+    _lcSet('backlog-sprint', 'done');
+  } else {
+    _lcSet('planning',       'locked');
+    _lcSet('backlog-sprint', 'locked');
+  }
+
+  // Execution steps
+  if (isExecuting || isComplete) {
+    _lcSet('execution', isComplete ? 'done' : has('developer starting work') ? 'done' : 'active');
+    _lcSet('gates',     isComplete ? 'done' : has('gates passed') || has('artifact readiness') ? 'done' : 'active');
+    _lcSet('arc',       arcFail ? 'done' : arcReady ? 'done' : isExecuting ? 'active' : 'locked');
+    _lcSet('ac',        acFail || acPass || acSkip ? 'done' : arcReady ? 'active' : 'locked');
+    _lcSet('po',        poAccept || poReject ? 'done' : (acPass || acSkip) ? 'active' : 'locked');
+    _lcSet('dod',       dodDone || dodFail ? 'done' : poAccept ? 'active' : 'locked');
+    _lcSet('increment', increment ? 'done' : dodDone ? 'active' : 'locked');
+  } else {
+    ['execution','gates','arc','ac','po','dod','increment'].forEach(s => _lcSet(s, 'locked'));
+  }
+
+  // Post-sprint
+  if (isComplete) {
+    _lcSet('review',  isReview ? 'active' : isRetro || isMemory ? 'done' : 'active');
+    _lcSet('retro',   isRetro  ? 'done'   : isReview ? 'locked' : 'active');
+    _lcSet('memory',  isMemory && isRetro ? 'done' : isRetro ? 'active' : 'locked');
+  } else {
+    ['review','retro','memory'].forEach(s => _lcSet(s, 'locked'));
+  }
+}
+
 function deriveAgentStates(board) {
   const phase = board.phase || 'planning';
   const done  = phase === 'complete' || phase === 'blocked';
@@ -2568,7 +2718,9 @@ function renderEvents(data) {
   state.renderedEvents = events.length;
 
   document.getElementById('evCount').textContent = events.length + ' event' + (events.length !== 1 ? 's' : '');
+  state._lastEvents = events;
   updateAgentThoughtsFromEvents(events);
+  updateLifecycle(state.phase, events);
 
   newEvts.forEach(ev => {
     const el    = document.createElement('div');
@@ -3330,6 +3482,9 @@ document.getElementById('resetBtn').onclick = () => {
   if (state.polling) { clearInterval(state.polling); state.polling = null; }
   state.sprintId = null; state.renderedEvents = 0;
   state.files = []; state.activeFile = null; state.boardTasks = {};
+  state._lastEvents = [];
+  _LC_STEPS.forEach(s => _lcSet(s, 'locked'));
+  _lcSet('backlog', '');
   // Reset UI then go back to the project (or projects list / login as fallback).
   const u = getCurrentUser();
   if (u) {
