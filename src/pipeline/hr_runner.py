@@ -59,8 +59,14 @@ from src.pipeline.hr.token_ledger import (
 )
 from src.pipeline.hr.audit_logger import log_action
 from src.pipeline.hr.n8n_client import build_payloads, trigger_all, _is_enabled as _n8n_enabled
-from src.ontology.recruitment_contract import build_recruitment_context
+from src.ontology.recruitment_contract import build_recruitment_context, build_policy_context
 from src.pipeline.hr.job_package_store import save_package, load_packages
+from src.pipeline.hr.ats_scoring import score_candidate as _ats_score_candidate
+from src.pipeline.hr.ats_store import (
+    get_candidate as _ats_get_candidate,
+    update_candidate as _ats_update_candidate,
+)
+from src.pipeline.hr.supervisor_agent import SupervisorAgent as _SupervisorAgent
 
 logger = logging.getLogger(__name__)
 
@@ -237,23 +243,40 @@ _HAS_CANDIDATE_DATA_RE = re.compile(
     r"(?:deneyim|tecrübe|yıl(?:\s+deneyim)?)\s*[:·\-]"           # experience block
     r"|(?:eğitim|mezuniyet)\s*[:·\-]"                             # education block
     r"|(?:yetkinlik(?:ler)?|beceri(?:ler)?|teknoloji(?:ler)?)\s*[:·\-]"  # skills block
-    r"|\b(?:python|java|react|docker|kubernetes|sql|aws|azure)\b"  # concrete tech keywords
+    r"|\b(?:python|java|javascript|typescript|react|angular|vue|"
+    r"docker|kubernetes|sql|aws|azure|gcp|golang|rust|swift)\b"   # concrete tech keywords
     r"|özgeçmiş(?:im)?\s+(?:ekte|aşağıda|şöyle|buyur)"            # "CV attached / below"
+    r"|\bözgeçmiş(?:ini|ini)?\s+(?:gönder|paylaş|ekle|incele)"    # "send/share the CV"
+    r"|\b(?:cv|resume)\b.*(?:analiz|değerlendir|incele|gönder)"   # "cv to analyze/evaluate"
     r"|(?:aday\s+adı|ad\s+soyad)\s*[:·\-]\s*\S"                   # "Candidate name: ..."
     r"|(?:\d+\s*yıl\s+(?:deneyim|tecrübe))"                       # "5 years experience"
+    r"|github\.com/\S+|linkedin\.com/in/\S+"                      # profile URLs
     r"|(?:[A-ZÇŞÜÖĞİ][a-zçşüöğı]+\s+[A-ZÇŞÜÖĞİ][a-zçşüöğı]+)"  # Proper Name (two words)
     r"|(?:\d+\s*aday.*(?:sırala|değerlendir|listele))",            # "X candidates to rank"
     re.I | re.UNICODE,
 )
 
-# Policy / process questions — matched BEFORE operational patterns in fallback.
+# Policy / process questions — used by BOTH the deterministic pre-check (before
+# the LLM classifier) and the regex fallback classifier.  Add patterns here when
+# a new class of general HR question is mis-routed to candidate evaluation.
 _POLICY_QUERY_RE = re.compile(
-    r"(?:genel\s+)?işe\s+alım\s+(?:süreç|kriter|politika|kural|ilke|standard)"
-    r"|(?:süreç|kriter|politika|kural)(?:ler(?:imiz)?|ımız|imiz)?\s+(?:nedir|neler|nasıl)"
-    r"|nasıl\s+(?:değerlendiri|seçi|işe\s+alı)"
-    r"|hangi\s+(?:kriter|özellik|nitelik|standart)"
+    # "işe alım süreci/kriterleri/politikası/yaklaşımı"
+    r"(?:genel\s+)?işe\s+alım\s+(?:süre[cç]|kriter|politika|kural|ilke|standart|yaklaşım)"
+    # "sürecimiz / kriterlerimiz / politikamız … nedir/neler/nasıl"
+    r"|(?:süre[cç]|kriter|politika|kural)(?:ler(?:imiz)?|[ıiuü]m[ıiuü]z)?\s+(?:nedir|neler|nasıl)"
+    # "nasıl değerlendiriyoruz / seçiyoruz / işe alıyoruz / yürütüyoruz"
+    r"|nasıl\s+(?:değerlendiri|seçi|işe\s+alı|yürütü)"
+    # "hangi kriterlere / özelliklere / niteliklere / adımlara göre"
+    r"|hangi\s+(?:kriter|özellik|nitelik|standart|adım)"
+    # "değerlendirme kriterleri / süreci / adımları / aşamaları"
+    r"|değerlendirme\s+(?:kriter|süre[cç]|adım|aşama)"
+    # "mülakat süreci / aşamaları / adımları nasıl"
+    r"|mülakat\s+(?:süre[cç]|aşama|adım|nasıl)"
+    # "işe alım hakkında / ile ilgili genel soru"
     r"|işe\s+alım\s+(?:hakkında|konusunda|ile\s+ilgili)"
-    r"|recruitment\s+(?:process|criteria|policy|standard)",
+    # English equivalents
+    r"|recruitment\s+(?:process|criteria|policy|standard)"
+    r"|hiring\s+(?:process|criteria|policy|standard)",
     re.I | re.UNICODE,
 )
 
@@ -325,9 +348,16 @@ def _get_or_create_session(session_id: str, recruiter_id: str) -> HRSessionConte
 
 # ── LLM call helper ───────────────────────────────────────────────────────────
 
-def _llm(messages: list[dict], model: str = _DEFAULT_MODEL) -> str:
+def _llm(
+    messages: list[dict],
+    model: str = _DEFAULT_MODEL,
+    temperature: float | None = None,
+) -> str:
     try:
-        resp = chat(model=model, messages=messages)
+        kwargs: dict = {"model": model, "messages": messages}
+        if temperature is not None:
+            kwargs["options"] = {"temperature": temperature}
+        resp = chat(**kwargs)
         return resp.message.content.strip()
     except Exception as exc:
         logger.error("HR LLM call failed: %s", exc)
@@ -370,13 +400,312 @@ _FALLBACK_DRAFT = (
     "Kesin karar için ayrıntılı özgeçmiş ve mülakat önerilir."
 )
 
+# Fallback text lives in an external template so it can be edited without
+# touching Python code.  _load_policy_fallback() reads it lazily.
+import pathlib as _pathlib
+
+_POLICY_FALLBACK_TEMPLATE = (
+    _pathlib.Path(__file__).resolve().parent / "hr" / "templates" / "policy_fallback_tr.md"
+)
+_FALLBACK_POLICY_DRAFT = ""   # populated lazily by _load_policy_fallback()
+
+
+def _load_policy_fallback() -> str:
+    """Read the policy fallback template from disk (cached after first read)."""
+    global _FALLBACK_POLICY_DRAFT
+    if _FALLBACK_POLICY_DRAFT:
+        return _FALLBACK_POLICY_DRAFT
+    try:
+        _FALLBACK_POLICY_DRAFT = _POLICY_FALLBACK_TEMPLATE.read_text(encoding="utf-8").strip()
+    except Exception:
+        _FALLBACK_POLICY_DRAFT = (
+            "İşe alım süreci hakkındaki sorunuzu yanıtlamaya çalıştım ancak "
+            "yanıt üretilemedi. Lütfen sorunuzu yeniden sorun."
+        )
+    return _FALLBACK_POLICY_DRAFT
+
+
+# Leakage detector: rejects policy outputs that echo internal action/code names.
+_INTERNAL_LEAKAGE_RE = re.compile(
+    r"\bcandidate_match\b"
+    r"|\bcv_analyze\b"
+    r"|\boutreach_draft\b"
+    r"|\boutreach_email\b"
+    r"|\boutreach_message\b"
+    r"|\bpipeline_report\b"
+    r"|\bschedule_interview\b"
+    r"|\binterview_questions\b"
+    r"|\bjob\s+requisition\b"
+    r"|\bscore\s+candidate\b"
+    r"|\blog_to_ats\b"
+    r"|\bnotify_slack\b"
+    r"|\bshortlist_to_sheets\b"
+    r"|\brecruiter_?tone\b"
+    r"|→|->"
+    ,
+    re.I,
+)
+
 
 def _clean_draft(draft: str) -> str:
     lines = [ln for ln in draft.splitlines() if not _LEAKED_HEADER_RE.match(ln.strip())]
     cleaned = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-    if not cleaned or _BANNED_OUTPUT_RE.search(cleaned):
+    if not cleaned:
+        print("DEBUG: CLEAN_DRAFT_EMPTY after header strip", flush=True)
+        return _FALLBACK_DRAFT
+    m = _BANNED_OUTPUT_RE.search(cleaned)
+    if m:
+        print(
+            f"DEBUG: CLEAN_DRAFT_REJECT reason='BANNED_OUTPUT_RE' match={m.group()!r}",
+            flush=True,
+        )
+        print(f"DEBUG: REJECTED_PREVIEW={cleaned[:300]!r}", flush=True)
         return _FALLBACK_DRAFT
     return cleaned
+
+
+# ── Policy-safe output gate ───────────────────────────────────────────────────
+#
+# Conversational / policy responses are valid Turkish HR text.  They naturally
+# contain words like "skills", "experience", "candidate", and "below" — words
+# that are harmless in a policy explanation but fire _BANNED_OUTPUT_RE (which
+# was written for English-leakage in candidate-evaluation templates).
+#
+# _BANNED_POLICY_OUTPUT_RE keeps only the checks that are meaningful for policy
+# answers: Korean hallucination characters, broken portmanteaux, raw prompt
+# headers that the LLM accidentally echoed verbatim.
+
+_BANNED_POLICY_OUTPUT_RE = re.compile(
+    r"잘"                     # Korean characters — clear hallucination signal
+    r"|requirementlar?"       # broken Turkish-English portmanteau (always wrong)
+    r"|explainability"        # raw English jargon leakage
+    r"|RECRUITER PROFİLİ"     # verbatim prompt-header leakage
+    r"|KULLANICI SORUSU"      # verbatim prompt-header leakage
+    r"|=== SORU ==="          # policy prompt header echoed back
+    r"|ÇEVİRİ\s*:",           # translation instruction leaked into output
+    re.I | re.UNICODE,
+)
+
+# Also strip policy-prompt structural headers from the LLM output.
+_LEAKED_POLICY_HEADER_RE = re.compile(
+    r"^(?:={3,}[^=]*={3,}"                    # any === ... === wrapper line
+    r"|Recruiter\s*:|Industry focus\s*:|Industry\s*:"
+    r"|Company\s*:|Seniority preference\s*:|Strictness\s*:"
+    r"|Language preference\s*:|Tone preference\s*:).*$",
+    re.I | re.UNICODE,
+)
+
+
+def _clean_policy_draft(draft: str) -> str:
+    """Lighter cleaner for conversational/policy responses.
+
+    Strips injected prompt headers but does NOT ban normal HR vocabulary
+    (skills, experience, candidate, below) that appears in valid policy answers.
+    Rejects outputs that leak internal action/tool names and returns the
+    policy fallback template loaded from disk.
+    """
+    lines = [ln for ln in draft.splitlines() if not _LEAKED_POLICY_HEADER_RE.match(ln.strip())]
+    cleaned = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    if not cleaned:
+        print("DEBUG: POLICY_CLEAN_EMPTY after header strip", flush=True)
+        print("DEBUG: POLICY_RESPONSE_SOURCE='fallback_template' reason='empty_after_header_strip'", flush=True)
+        fallback = _load_policy_fallback()
+        print(f"DEBUG: POLICY_FINAL_OUTPUT_LEN={len(fallback)}", flush=True)
+        return fallback
+
+    # Check for internal action/code leakage first (highest-priority rejection)
+    m_leak = _INTERNAL_LEAKAGE_RE.search(cleaned)
+    if m_leak:
+        print(
+            f"DEBUG: POLICY_OUTPUT_REJECTED_INTERNAL_LEAKAGE match={m_leak.group()!r}",
+            flush=True,
+        )
+        print(f"DEBUG: POLICY_LEAKAGE_MATCH={m_leak.group()!r}", flush=True)
+        print(f"DEBUG: POLICY_OUTPUT_PREVIEW={cleaned[:500]!r}", flush=True)
+        print("DEBUG: POLICY_RESPONSE_SOURCE='fallback_template' reason='internal_leakage'", flush=True)
+        fallback = _load_policy_fallback()
+        print(f"DEBUG: POLICY_FINAL_OUTPUT_LEN={len(fallback)}", flush=True)
+        return fallback
+
+    # Generic banned-output check (Korean chars, broken portmanteaux, prompt echoes)
+    m_ban = _BANNED_POLICY_OUTPUT_RE.search(cleaned)
+    if m_ban:
+        print(
+            f"DEBUG: POLICY_GATE_REJECT reason='BANNED_POLICY_OUTPUT_RE' match={m_ban.group()!r}",
+            flush=True,
+        )
+        print(f"DEBUG: POLICY_REJECTED_PREVIEW={cleaned[:500]!r}", flush=True)
+        print("DEBUG: POLICY_RESPONSE_SOURCE='fallback_template' reason='banned_output_re'", flush=True)
+        fallback = _load_policy_fallback()
+        print(f"DEBUG: POLICY_FINAL_OUTPUT_LEN={len(fallback)}", flush=True)
+        return fallback
+
+    print("DEBUG: POLICY_RESPONSE_SOURCE='cleaned_llm'", flush=True)
+    print(f"DEBUG: POLICY_FINAL_OUTPUT_LEN={len(cleaned)}", flush=True)
+    return cleaned
+
+
+# ── Interview-pack output gate ────────────────────────────────────────────────
+#
+# Completely isolated from the evaluation gate (_gate_pass) and the policy gate
+# (_gate_pass_policy).  Strips evaluation section headers and standalone decision
+# lines that a small LLM may emit despite instructions, then normalises the five
+# required section headings to canonical markdown `# Title` format.
+#
+# Pattern design notes:
+#   _INTERVIEW_EVAL_REMNANT_LINE_RE  — used with re.match() on individual lines
+#     (no re.MULTILINE needed; ^ is anchor-by-default in match()).
+#     The decision-line alternative uses a tight end anchor ($) with no .*
+#     so a question that merely *mentions* "Önerilir" is NOT stripped.
+#   _INTERVIEW_SECTION_RE  — applied with re.sub() on the full multi-line text;
+#     re.MULTILINE is required so ^ / $ anchor at line boundaries.
+
+_INTERVIEW_EVAL_REMNANT_LINE_RE = re.compile(
+    # Evaluation section headers (with optional leading # chars)
+    r"^#{0,3}\s*(?:"
+    r"ADAY\s+ÖN\s+DEĞERLENDİRME\s+SONUCU"
+    r"|GENEL\s+UYUM\s+PUANI?"
+    r"|PUAN\s+GEREKÇESİ"
+    r"|GÜÇLÜ\s+YÖNLER"
+    r"|EKSİK\s+YETKİNLİKLER"
+    r"|RİSK\s+ANALİZİ"
+    r"|KARAR(?:\s+GEREKÇESİ)?"
+    r"|UZMAN\s+PROFİLİ\s+ETKİSİ"
+    r"|FAZLADAN\s+YETKİNLİKLER"
+    r"|KIDEm\s+UYUMU"
+    r"|KONUM(?:.*?)UYUMU"
+    r"|SONUÇ\s+(?:ve\s+)?ÖNERİ"
+    r"|ADAY\s+ÖZETİ"
+    r"|DEĞERLENDİRME\s+ÖZETI"
+    r"|ÖNER[İI]LEN\s+MÜLAKAT\s+SORULARI"
+    r"|BU\s+(?:ADAY|CV)\s+İÇİN\s+(?:MÜLAKAT|SORU)"
+    r")\s*[:\-]?.*$"
+    # Standalone decision lines — tight end anchor so questions that
+    # *mention* "Önerilir" mid-sentence are not accidentally stripped.
+    r"|^\s*(?:KARAR\s*:?\s*)?(?:Önerilir|Önerilmez|Şartlı\s+Önerilir)\s*\.?\s*$",
+    re.I | re.UNICODE,
+)
+
+_INTERVIEW_SECTION_RE: list[tuple[re.Pattern, str]] = [
+    (re.compile(
+        r"^[*#\s]*Teknik\s+(?:Yetkinlik\s+)?Sorular[ı]?\s*\**\s*(?:\(.*?\))?\s*[:\-]?\s*$",
+        re.I | re.MULTILINE | re.UNICODE,
+    ), "# Teknik Sorular"),
+    (re.compile(
+        r"^[*#\s]*Proje\s+ve\s+Deneyim\s+Soruları?\s*\**\s*(?:\(.*?\))?\s*[:\-]?\s*$",
+        re.I | re.MULTILINE | re.UNICODE,
+    ), "# Proje ve Deneyim Soruları"),
+    (re.compile(
+        r"^[*#\s]*Problem\s+Çözme\s+Soruları?\s*\**\s*(?:\(.*?\))?\s*[:\-]?\s*$",
+        re.I | re.MULTILINE | re.UNICODE,
+    ), "# Problem Çözme Soruları"),
+    (re.compile(
+        r"^[*#\s]*Davranışsal\s+Sorular[ı]?\s*\**\s*(?:\(.*?\))?\s*[:\-]?\s*$",
+        re.I | re.MULTILINE | re.UNICODE,
+    ), "# Davranışsal Sorular"),
+    (re.compile(
+        r"^[*#\s]*Takip\s+Soruları?\s*\**\s*(?:\(.*?\))?\s*[:\-]?\s*$",
+        re.I | re.MULTILINE | re.UNICODE,
+    ), "# Takip Soruları"),
+]
+
+_INTERVIEW_PACK_FALLBACK = """\
+# Teknik Sorular
+
+1. CV'nizde belirttiğiniz teknoloji yığınında karşılaştığınız en zorlu teknik problemi ve çözümünüzü anlatın.
+2. Kullandığınız ana programlama dilinde bellek veya performans yönetimini nasıl ele alırsınız?
+3. Mimari bir karar verirken hangi kriterleri ön plana alırsınız? Somut bir örnekle açıklayın.
+4. Kod kalitesini ve bakım kolaylığını sağlamak için hangi pratikleri uygularsınız?
+5. Test stratejinizi anlatır mısınız? Hangi test türlerini ne zaman tercih edersiniz?
+
+# Proje ve Deneyim Soruları
+
+1. Geçmiş projelerinizden en karmaşık olanını anlatın; aldığınız teknik kararları gerekçelendirin.
+2. Bir projede teknik borç birikmesini engellemek için ne gibi önlemler aldınız?
+3. Ekip içinde teknik bir görüş ayrılığını nasıl çözdünüz? Sonucu neydi?
+4. Üstlendiğiniz en büyük teknik sorumluluk neydi ve nasıl yönettiniz?
+
+# Problem Çözme Soruları
+
+1. Beklenmedik bir üretim sorunu ile karşılaştığınızda ilk adımlarınız neler olur?
+2. Sınırlı bilgi ile hızlı karar vermeniz gereken bir durumu anlatın.
+3. Karmaşık bir problemi daha küçük parçalara bölerek çözdüğünüz bir örnek verin.
+
+# Davranışsal Sorular
+
+1. Sıkı bir son teslim tarihi baskısı altında çalışmak zorunda kaldığınız bir durumu Durum–Görev–Eylem–Sonuç formatında anlatın.
+2. Bir ekip üyesiyle ciddi bir fikir ayrılığı yaşadığınızda nasıl ilerledi?
+3. Hata yaptığınızda bunu nasıl ele aldığınızı bir örnekle açıklayın.
+
+# Takip Soruları
+
+1. Kariyer hedefiniz ile bu rol nasıl örtüşüyor?
+2. Şirketimiz hakkında araştırma yaptınız mı? Hangi özelliğimiz sizi en çok etkiledi?
+3. Bu pozisyon veya ekibimiz hakkında sormak istediğiniz sorular var mı?
+"""
+
+
+def _format_interview_pack(raw: str) -> str:
+    """Strip evaluation remnants and normalise section headings.
+
+    Pipeline:
+      1. Remove leaked === prompt headers (reuses _LEAKED_HEADER_RE)
+      2. Remove evaluation section headers and standalone decision lines
+      3. Normalise section headings to required # markdown format
+      4. Deduplicate consecutive identical section headings
+      5. Collapse excess blank lines
+    Returns _INTERVIEW_PACK_FALLBACK when result is empty or too short.
+    """
+    # 1. Strip leaked prompt-structure headers (=== ... ===)
+    lines = [ln for ln in raw.splitlines() if not _LEAKED_HEADER_RE.match(ln.strip())]
+
+    # 2. Remove evaluation remnant lines
+    lines = [ln for ln in lines if not _INTERVIEW_EVAL_REMNANT_LINE_RE.match(ln)]
+
+    text = "\n".join(lines)
+
+    # 3. Normalise section headings
+    for pattern, replacement in _INTERVIEW_SECTION_RE:
+        text = pattern.sub(replacement, text)
+
+    # 4. Deduplicate consecutive identical section headings
+    text = re.sub(r"(# [^\n]+\n)\1+", r"\1", text)
+
+    # 5. Collapse excess blank lines
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+
+    if len(text) < 120:
+        print(
+            f"DEBUG: INTERVIEW_PACK_FALLBACK reason='output_too_short' len={len(text)}",
+            flush=True,
+        )
+        return _INTERVIEW_PACK_FALLBACK
+
+    print(f"DEBUG: INTERVIEW_PACK_FORMATTED len={len(text)}", flush=True)
+    return text
+
+
+def _gate_pass_interview(draft: str) -> tuple[str, dict]:
+    """Interview-pack gate: C1 + C4 agent checks + interview formatter.
+
+    Never returns the evaluation _FALLBACK_DRAFT — falls back to the
+    interview-specific _INTERVIEW_PACK_FALLBACK instead.
+    """
+    report = _agent.gate_report(draft)
+    if not report["conjunction"]:
+        failed = {k: v for k, v in report["gates"].items() if not v[0]}
+        warning = " | ".join(f"{k}: {v[1]}" for k, v in failed.items())
+        print(
+            f"DEBUG: INTERVIEW_GATE_BLOCKED failed_gates={list(failed.keys())!r}",
+            flush=True,
+        )
+        blocked = (
+            f"[Güvenlik uyarısı: {warning}]\n\n"
+            "Yanıt güvenlik kontrolünden geçemedi. "
+            "Lütfen isteğinizi PII içermeyecek biçimde yeniden iletin."
+        )
+        return blocked, report["gates"]
+    return _format_interview_pack(draft), report["gates"]
 
 
 def _gate_pass(draft: str) -> tuple[str, dict]:
@@ -392,6 +721,27 @@ def _gate_pass(draft: str) -> tuple[str, dict]:
         )
         return blocked, report["gates"]
     return _clean_draft(draft), report["gates"]
+
+
+def _gate_pass_policy(draft: str) -> tuple[str, dict]:
+    """Policy-safe gate: C1 + C4 agent checks + lighter vocabulary cleaning.
+
+    Uses _clean_policy_draft so common Turkish HR vocabulary does not trigger
+    the fallback that was designed for candidate-evaluation English leakage.
+    """
+    report = _agent.gate_report(draft)
+    if not report["conjunction"]:
+        failed = {k: v for k, v in report["gates"].items() if not v[0]}
+        warning = " | ".join(f"{k}: {v[1]}" for k, v in failed.items())
+        print(f"DEBUG: POLICY_RESPONSE_SOURCE='gate_blocked' failed_gates={list(failed.keys())!r}", flush=True)
+        blocked = (
+            f"[Güvenlik uyarısı: {warning}]\n\n"
+            "Yanıt güvenlik kontrolünden geçemedi. "
+            "Lütfen isteğinizi PII içermeyecek ve belirsizlik ifadesi taşımayacak biçimde yeniden iletin."
+        )
+        print(f"DEBUG: POLICY_FINAL_OUTPUT_LEN={len(blocked)}", flush=True)
+        return blocked, report["gates"]
+    return _clean_policy_draft(draft), report["gates"]
 
 
 # ── Interview datetime extraction ─────────────────────────────────────────────
@@ -680,17 +1030,21 @@ def _handle_conversational(
             )
 
     else:
-        # policy_query or general — use LLM with ontology context for rich, grounded answers
+        # policy_query or general — LLM with policy-focused prompt (no evaluation framing)
+        print(f"DEBUG: ENTERED _handle_conversational sub_intent={sub_intent!r}", flush=True)
+        print("DEBUG: POLICY_QUERY_HANDLER_SELECTED", flush=True)
         ok, msg = check_and_deduct(ledger, "explanation", note=session_id)
         if not ok:
             return msg
         session_ctx  = f"Önceki işlem: {session.last_action}" if session.last_action else ""
-        ontology_ctx = build_recruitment_context()
-        messages = _agent.build_general_prompt(
-            user_input, profile_summary, session_ctx, budget_status_block(ledger), ontology_ctx
+        ontology_ctx = build_policy_context()
+        messages = _agent.build_policy_prompt(
+            user_input, profile_summary, ontology_ctx, session_ctx, budget_status_block(ledger)
         )
-        draft = _llm(messages)
-        draft, _ = _gate_pass(draft)
+        raw_draft = _llm(messages)
+        print(f"DEBUG: POLICY_LLM_RAW_LEN={len(raw_draft)}", flush=True)
+        print(f"DEBUG: POLICY_LLM_RAW_PREVIEW={raw_draft[:300]!r}", flush=True)
+        draft, _ = _gate_pass_policy(raw_draft)
         log_action(recruiter_id, sub_intent, session_id,
                    token_cost=TOKEN_ACTION_COSTS["explanation"],
                    token_remaining=ledger.remaining,
@@ -849,6 +1203,34 @@ def _handle_operational(
                    token_cost=TOKEN_ACTION_COSTS["outreach_draft"],
                    token_remaining=ledger.remaining, result_summary=draft[:100])
 
+    # ── CV-context interview questions ─────────────────────────────────────────
+    # Triggered deterministically when the recruiter asks for interview questions
+    # while a CV is active in the session.  Fully isolated route:
+    #   - _INTERVIEW_PACK_SYSTEM_PROMPT  (no evaluation/decision language)
+    #   - temperature=0.3                (less hallucination, tighter format)
+    #   - _gate_pass_interview           (strips eval remnants, normalises headings)
+    #   - n8n_actions = []               (never triggers automation)
+    elif sub_intent == "cv_interview_questions":
+        print("DEBUG: CV_INTERVIEW_QUESTIONS_HANDLER_SELECTED", flush=True)
+        ok, msg = check_and_deduct(ledger, "interview_questions", note=session_id)
+        if not ok:
+            return msg, []
+        messages = _agent.build_cv_interview_prompt(
+            cv_and_question=user_input,
+            profile_summary=profile_summary,
+            budget_block=budget_status_block(ledger),
+        )
+        raw = _llm(messages, temperature=0.3)
+        print(
+            f"DEBUG: CV_INTERVIEW_RAW_LEN={len(raw)} PREVIEW={raw[:200]!r}",
+            flush=True,
+        )
+        draft, _ = _gate_pass_interview(raw)
+        log_action(recruiter_id, "cv_interview_questions", session_id,
+                   token_cost=TOKEN_ACTION_COSTS["interview_questions"],
+                   token_remaining=ledger.remaining, result_summary=draft[:100])
+        n8n_actions = []   # never trigger n8n for this sub-intent
+
     # ── Missing skills ─────────────────────────────────────────────────────────
     elif sub_intent == "missing_skills":
         ok, msg = check_and_deduct(ledger, "explanation", note=session_id)
@@ -898,11 +1280,16 @@ def _dispatch_n8n(
     draft: str,
     user_input: str,
     recruiter_id: str,
+    tenant_id: str = "demo-company",
+    tenant_n8n_config: "dict | None" = None,
     session_id: str,
     session: HRSessionContext,
     ledger: Any,
+    attachment_meta: dict | None = None,
 ) -> None:
-    """Fire n8n webhooks in background daemon threads (fire-and-forget)."""
+    """Fire n8n webhooks in background daemon threads (fire-and-forget).
+    tenant_n8n_config is passed to trigger_all so per-tenant webhooks are used.
+    """
     if not n8n_actions:
         return
 
@@ -917,6 +1304,19 @@ def _dispatch_n8n(
     if "create_calendar_event" in n8n_actions:
         int_start, int_end = _parse_interview_datetime(user_input)
         cal_status = "scheduled" if int_start else "needs_schedule_details"
+
+    # Enrich extra fields with attachment metadata for candidate_intake action
+    _extra: dict = {}
+    if attachment_meta and "candidate_intake" in n8n_actions:
+        _extra["attachment_filename"]   = attachment_meta.get("filename", "")
+        _extra["attachment_format"]     = attachment_meta.get("format", "")
+        _extra["attachment_chars"]      = attachment_meta.get("chars", 0)
+        _gh_urls = attachment_meta.get("github_urls", [])
+        _li_urls = attachment_meta.get("linkedin_urls", [])
+        if _gh_urls:
+            _extra["github_url"] = _gh_urls[0]
+        if _li_urls:
+            _extra["linkedin_url"] = _li_urls[0]
 
     structured = HRStructuredResponse(
         intent=sub_intent,
@@ -940,13 +1340,26 @@ def _dispatch_n8n(
         interview_end=int_end,
         calendar_status=cal_status,
     )
-
     payloads = build_payloads(structured=structured, recruiter_id=recruiter_id, session_id=session_id)
+    # Stamp every payload with tenant identity for the webhook receiver
+    for _p in payloads:
+        _p.extra = {
+            "tenant_id":   tenant_id,
+            **(_p.extra or {}),
+        }
+        # Expose tenant_id / company_name as top-level payload attributes
+        object.__setattr__(_p, "tenant_id",    tenant_id)   if not hasattr(_p, "tenant_id")    else None  # noqa: E501
+        object.__setattr__(_p, "company_name", "")          if not hasattr(_p, "company_name")  else None  # noqa: E501
+    # Enrich candidate_intake payloads with attachment metadata (filename, github_url, …)
+    if _extra:
+        for _p in payloads:
+            if _p.action_type == "candidate_intake":
+                _p.extra = {**_p.extra, **_extra}
     if not payloads:
         return
 
     try:
-        trigger_all(payloads)
+        trigger_all(payloads, tenant_n8n_config=tenant_n8n_config)
         log_action(
             recruiter_id, "automation_dispatch", session_id,
             token_cost=0, token_remaining=ledger.remaining,
@@ -979,8 +1392,19 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
       4. Audit log
       5. Emit AgentResponse
     """
-    user_input = task.masked_input
-    session_id = task.session_id or "hr-default"
+    user_input        = task.masked_input
+    session_id        = task.session_id or "hr-default"
+    attachment_meta   = task.metadata.get("attachment_meta") or {}
+    ats_candidate_id  = task.metadata.get("ats_candidate_id", "")
+
+    if attachment_meta:
+        _fn    = attachment_meta.get("filename", "")
+        _chars = attachment_meta.get("chars", 0)
+        _fmt   = attachment_meta.get("format", "?")
+        if _fn:
+            print(f"DEBUG: HR_ATTACHMENT_DETECTED filename={_fn!r} fmt={_fmt!r} chars={_chars}", flush=True)
+        else:
+            print(f"DEBUG: HR_ATTACHMENT_DETECTED fmt={_fmt!r} chars={_chars}", flush=True)
 
     # ── Stage 0: Scope guard ──────────────────────────────────────────────────
     if _is_out_of_scope(user_input):
@@ -992,18 +1416,49 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
             metadata={"intent_type": "out_of_scope", "sub_intent": "out_of_scope", "scope_rejected": True},
         )
 
-    recruiter_id = task.metadata.get("recruiter_id") or f"recruiter-{session_id[:8]}"
+    recruiter_id  = task.metadata.get("recruiter_id") or f"recruiter-{session_id[:8]}"
+    no_automation = bool(task.metadata.get("no_automation", False))
     profile  = load_profile(recruiter_id)
     ledger   = load_ledger(recruiter_id)
     session  = _get_or_create_session(session_id, recruiter_id)
     session.conversation_turns += 1
 
-    # ── Stage 1: LLM intent classification ───────────────────────────────────
-    classification = _llm_classify_intent(user_input)
-    intent_type  = classification["intent_type"]   # "conversational" | "operational"
-    sub_intent   = classification["sub_intent"]
-    n8n_actions  = classification["n8n_actions"]   # [] for conversational
-    reasoning    = classification.get("reasoning", "")
+    # Resolve tenant — JWT path sets tenant_id in metadata; fallback to store lookup
+    from src.pipeline.hr.tenant_store import tenant_for_recruiter, load_tenant  # noqa: PLC0415
+    _tenant_id: str = (
+        task.metadata.get("tenant_id") or tenant_for_recruiter(recruiter_id)
+    )
+    _tenant_n8n_config: dict = load_tenant(_tenant_id).n8n_config
+
+    # ── Stage 1: Intent classification ───────────────────────────────────────
+    #
+    # Priority order (highest to lowest):
+    #   1. sub_intent_override in task metadata (set by hr_router for CV follow-ups)
+    #   2. Deterministic policy pre-check (no LLM cost)
+    #   3. LLM intent classifier
+    sub_intent_override = task.metadata.get("sub_intent_override", "")
+    if sub_intent_override:
+        intent_type = "operational"
+        sub_intent  = sub_intent_override
+        n8n_actions = list(INTENT_AUTOMATION_MAP.get(sub_intent, []))
+        reasoning   = f"metadata-override:{sub_intent_override}"
+        print(f"DEBUG: CV_FOLLOWUP_INTENT='{sub_intent_override}'", flush=True)
+    elif _POLICY_QUERY_RE.search(user_input) and not _HAS_CANDIDATE_DATA_RE.search(user_input):
+        intent_type = "conversational"
+        sub_intent  = "policy_query"
+        n8n_actions = []
+        reasoning   = "deterministic-policy-pre-check"
+    else:
+        classification = _llm_classify_intent(user_input)
+        intent_type  = classification["intent_type"]   # "conversational" | "operational"
+        sub_intent   = classification["sub_intent"]
+        n8n_actions  = classification["n8n_actions"]   # [] for conversational
+        reasoning    = classification.get("reasoning", "")
+
+    print(
+        f"DEBUG: HR_INTENT_CLASSIFIED intent_type={intent_type!r} sub_intent={sub_intent!r} reasoning={reasoning!r}",
+        flush=True,
+    )
 
     logger.info(
         "HR agentic router  session=%s recruiter=%s intent_type=%s sub_intent=%s n8n=%s reasoning=%s",
@@ -1011,6 +1466,10 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
     )
 
     # ── Stage 2: Route ────────────────────────────────────────────────────────
+
+    _n8n_skipped = False
+    _ats_score_result: dict = {}
+    _supervisor_blocked_actions: list[str] = []
 
     if intent_type == "conversational":
         draft = _handle_conversational(
@@ -1036,20 +1495,111 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
             recruiter_id=recruiter_id,
         )
 
+        # ── ATS: Score candidate after cv_analyze ─────────────────────────────
+        if sub_intent == "cv_analyze" and ats_candidate_id:
+            _candidate_record = _ats_get_candidate(ats_candidate_id, tenant_id=_tenant_id)
+            if _candidate_record:
+                _sr = _ats_score_candidate(
+                    cv_text=user_input,      # combined CV + question text
+                    analysis_text=draft,
+                    job_title="",
+                    candidate_name=_candidate_record.get("name", ""),
+                    candidate_email=_candidate_record.get("email", ""),
+                )
+                _ats_update_candidate(
+                    ats_candidate_id,
+                    tenant_id=_tenant_id,
+                    stage="ai_screening",
+                    scores={
+                        "technical_score":     _sr.technical_score,
+                        "experience_score":    _sr.experience_score,
+                        "role_fit_score":      _sr.role_fit_score,
+                        "communication_score": _sr.communication_score,
+                        "project_score":       _sr.project_score,
+                        "github_score":        _sr.github_score,
+                        "final_score":         _sr.final_score,
+                    },
+                    decision=_sr.decision,
+                    scoring_reasoning=_sr.reasoning,
+                    missing_information=_sr.missing_information,
+                )
+                _ats_score_result = {
+                    "final_score":    _sr.final_score,
+                    "decision":       _sr.decision,
+                    "technical":      _sr.technical_score,
+                    "experience":     _sr.experience_score,
+                    "role_fit":       _sr.role_fit_score,
+                    "project":        _sr.project_score,
+                    "github":         _sr.github_score,
+                    "communication":  _sr.communication_score,
+                }
+                print(
+                    f"DEBUG: ATS_SCORED candidate_id={ats_candidate_id!r}"
+                    f" final={_sr.final_score} decision={_sr.decision!r}",
+                    flush=True,
+                )
+
+        # ── ATS: Supervisor gate before send_outreach_email ───────────────────
+        if "send_outreach_email" in triggered_actions and ats_candidate_id:
+            _cand_rec = _ats_get_candidate(ats_candidate_id, tenant_id=_tenant_id)
+            if _cand_rec:
+                _sv = _SupervisorAgent().check(
+                    candidate=_cand_rec,
+                    email_draft=draft,
+                    action_type="send_outreach_email",
+                )
+                _ats_update_candidate(
+                    ats_candidate_id,
+                    tenant_id=_tenant_id,
+                    supervisor_status="approved" if _sv.approved else "blocked",
+                    supervisor_issues=_sv.issues,
+                )
+                if not _sv.approved:
+                    triggered_actions = [a for a in triggered_actions if a != "send_outreach_email"]
+                    _supervisor_blocked_actions.append("send_outreach_email")
+                    _issue_lines = "\n".join(f"• {i}" for i in _sv.issues)
+                    draft = (
+                        f"{draft}\n\n"
+                        f"---\n"
+                        f"⚠️ **Supervisor Kontrolü — E-posta GÖNDERİLMEDİ** "
+                        f"(Risk: {_sv.risk_level})\n\n"
+                        f"Tespit edilen sorunlar:\n{_issue_lines}"
+                    )
+                    print(
+                        f"DEBUG: SUPERVISOR_BLOCKED candidate_id={ats_candidate_id!r}"
+                        f" issues={_sv.issues!r}",
+                        flush=True,
+                    )
+                else:
+                    _ats_update_candidate(ats_candidate_id, tenant_id=_tenant_id, email_status="sent")
+                    print(
+                        f"DEBUG: SUPERVISOR_APPROVED candidate_id={ats_candidate_id!r}",
+                        flush=True,
+                    )
+
         # ── Fire n8n webhooks (async, fire-and-forget) ────────────────────────
         if triggered_actions and _n8n_enabled():
-            _dispatch_n8n(
-                sub_intent=sub_intent,
-                n8n_actions=triggered_actions,
-                draft=draft,
-                user_input=user_input,
-                recruiter_id=recruiter_id,
-                session_id=session_id,
-                session=session,
-                ledger=ledger,
-            )
-            # Append a brief automation notice to the LLM answer
-            draft = draft + "\n\n" + _automation_note(triggered_actions)
+            if no_automation:
+                _n8n_skipped = True
+                print(
+                    f"DEBUG: N8N_SKIPPED reason='no_automation_flag'"
+                    f" session={session_id!r} sub_intent={sub_intent!r}",
+                    flush=True,
+                )
+            else:
+                _dispatch_n8n(
+                    sub_intent=sub_intent,
+                    n8n_actions=triggered_actions,
+                    draft=draft,
+                    user_input=user_input,
+                    recruiter_id=recruiter_id,
+                    tenant_id=_tenant_id,
+                    tenant_n8n_config=_tenant_n8n_config,
+                    session_id=session_id,
+                    session=session,
+                    ledger=ledger,
+                    attachment_meta=attachment_meta if attachment_meta else None,
+                )
 
     session.last_action = sub_intent
 
@@ -1059,12 +1609,16 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
         draft=draft,
         status=TaskStatus.COMPLETED,
         metadata={
-            "intent_type":       intent_type,
-            "sub_intent":        sub_intent,
-            "recruiter_id":      recruiter_id,
-            "token_remaining":   ledger.remaining,
-            "n8n_triggered":     triggered_actions,
-            "n8n_enabled":       _n8n_enabled(),
-            "classifier":        "llm" if reasoning != "regex-fallback" else "regex-fallback",
+            "intent_type":           intent_type,
+            "sub_intent":            sub_intent,
+            "recruiter_id":          recruiter_id,
+            "token_remaining":       ledger.remaining,
+            "n8n_triggered":         [] if _n8n_skipped else triggered_actions,
+            "n8n_skipped":           _n8n_skipped,
+            "n8n_enabled":           _n8n_enabled(),
+            "classifier":            "llm" if reasoning != "regex-fallback" else "regex-fallback",
+            "ats_candidate_id":      ats_candidate_id,
+            "ats_score":             _ats_score_result,
+            "supervisor_blocked":    _supervisor_blocked_actions,
         },
     )

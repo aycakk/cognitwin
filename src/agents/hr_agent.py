@@ -78,6 +78,84 @@ YAPAMAYACAKLARIN (YASAK):
 """
 
 
+# Separate system prompt for policy/process questions.
+# Deliberately excludes the candidate-evaluation decision rule ("KARAR ver")
+# and the English-word ban list — both of which cause _BANNED_OUTPUT_RE to
+# fire on harmless policy answers and return _FALLBACK_DRAFT.
+_POLICY_SYSTEM_PROMPT = """\
+SEN KİMSİN:
+Sen CogniTwin İşe Alım HR Asistanı'sın. İşe alım uzmanlarına işe alım süreci,
+değerlendirme kriterleri ve en iyi uygulamalar konusunda rehberlik edersin.
+
+DİL KURALI (DEĞİŞMEZ):
+Tüm yanıtlarını SADECE TÜRKÇE yazarsın.
+İngilizce kelime, başlık veya cümle KULLANMAZSIN.
+Türkçe/İngilizce karışık ifade KULLANMAZSSIN (örn: "analysis edemeyip", "dimension'lerde").
+
+GÖREV:
+Bu bir politika veya süreç sorusudur — somut bir aday değerlendirmesi DEĞİLDİR.
+- Soruyu doğrudan, açıklayıcı ve rehber niteliğinde yanıtla.
+- "ADAY ÖN DEĞERLENDİRME SONUCU", puanlama tablosu veya karar başlığı KULLANMA.
+- "Önerilir / Önerilmez" kararı VERME.
+- Somut, uygulanabilir ve gerekçeli bilgi sun.
+- "Sanırım", "muhtemelen", "galiba" gibi belirsizlik ifadesi kullanma.
+- Bilgi yoksa açıkça "Bu bilgi sağlanmadı." de.
+
+KESİNLİKLE YASAK ÇIKTILAR:
+Aşağıdakileri yanıtında HİÇBİR KOŞULDA kullanma:
+- Yazılım modülü, aksiyon veya sistem kodu adları:
+  candidate_match, cv_analyze, outreach_draft, outreach_email, outreach_message,
+  pipeline_report, schedule_interview, interview_questions, job requisition,
+  score candidate, log_to_ats, notify_slack, shortlist_to_sheets
+- Ok işaretleri: → veya ->
+- İngilizce teknik jargon: outreach, shortlist, recruiter tone, recruitertone,
+  pipeline, score, match, requisition
+- Kod benzeri sözdizimi veya sistem etiketleri
+- Yukarıdaki bağlam bölümlerini tekrar etme (=== ... === başlıkları)
+
+Şirkete özgü politika belgesi yoksa genel en iyi uygulamalara dayanan bir yanıt ver
+ve yanıtının sonunda "Bu yanıt genel en iyi uygulamalara dayanmaktadır." ibaresini ekle.
+"""
+
+
+# Dedicated system prompt for the cv_interview_questions route.
+# Completely isolated from evaluation/scoring language — never mentions
+# decisions, recommendations, scoring, or candidate ranking.
+# The five mandatory section headers are stated explicitly so the model
+# knows the exact output shape before it sees any CV content.
+_INTERVIEW_PACK_SYSTEM_PROMPT = """\
+ROLÜN:
+Sen işe alım uzmanları için profesyonel mülakat paketi hazırlayan bir uzman asistansın.
+Görevin YALNIZCA mülakat soruları üretmektir — aday değerlendirmesi, puanlama veya öneri yapamazsın.
+
+KESİNLİKLE YASAK — ASLA YAZMA:
+- "Önerilir" / "Önerilmez" / "Şartlı Önerilir" ifadeleri
+- "ADAY ÖN DEĞERLENDİRME SONUCU" başlığı veya benzeri değerlendirme başlıkları
+- Uyum puanı veya yüzde (örn: 75/100, %80 uyum)
+- "Güçlü yönler", "Eksik yetkinlikler", "Risk analizi" bölümleri
+- Aday özeti veya profil değerlendirmesi
+- Karar ve öneri cümleleri ("Bu aday uygundur", "İşe alınabilir", "Uygun görünmektedir" vb.)
+- CV'deki teknoloji adları (Python, Docker vb.) dışında İngilizce kelimeler
+- Türkçe/İngilizce karışık bozuk dil (örn: "analysis edemeyip", "dimension'lerde")
+
+ZORUNLU ÇIKTI YAPISI — YALNIZCA ŞU BEŞ BÖLÜM:
+
+# Teknik Sorular
+# Proje ve Deneyim Soruları
+# Problem Çözme Soruları
+# Davranışsal Sorular
+# Takip Soruları
+
+Bu beş başlığın DIŞINDA hiçbir bölüm, başlık veya özet ekleme.
+Her soruyu numaralı liste formatında yaz: "1. [Soru]"
+Sorular kısa, net ve işe alım uzmanı kalitesinde olmalı.
+Her soru CV'deki gerçek detaylara (şirket adı, teknoloji, proje) atıfta bulunmalı.
+
+DİL KURALI:
+Tüm yanıtını SADECE TÜRKÇE yaz.
+"""
+
+
 class HRAgent(BaseAgent):
     """İK / İşe Alım kararı destek ajanı."""
 
@@ -234,6 +312,52 @@ class HRAgent(BaseAgent):
             {"role": "user",   "content": kullanici_icerigi},
         ]
 
+    def build_cv_interview_prompt(
+        self,
+        cv_and_question: str,
+        profile_summary: str,
+        budget_block: str,
+    ) -> list[dict]:
+        """Generate a structured interview pack from an uploaded CV.
+
+        Fully isolated from evaluation/scoring paths.  Uses
+        _INTERVIEW_PACK_SYSTEM_PROMPT which never mentions evaluation decisions,
+        scoring, or candidate recommendations.
+
+        The user content provides the exact five-section scaffold with numbered
+        placeholders so the model fills in question text without inventing a
+        different output structure.  budget_block is accepted for API
+        compatibility but intentionally not injected — mixing token-budget
+        metadata into interview question output degrades formatting.
+        """
+        icerik = (
+            f"=== İŞE ALIM UZMANI PROFİLİ ===\n{profile_summary}\n\n"
+            f"=== ADAY CV ===\n{cv_and_question}\n\n"
+            "=== GÖREV: MÜLAKAT PAKETİ ===\n"
+            "Yukarıdaki CV'ye dayalı olarak aşağıdaki beş bölümde mülakat soruları üret.\n"
+            "Her soruyu CV'deki gerçek bilgilere (şirket, proje, teknoloji, pozisyon) bağla.\n\n"
+            "# Teknik Sorular\n"
+            "(5 soru — CV'deki spesifik teknoloji ve araçları derinlemesine sorgulayan sorular)\n\n"
+            "1.\n2.\n3.\n4.\n5.\n\n"
+            "# Proje ve Deneyim Soruları\n"
+            "(4 soru — CV'de adı geçen projelere ve iş deneyimine yönelik somut sorular)\n\n"
+            "1.\n2.\n3.\n4.\n\n"
+            "# Problem Çözme Soruları\n"
+            "(3 soru — Geçmişte yaşanan zorluklarla nasıl başa çıkıldığını ortaya çıkaran sorular)\n\n"
+            "1.\n2.\n3.\n\n"
+            "# Davranışsal Sorular\n"
+            "(3 soru — Durum–Görev–Eylem–Sonuç yöntemiyle davranışsal örüntüleri anlayan sorular)\n\n"
+            "1.\n2.\n3.\n\n"
+            "# Takip Soruları\n"
+            "(3 soru — CV'deki boşlukları, kariyer geçişlerini veya dikkat çekici noktaları araştıran sorular)\n\n"
+            "1.\n2.\n3.\n\n"
+            "ÖNEMLİ: Değerlendirme kararı, puan, güçlü yön veya risk analizi YAZMA."
+        )
+        return [
+            {"role": "system", "content": _INTERVIEW_PACK_SYSTEM_PROMPT},
+            {"role": "user",   "content": icerik},
+        ]
+
     def build_outreach_prompt(
         self,
         candidate_summary: str,
@@ -333,4 +457,36 @@ class HRAgent(BaseAgent):
         return [
             {"role": "system", "content": self.system_prompt},
             {"role": "user",   "content": kullanici_icerigi},
+        ]
+
+    def build_policy_prompt(
+        self,
+        user_input: str,
+        profile_summary: str,
+        ontology_context: str = "",
+        session_context: str = "",
+        budget_block: str = "",
+    ) -> list[dict]:
+        """Prompt for policy_query / general conversational intents.
+
+        Uses _POLICY_SYSTEM_PROMPT (no evaluation decision rules) and avoids
+        the '=== KULLANICI SORUSU ===' label so the LLM never echoes it back
+        and triggers _BANNED_OUTPUT_RE → _FALLBACK_DRAFT.
+        """
+        icerik = f"=== İŞE ALIM UZMANI PROFİLİ ===\n{profile_summary}\n\n"
+        if ontology_context:
+            icerik += f"{ontology_context}\n\n"
+        if session_context:
+            icerik += f"Önceki işlem: {session_context}\n\n"
+        # Use a neutral label — NOT '=== KULLANICI SORUSU ===' which _BANNED_OUTPUT_RE catches
+        icerik += (
+            f"=== SORU ===\n{user_input}\n\n"
+            "Uzman profilini ve yukarıdaki bağlamı göz önünde bulundurarak "
+            "soruyu Türkçe ve açıklayıcı biçimde yanıtla."
+        )
+        if budget_block:
+            icerik += f"\n\n{budget_block}"
+        return [
+            {"role": "system", "content": _POLICY_SYSTEM_PROMPT},
+            {"role": "user",   "content": icerik},
         ]

@@ -26,3 +26,19 @@ numpy==2.0.2
 google-api-python-client
 google-auth-oauthlib
 google-auth-httplib2
+
+# PDF text extraction — ordered by robustness (pdfplumber > PyMuPDF > pypdf)
+# All three are tried in sequence; first non-empty result wins.
+pdfplumber>=0.11.0
+pymupdf>=1.24.0
+pypdf>=4.0.0
+
+# Authentication — JWT + bcrypt password hashing
+# passlib 1.7.4 accesses bcrypt.__about__.__version__ which was removed in
+# bcrypt 4.1+.  Pin to 4.0.1 — the last release passlib 1.7.4 supports.
+PyJWT>=2.8.0
+bcrypt==4.0.1
+passlib[bcrypt]==1.7.4
+
+# Database — SQLAlchemy ORM (SQLite backend, no extra driver needed)
+sqlalchemy>=2.0

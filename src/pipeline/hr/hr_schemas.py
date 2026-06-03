@@ -43,6 +43,23 @@ class FilterStrictness(str, Enum):
     FLEXIBLE = "flexible"  # nice-to-have; compensation considered
 
 
+class ATSStage(str, Enum):
+    APPLIED               = "applied"
+    SCREENING             = "screening"
+    AI_SCREENING          = "ai_screening"
+    TECHNICAL_REVIEW      = "technical_review"
+    INTERVIEW_RECOMMENDED = "interview_recommended"
+    REJECTED              = "rejected"
+    HIRED                 = "hired"
+
+
+class ATSDecision(str, Enum):
+    POSITIVE = "POSITIVE"
+    REVIEW   = "REVIEW"
+    NEGATIVE = "NEGATIVE"
+    PENDING  = ""
+
+
 # ── Token action costs (deducted from TokenLedger) ───────────────────────────
 
 TOKEN_ACTION_COSTS: dict[str, int] = {
@@ -341,10 +358,11 @@ class HRAutomationAction:
 INTENT_AUTOMATION_MAP: dict[str, list[str]] = {
     "shortlist":           ["shortlist_to_sheets", "notify_slack"],
     "outreach_draft":      ["send_outreach_email"],
-    "interview_questions": ["create_calendar_event"],
-    "schedule_interview":  ["create_calendar_event"],
+    "interview_questions":     [],
+    "cv_interview_questions":  [],   # dedicated CV-context interview question handler
+    "schedule_interview":      ["create_calendar_event"],
     "candidate_match":     ["log_to_ats", "notify_slack", "create_calendar_event"],
-    "cv_analyze":          [],
+    "cv_analyze":          ["candidate_intake"],
     "req_parse":           [],
     "missing_skills":      [],
     "budget_status":       [],

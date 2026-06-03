@@ -40,3 +40,8 @@ endpoints:
       modelDisplayLabel: "CogniTwin HR"
       titleConvo: true
       titleModel: "cognitwin-hr"
+      # Send uploaded files as base64 data URIs inside the messages content array.
+      # PDF and DOCX files are encoded as "image_url" parts (the only content-part
+      # type custom endpoints support) and decoded server-side by
+      # src/services/api/attachment_extractor.py.
+      resendFiles: false

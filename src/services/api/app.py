@@ -11,6 +11,7 @@ from src.services.api.product_backlog_routes import product_backlog_router
 from src.services.api.student_routes import student_router
 from src.services.api.student_agent_routes import student_agent_router
 from src.services.api.hr_router import hr_router
+from src.services.api.hr_auth_router import hr_auth_router
 from src.core.session_store import SESSION_STORE
 
 logger = logging.getLogger("cognitwin.bootstrap")
@@ -41,6 +42,12 @@ def _seed_academic_memory() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _seed_academic_memory()
+    # Initialise the HR SQLite database (no-op when HR_DB_BACKEND != "sqlite")
+    try:
+        from src.pipeline.hr.db import init_db  # noqa: PLC0415
+        init_db(migrate=True)
+    except Exception as _db_exc:
+        logger.warning("[STARTUP] HR DB init failed (non-fatal): %s", _db_exc)
     yield
 
 
@@ -103,6 +110,7 @@ async def list_sessions(n: int = 20):
 
 app.include_router(router)
 app.include_router(openai_router)
+app.include_router(hr_auth_router, prefix="/api/hr/auth")
 app.include_router(hr_router, prefix="/api/hr")
 app.include_router(cockpit_router)
 app.include_router(project_router)

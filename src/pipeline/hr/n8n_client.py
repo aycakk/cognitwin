@@ -31,6 +31,7 @@ import json
 import logging
 import os
 import threading
+import traceback as _tb
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -57,13 +58,17 @@ _BASE_URL = _env("N8N_WEBHOOK_BASE_URL", "http://n8n:5678/webhook")
 _GLOBAL_WEBHOOK = _env("N8N_WEBHOOK_URL", "")
 
 # Map action_type → environment variable name → fallback path under base URL
+# NOTE: log_to_ats is remapped to /candidate-intake for the demo because that
+# is the only active n8n workflow.  Set N8N_MATCH_WEBHOOK to override it back
+# to /hr-match (or any other URL) once the dedicated workflow is created.
 _ACTION_ENV_MAP: dict[str, tuple[str, str]] = {
-    "shortlist_to_sheets":   ("N8N_SHORTLIST_WEBHOOK",  f"{_BASE_URL}/hr-shortlist"),
-    "notify_slack":          ("N8N_SLACK_WEBHOOK",      f"{_BASE_URL}/hr-slack"),
-    "send_outreach_email":   ("N8N_OUTREACH_WEBHOOK",   f"{_BASE_URL}/hr-outreach"),
-    "create_calendar_event": ("N8N_INTERVIEW_WEBHOOK",  f"{_BASE_URL}/hr-interview"),
-    "log_to_ats":            ("N8N_MATCH_WEBHOOK",      f"{_BASE_URL}/hr-match"),
-    "log_cv_analysis":       ("N8N_CV_WEBHOOK",         f"{_BASE_URL}/hr-cv"),
+    "candidate_intake":      ("N8N_CANDIDATE_INTAKE_WEBHOOK", f"{_BASE_URL}/candidate-intake"),
+    "shortlist_to_sheets":   ("N8N_SHORTLIST_WEBHOOK",        f"{_BASE_URL}/hr-shortlist"),
+    "notify_slack":          ("N8N_SLACK_WEBHOOK",            f"{_BASE_URL}/hr-slack"),
+    "send_outreach_email":   ("N8N_OUTREACH_WEBHOOK",         f"{_BASE_URL}/hr-outreach"),
+    "create_calendar_event": ("N8N_INTERVIEW_WEBHOOK",        f"{_BASE_URL}/hr-interview"),
+    "log_to_ats":            ("N8N_MATCH_WEBHOOK",            f"{_BASE_URL}/candidate-intake"),
+    "log_cv_analysis":       ("N8N_CV_WEBHOOK",               f"{_BASE_URL}/candidate-intake"),
 }
 
 
@@ -102,61 +107,135 @@ def _fire(payload_dict: dict, url: str) -> None:
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             status = resp.getcode()
+            print(f"DEBUG: N8N_RESPONSE action={action} status={status}", flush=True)
             logger.info(
                 "n8n webhook OK  action=%s url=%s status=%d  session=%s",
                 action, url, status, payload_dict.get("session_id", "?"),
             )
     except urllib.error.URLError as exc:
-        logger.warning(
-            "n8n webhook unreachable  action=%s url=%s: %s  "
-            "(n8n may be down — recruiter answer was already delivered)",
-            action, url, exc,
-        )
+        print(f"DEBUG: N8N_ERROR action={action} error={exc!r}", flush=True)
     except Exception as exc:
-        logger.error(
-            "n8n webhook unexpected error  action=%s url=%s: %s",
-            action, url, exc,
-        )
+        print(f"DEBUG: N8N_ERROR action={action} error={exc!r}", flush=True)
+        _tb.print_exc()
+
+
+# ── Per-tenant URL resolution ─────────────────────────────────────────────────
+
+def _resolve_tenant_url(action_type: str, tenant_n8n_config: dict) -> str:
+    """
+    Resolve the webhook URL for action_type using per-tenant config.
+
+    Priority:
+      1. tenant_n8n_config["candidate_intake_webhook"] / ["email_workflow_webhook"]
+      2. Global env-var resolution (_resolve_url) as fallback
+    """
+    if action_type in ("candidate_intake", "log_to_ats", "log_cv_analysis"):
+        url = tenant_n8n_config.get("candidate_intake_webhook", "")
+    elif action_type == "send_outreach_email":
+        url = tenant_n8n_config.get("email_workflow_webhook", "")
+    else:
+        url = ""
+    return url if url else _resolve_url(action_type)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def trigger_automation(payload: "N8nWebhookPayload") -> None:
+def trigger_automation(
+    payload: "N8nWebhookPayload",
+    tenant_n8n_config: "dict | None" = None,
+) -> None:
     """
     Send one automation webhook to n8n in a background daemon thread.
 
     Returns immediately — the caller (hr_runner) is never blocked.
-    If N8N_ENABLED is not 'true', this is a no-op.
-    """
-    if not _is_enabled():
-        logger.debug(
-            "n8n disabled (N8N_ENABLED != true) — skipping action=%s",
-            payload.action_type,
-        )
-        return
 
-    url = _resolve_url(payload.action_type)
+    When tenant_n8n_config is provided the per-tenant webhook URLs and
+    enabled flag are used instead of the global environment variables.
+    If neither the tenant nor the global config has n8n enabled, this
+    is a no-op.
+
+    Tenant-aware debug log lines:
+      DEBUG: N8N_TENANT_CONFIG tenant_id=... enabled=...
+      DEBUG: N8N_ACTION        tenant_id=... action=... url=...
+      DEBUG: N8N_SKIPPED       tenant_id=... reason=...
+    """
+    tenant_id    = getattr(payload, "tenant_id", "") or "demo-company"
+    company_name = getattr(payload, "company_name", "") or ""
+
+    # ── Enabled check ─────────────────────────────────────────────────────────
+    # Tenant config takes precedence; fall back to global N8N_ENABLED env var.
+    if tenant_n8n_config:
+        tenant_enabled = bool(tenant_n8n_config.get("enabled", False))
+        print(
+            f"DEBUG: N8N_TENANT_CONFIG tenant_id={tenant_id!r} "
+            f"enabled={tenant_enabled}",
+            flush=True,
+        )
+        if not tenant_enabled:
+            print(
+                f"DEBUG: N8N_SKIPPED tenant_id={tenant_id!r} "
+                f"reason='tenant_n8n_disabled' action={payload.action_type}",
+                flush=True,
+            )
+            return
+    else:
+        if not _is_enabled():
+            print(
+                f"DEBUG: N8N_SKIPPED tenant_id={tenant_id!r} "
+                f"reason='global_N8N_ENABLED_false' action={payload.action_type}",
+                flush=True,
+            )
+            logger.debug(
+                "n8n disabled (N8N_ENABLED != true) — skipping action=%s",
+                payload.action_type,
+            )
+            return
+
+    # ── URL resolution ────────────────────────────────────────────────────────
+    url = (
+        _resolve_tenant_url(payload.action_type, tenant_n8n_config)
+        if tenant_n8n_config
+        else _resolve_url(payload.action_type)
+    )
+
+    print(
+        f"DEBUG: N8N_ACTION tenant_id={tenant_id!r} "
+        f"action={payload.action_type} url={url}",
+        flush=True,
+    )
     logger.info(
-        "n8n dispatch  action=%s  url=%s  session=%s",
-        payload.action_type, url, payload.session_id,
+        "n8n dispatch  action=%s  url=%s  tenant=%s  session=%s",
+        payload.action_type, url, tenant_id, payload.session_id,
     )
 
     payload_dict = {
         "action_type":      payload.action_type,
         "intent":           payload.intent,
+        # Tenant identity — included in every webhook so n8n can route per-company
+        "tenant_id":        tenant_id,
+        "company_name":     company_name,
+        "user_id":          getattr(payload, "user_id", "") or payload.recruiter_id,
+        "recruiter_email":  getattr(payload, "recruiter_email", ""),
+        # Recruiter / session
         "recruiter_id":     payload.recruiter_id,
         "session_id":       payload.session_id,
-        "decision":         payload.decision,
-        "candidate_name":   payload.candidate_name,
+        # Candidate data
         "candidate_id":     payload.candidate_id,
+        "candidate_name":   payload.candidate_name,
+        "decision":         payload.decision,
+        "final_score":      payload.score,
+        "supervisor_status": getattr(payload, "supervisor_status", ""),
+        "automation_intent": payload.intent,
+        # Job context
         "job_title":        payload.job_title,
         "job_id":           payload.job_id,
+        # Scoring breakdown
         "score":            payload.score,
         "strengths":        payload.strengths,
         "missing_skills":   payload.missing_skills,
         "risks":            payload.risks,
         "shortlist_status": payload.shortlist_status,
-        # Truncate text so webhook payloads stay under 2 KB
+        # Response text (truncated to keep payload under 2 KB)
         "text_response":    payload.text_response[:2000],
         "token_cost":       payload.token_cost,
         "remaining_budget": payload.remaining_budget,
@@ -173,20 +252,23 @@ def trigger_automation(payload: "N8nWebhookPayload") -> None:
     thread = threading.Thread(
         target=_fire,
         args=(payload_dict, url),
-        daemon=True,   # daemon=True: thread dies if main process exits
-        name=f"n8n-{payload.action_type}-{payload.session_id[:8]}",
+        daemon=True,
+        name=f"n8n-{tenant_id[:8]}-{payload.action_type}-{payload.session_id[:8]}",
     )
     thread.start()
     logger.info(
-        "n8n trigger dispatched  action=%s session=%s",
-        payload.action_type, payload.session_id,
+        "n8n trigger dispatched  action=%s tenant=%s session=%s",
+        payload.action_type, tenant_id, payload.session_id,
     )
 
 
-def trigger_all(payloads: "list[N8nWebhookPayload]") -> None:
-    """Fire all automation webhooks from a list.  No-op if list is empty."""
+def trigger_all(
+    payloads: "list[N8nWebhookPayload]",
+    tenant_n8n_config: "dict | None" = None,
+) -> None:
+    """Fire all automation webhooks. Passes tenant config to each call."""
     for p in payloads:
-        trigger_automation(p)
+        trigger_automation(p, tenant_n8n_config=tenant_n8n_config)
 
 
 def _is_allowed_action(intent: str, action_type: str) -> bool:

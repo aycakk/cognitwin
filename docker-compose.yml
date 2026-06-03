@@ -26,6 +26,31 @@ services:
       # before `docker compose up` (e.g. OLLAMA_MODEL=llama3.2:1b for the
       # smaller/faster model). Read by src/core/llm_config.DEFAULT_MODEL.
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2}"
+      # Force Python stdout/stderr unbuffered so print() appears immediately
+      # in `docker logs`. Without this, output is OS-buffered and invisible.
+      PYTHONUNBUFFERED: "1"
+      # Suppress ChromaDB telemetry at the OS level (set before Python starts)
+      # so the posthog capture() signature mismatch warning never fires.
+      ANONYMIZED_TELEMETRY: "false"
+      CHROMA_TELEMETRY: "false"
+      # n8n automation integration
+      # Set N8N_ENABLED=false to disable all webhook dispatch globally.
+      N8N_ENABLED: "${N8N_ENABLED:-true}"
+      # Per-action webhook URL for candidate intake (n8n Docker-internal address).
+      N8N_CANDIDATE_INTAKE_WEBHOOK: "${N8N_CANDIDATE_INTAKE_WEBHOOK:-http://n8n:5678/webhook/candidate-intake}"
+      # ── HR Database backend ────────────────────────────────────────────────
+      # HR_DB_BACKEND=sqlite  → use SQLite (data/cognitwin_hr.db)
+      # HR_DB_BACKEND=json    → keep existing JSON file store (default)
+      HR_DB_BACKEND: "${HR_DB_BACKEND:-json}"
+      HR_DB_URL: "${HR_DB_URL:-sqlite:///data/cognitwin_hr.db}"
+      # ── HR Authentication ──────────────────────────────────────────────────
+      # HR_AUTH_ENABLED=true activates JWT-based multi-recruiter login.
+      # HR_AUTH_ENABLED=false (default) keeps the existing demo-recruiter mode.
+      HR_AUTH_ENABLED: "${HR_AUTH_ENABLED:-false}"
+      # JWT signing secret — CHANGE THIS in production!
+      HR_JWT_SECRET: "${HR_JWT_SECRET:-cognitwin-hr-dev-secret-CHANGE-IN-PROD}"
+      # JWT token lifetime in hours (default 24 h)
+      HR_JWT_EXPIRE_HOURS: "${HR_JWT_EXPIRE_HOURS:-24}"
     volumes:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
@@ -285,6 +310,34 @@ services:
     networks:
       - cognitwin-net
 
+  # ── n8n Workflow Automation ──────────────────────────────────────────────
+  #
+  # Receives webhooks from cognitwin-api on cognitwin-net (http://n8n:5678).
+  # UI accessible at http://localhost:5678 for building/editing workflows.
+  # Persistent data stored in n8n_data volume (workflows, credentials, logs).
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: cognitwin-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: "0.0.0.0"
+      N8N_PORT: "5678"
+      WEBHOOK_URL: "${N8N_WEBHOOK_URL:-http://localhost:5678/}"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - cognitwin-net
+
   # ── MongoDB ──────────────────────────────────────────────────────────────
   mongodb:
     image: mongo:7
@@ -337,3 +390,4 @@ volumes:
   librechat_agile_logs:
   librechat_hr_images:
   librechat_hr_logs:
+  n8n_data:

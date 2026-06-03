@@ -308,6 +308,30 @@ def build_recruitment_context() -> str:
     return "\n".join(lines)
 
 
+def build_policy_context() -> str:
+    """
+    Sanitized ontology context for conversational / policy LLM prompts.
+
+    Returns only Turkish stage labels — no internal action codes, no automation
+    action names, no arrows.  This prevents Llama from echoing internal code
+    identifiers (cv_analyze, outreach_draft, …) into user-facing policy answers.
+
+    Returns "" when the ontology is unavailable so the LLM answers from
+    general best-practice knowledge without any ontology grounding.
+    """
+    if load_hr_graph() is None:
+        return ""
+
+    stages = valid_process_stages()
+    if not stages:
+        return ""
+
+    lines = ["Sürecimizde yer alan işe alım aşamaları:"]
+    for label in sorted(stages.values()):
+        lines.append(f"- {label}")
+    return "\n".join(lines)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  Test hook
 # ─────────────────────────────────────────────────────────────────────────────
