@@ -261,6 +261,7 @@
     .ev-dot.dev    { background: var(--dev);        }
     .ev-dot.gate   { background: var(--done);       }
     .ev-dot.system { background: var(--text-faint); }
+    .ev-dot.system.dod { background: var(--done); box-shadow: 0 0 0 1px rgba(122,217,122,.4); }
     .ev-dot.ceremony { background: var(--bg); border-color: var(--accent);
       box-shadow: 0 0 0 2px rgba(212,255,58,.18); }
     .ev-content { min-width: 0; }
@@ -2459,6 +2460,8 @@ function makeTaskCard(t) {
   const srcBadge = src && src !== 'inferred'
     ? `<span class="src-badge" style="font-size:10px;padding:1px 5px;border-radius:3px;background:${src==='user_goal'?'#1a3a2a':'#2a2a3a'};color:${src==='user_goal'?'#5fd49a':'#9b8fd4'};margin-left:4px;">${src.replace('_',' ')}</span>`
     : '';
+  // DoD badge label: "pass" = Definition of Done met
+  const gateLabel = gate === 'pass' ? 'DoD ✓' : gate === 'fail' ? 'DoD ✗' : gate;
   let detailHtml = '';
   const details = Array.isArray(t.gate_detail) ? t.gate_detail : [];
   if (details.length) {
@@ -2478,7 +2481,7 @@ function makeTaskCard(t) {
     <div class="task-title">${esc(t.title)}</div>
     <div class="task-foot">
       <span class="prio ${prio}">${prio}</span>
-      <span class="gate-badge ${gate}">${gate}</span>
+      <span class="gate-badge ${gate}">${gateLabel}</span>
     </div>
     ${detailHtml}`;
   return div;
@@ -2499,11 +2502,18 @@ function deriveAgentStates(board) {
   }
   if (phase === 'planning') {
     setAgent('po',  'thinking', 'Decomposing product goal into user stories…');
-    setAgent('sm',  'idle',     'Awaiting backlog');
-    setAgent('dev', 'idle',     'Awaiting sprint plan');
+    // SM transitions from idle → talking once sprint planning check starts
+    const smHasEvents = Object.values(state.boardTasks).length > 0 ||
+      document.getElementById('sm-events').textContent !== '0';
+    if (smHasEvents) {
+      setAgent('sm', 'talking', 'Reviewing Sprint Backlog readiness…');
+    } else {
+      setAgent('sm', 'idle', 'Awaiting backlog');
+    }
+    setAgent('dev', 'idle', 'Awaiting sprint plan');
   } else if (phase === 'executing') {
-    setAgent('po',  'idle',    'Backlog ready.');
-    setAgent('sm',  'working', 'Managing sprint, tracking blockers.');
+    setAgent('po',  'idle',    'Backlog ready — reviewing task outputs.');
+    setAgent('sm',  'working', 'Monitoring sprint health, tracking blockers.');
     setAgent('dev', 'working', 'Implementing sprint tasks…');
   }
 }
@@ -2564,10 +2574,32 @@ function renderEvents(data) {
     const el    = document.createElement('div');
     el.className = 'event';
     const isCeremony = ev.type === 'ceremony';
-    const dotClass   = isCeremony ? 'ev-dot ceremony' : `ev-dot ${ev.agent || 'system'}`;
+    const msg = ev.message || '';
+
+    // DoD and Increment events get special green treatment
+    const isDoD = ev.agent === 'system' && (
+      msg.includes('Definition of Done achieved') ||
+      msg.includes('Increment updated')
+    );
+
+    // Gate sub-type: Artifact Readiness vs AC Validation vs general
+    const isARC = ev.agent === 'gate' && msg.startsWith('Artifact Readiness');
+    const isACV = ev.agent === 'gate' && msg.startsWith('Acceptance Criteria');
+
+    const dotClass = isCeremony ? 'ev-dot ceremony'
+                   : isDoD      ? 'ev-dot system dod'
+                   : `ev-dot ${ev.agent || 'system'}`;
     const ts = formatTs(ev.ts);
 
     if (isCeremony) {
+      // Detect SM Sprint Planning health badge
+      const healthMatch = msg.match(/Health:\s*(healthy|at_risk|critical)/i);
+      const healthBadge = healthMatch ? (() => {
+        const h = healthMatch[1].toLowerCase();
+        const color = h === 'healthy' ? '#5fd49a' : h === 'at_risk' ? '#f3a64b' : '#ef6f6f';
+        const bg    = h === 'healthy' ? '#1a3a2a' : h === 'at_risk' ? '#2a1a00' : '#2a1a1a';
+        return `<span style="display:inline-block;font-size:9px;padding:1px 6px;border-radius:3px;background:${bg};color:${color};margin-left:6px;text-transform:uppercase;letter-spacing:.06em;">${h.replace('_',' ')}</span>`;
+      })() : '';
       el.innerHTML = `
         <div class="${dotClass}"></div>
         <div class="ev-content">
@@ -2577,22 +2609,37 @@ function renderEvents(data) {
           </div>
           <div class="ev-ceremony">
             <div class="ev-ceremony-label">CEREMONY</div>
-            <div class="ev-ceremony-name">${esc(ev.message)}</div>
+            <div class="ev-ceremony-name">${esc(msg)}${healthBadge}</div>
           </div>
         </div>`;
     } else {
-      const authorLabel = { po: 'Product Owner Agent', sm: 'Scrum Master Agent',
-                            dev: 'Developer Agent', gate: 'Gate Validator',
-                            system: 'System' }[ev.agent] || ev.agent;
-      const isDim = ev.agent === 'system';
+      const LABELS = {
+        po: 'Product Owner Agent', sm: 'Scrum Master Agent',
+        dev: 'Developer Agent',    gate: 'Gate Validator',
+        system: isDoD ? 'Definition of Done' : 'System',
+      };
+      const authorLabel = LABELS[ev.agent] || ev.agent;
+
+      // Gate sub-label chips
+      let gateChip = '';
+      if (isARC) gateChip = '<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:#1a2a3a;color:#5db8ff;margin-left:5px;">ARC</span>';
+      if (isACV) gateChip = '<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:#1a3a2a;color:#5fd49a;margin-left:5px;">AC</span>';
+
+      const textColor = isDoD ? 'style="color:var(--done);"'
+                      : ev.agent === 'system' ? 'class="ev-text dim"'
+                      : 'class="ev-text"';
+      const textTag = isDoD
+        ? `<div class="ev-text" style="color:var(--done);font-weight:600;">${esc(msg)}</div>`
+        : `<div class="ev-text${ev.agent === 'system' ? ' dim' : ''}">${esc(msg)}</div>`;
+
       el.innerHTML = `
         <div class="${dotClass}"></div>
         <div class="ev-content">
           <div class="ev-meta">
-            <span class="ev-author ${ev.agent || 'system'}">${esc(authorLabel)}</span>
+            <span class="ev-author ${isDoD ? 'gate' : ev.agent || 'system'}">${esc(authorLabel)}${gateChip}</span>
             <span class="ev-time">${ts}</span>
           </div>
-          <div class="ev-text${isDim ? ' dim' : ''}">${esc(ev.message)}</div>
+          ${textTag}
         </div>`;
     }
     body.appendChild(el);
@@ -3178,6 +3225,16 @@ async function synthesizeReview() {
     );
     renderMergedNotes(data.merged_notes);
     renderNextSprintNotes(data.next_sprint_notes);
+
+    // Show requeue notification when carry-over items are automatically returned to backlog
+    const requeued = data.requeued_items || 0;
+    if (requeued > 0) {
+      const notif = document.createElement('div');
+      notif.style.cssText = 'margin-top:10px;padding:8px 12px;background:rgba(93,184,255,.08);border:1px solid rgba(93,184,255,.25);border-radius:5px;font-size:11px;color:#5db8ff;';
+      notif.textContent = `↩ ${requeued} carry-over item${requeued > 1 ? 's' : ''} automatically returned to Product Backlog.`;
+      const notesSection = document.querySelector('[data-section="next-sprint-notes"]');
+      if (notesSection) notesSection.appendChild(notif);
+    }
   } catch (err) {
     _showInlineErr('synthesizeError', err.endpoint || 'sprint-review/synthesize', err.status || 0, err.message || err);
   } finally {

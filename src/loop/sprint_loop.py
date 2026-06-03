@@ -79,9 +79,11 @@ from src.agents.composer_orchestrator import (
     MAX_REROUTE_PER_TASK,
 )
 from src.agents.po_llm_agent import POLLMAgent
+from src.agents.scrum_master_agent import ScrumMasterAgent
 from src.core.schemas import AgentTask, AgentRole
 from src.gates.evaluator import evaluate_all_gates
 from src.gates.gate_result import build_gate_result
+from src.gates.artifact_readiness import check_artifact_readiness
 from src.loop.sprint_compliance import validate_sprint_compliance
 from src.memory.sprint_memory_store import SprintMemoryStore
 from src.pipeline.scrum_team.sprint_state_store import SprintStateStore
@@ -238,16 +240,22 @@ def _persist_and_build_result(
     memory_store:     SprintMemoryStore,
     prefix:           str = "",
     agile_compliance: dict | None = None,
+    sprint_goal:      str = "",
+    sm_risks:         list[str] | None = None,
+    po_decisions:     list[dict] | None = None,
 ) -> SprintResult:
     avg_conf = round(sum(conf_scores) / len(conf_scores), 2) if conf_scores else 0.0
 
     memory_store.append_sprint({
         "sprint_id":         sprint_id,
         "goal":              goal,
+        "sprint_goal":       sprint_goal,
         "completed_stories": completed,
         "blocked_stories":   blocked,
         "avg_confidence":    avg_conf,
         "step_count":        steps,
+        "risks":             sm_risks or [],
+        "decisions":         po_decisions or [],
     })
 
     summary = _format_summary(goal, completed, blocked, avg_conf, steps, prefix=prefix)
@@ -319,6 +327,8 @@ def run_sprint(
     completed_stories: list[dict[str, Any]] = []
     blocked_stories:   list[dict[str, Any]] = []
     conf_scores:       list[float]          = []
+    _sm_plan:    dict  = {"ready": [], "needs_refinement": [], "risks": [], "health_baseline": "healthy"}
+    _po_decisions: list[dict] = []
 
     logger.info("sprint_loop: ── START sprint=%s goal=%r", sprint_id, goal[:60])
     _emit("system", "status", f"Sprint started — goal: {goal[:120]}")
@@ -418,7 +428,10 @@ def run_sprint(
             _emit("po", "action", f"Story rejected (out of scope): {story_data.get('title', '?')[:60]}")
             continue  # do not execute; do not count as a planning step
         story_ids.append(sid)
-        _emit("po", "action", f"Backlog: [{sid}] {story_data.get('title', 'Untitled')[:70]}")
+        _emit("po", "action",
+              f"Backlog: [{sid}] {story_data.get('title', 'Untitled')[:70]}"
+              f" — {str(story_data.get('priority', 'medium')).upper()}"
+              f" | {story_data.get('story_points', '?')} pts")
         step_count += 1
 
     logger.info("sprint_loop: PLAN done — %d in-scope stories queued (step=%d)", len(story_ids), step_count)
@@ -442,6 +455,26 @@ def run_sprint(
         # Prepend so roadmap-targeted work runs first, then any new stories
         seen = set(targeted_story_ids)
         story_ids = targeted_story_ids + [sid for sid in story_ids if sid not in seen]
+
+    # ─────────────────────────────────────────────────────────────────
+    #  PHASE 2.5 — SM SPRINT PLANNING
+    #  SM inspects backlog readiness and emits health baseline.
+    #  SM does NOT modify stories, priorities, or AC — read-only.
+    # ─────────────────────────────────────────────────────────────────
+    _emit("sm", "ceremony", "Sprint Planning — Scrum Master reviewing backlog readiness")
+    _sm_agent = ScrumMasterAgent(state_store)
+    _sm_plan  = _sm_agent.sprint_planning_check(story_ids, state_store)
+    for _risk in _sm_plan.get("risks", []):
+        _emit("sm", "thought", f"Risk detected: {_risk}")
+    _emit(
+        "sm", "ceremony",
+        f"Sprint Backlog ready — {len(_sm_plan['ready'])} story/stories"
+        f" | Health: {_sm_plan['health_baseline']}"
+    )
+    logger.info(
+        "sprint_loop: SM PLANNING — ready=%d needs_refinement=%d health=%s",
+        len(_sm_plan["ready"]), len(_sm_plan["needs_refinement"]), _sm_plan["health_baseline"],
+    )
 
     # ─────────────────────────────────────────────────────────────────
     #  PHASE 3 — EXECUTE
@@ -476,8 +509,8 @@ def run_sprint(
         state_store.assign_task(task_id, "developer-default")
         state_store.start_task(task_id)
         step_count += 1
-        _emit("sm", "action", f"Task {task_id} assigned — Developer starting work", task_id)
-        _emit("dev", "thought", f"Working on [{task_id}]: {story_title[:70]}", task_id)
+        _emit("dev", "action", f"Task {task_id} selected — Developer starting work", task_id)
+        _emit("dev", "thought", f"Work Strategy for [{task_id}]: {story_title[:60]}", task_id)
 
         dev_query      = _build_dev_query(story, task_id)
         sprint_context = state_store.read_context_block()
@@ -524,15 +557,77 @@ def run_sprint(
             )
 
             if gate_report["conjunction"]:
-                _emit("gate", "gate", f"All gates passed for {task_id}", task_id)
-                # All gates passed — mark AC validated so complete_task allows done
-                if story and story.get("acceptance_criteria"):
-                    state_store.mark_ac_validated(task_id)
+                # ── STEP: Artifact Readiness Check (CogniTwin quality) ────
+                _arc_ready, _arc_failures = check_artifact_readiness(response.draft, gate_report)
+                if not _arc_ready:
+                    _emit("gate", "gate",
+                          f"Artifact Readiness: NOT READY for {task_id}"
+                          f" — {', '.join(_arc_failures)}", task_id)
+                    if reroute_count >= MAX_REROUTE_PER_TASK:
+                        state_store.block_task(task_id, f"Artifact Readiness failed: {', '.join(_arc_failures)}")
+                        blocked_stories.append({
+                            "story_id": story_id,
+                            "task_id":  task_id,
+                            "title":    story_title,
+                            "reason":   f"Artifact Readiness failed: {', '.join(_arc_failures)}",
+                        })
+                        break
+                    reroute_count += 1
+                    step_count    += 1
+                    try:
+                        state_store.set_retry_count(task_id, reroute_count)
+                    except Exception:
+                        pass
+                    dev_query += f"\n[ARTIFACT READINESS FAILED — {', '.join(_arc_failures)}]: Ensure output is complete."
+                    continue
+                _emit("gate", "gate", f"Artifact Readiness: READY for {task_id}", task_id)
 
-                # Gate passed.
+                # ── STEP: Acceptance Criteria Validation (C8 — separate) ──
+                # _c8_info is None when C8 was not evaluated (not in gate policy for this role).
+                _c8_info = gate_report.get("gates", {}).get("C8")
+                _story_ac = story.get("acceptance_criteria", []) if story else []
+                if not _story_ac:
+                    _emit("gate", "gate",
+                          f"Acceptance Criteria: SKIPPED (no AC defined) for {task_id}", task_id)
+                elif _c8_info is None:
+                    # C8 not evaluated — cannot determine AC coverage; skip validation.
+                    _emit("gate", "gate",
+                          f"Acceptance Criteria: SKIPPED (C8 not in gate report) for {task_id}",
+                          task_id)
+                elif _c8_info.get("pass"):
+                    state_store.mark_ac_validated(task_id)
+                    _emit("gate", "gate",
+                          f"Acceptance Criteria: PASSED for {task_id}", task_id)
+                else:
+                    _ac_evidence = (_c8_info.get("evidence") or "")[:80]
+                    _emit("gate", "gate",
+                          f"Acceptance Criteria: FAILED for {task_id} — {_ac_evidence}",
+                          task_id)
+                    if reroute_count >= MAX_REROUTE_PER_TASK:
+                        state_store.block_task(task_id, f"AC validation failed: {_ac_evidence}")
+                        blocked_stories.append({
+                            "story_id": story_id,
+                            "task_id":  task_id,
+                            "title":    story_title,
+                            "reason":   f"AC validation failed: {_ac_evidence}",
+                        })
+                        break
+                    reroute_count += 1
+                    step_count    += 1
+                    try:
+                        state_store.set_retry_count(task_id, reroute_count)
+                    except Exception:
+                        pass
+                    dev_query += f"\n[AC FAILED — {_ac_evidence}]: Address all acceptance criteria."
+                    logger.info("sprint_loop: AC failed story=%s reroute=%d", story_id, reroute_count)
+                    continue
+
+                # ── Gate + ARC + AC all clear ──────────────────────────────
                 if _HUMAN_TASK_REVIEW_MODE:
-                    # Debug / experiment mode: route to Human Supervisor.
-                    _emit("po", "thought", f"Task {task_id} passed gates — awaiting Human Supervisor review [debug mode]", task_id)
+                    # Debug mode: route to Human Supervisor.
+                    _emit("po", "thought",
+                          f"Task {task_id} passed gates — awaiting Human Supervisor review [debug mode]",
+                          task_id)
                     conf_scores.append(conf)
                     task_completed = True
                     final_result   = response.draft
@@ -543,21 +638,32 @@ def run_sprint(
                 _agent_review_result = po_agent.review_story(
                     story               = story or {},
                     task_output         = response.draft,
-                    acceptance_criteria = story.get("acceptance_criteria", []) if story else [],
+                    acceptance_criteria = _story_ac,
                     sprint_goal         = state_store.get_sprint_goal(),
                 )
                 review = _agent_review_result
                 if review.get("accepted"):
                     _emit("po", "action", f"Product Owner Agent accepted {task_id}", task_id)
+                    _po_decisions.append({
+                        "task_id":  task_id,
+                        "decision": "accepted",
+                        "reason":   review.get("reason", ""),
+                    })
                     conf_scores.append(conf)
                     task_completed = True
                     final_result   = response.draft
                     break
 
                 # PO rejected — route back to Developer with the rejection reason.
-                _emit("po", "action", f"Product Owner Agent rejected {task_id}: {review.get('reason', 'AC not met')[:80]}", task_id)
+                _emit("po", "action",
+                      f"Product Owner Agent rejected {task_id}: {review.get('reason', 'AC not met')[:80]}",
+                      task_id)
+                _po_decisions.append({
+                    "task_id":  task_id,
+                    "decision": "rejected",
+                    "reason":   review.get("reason", ""),
+                })
                 if reroute_count >= MAX_REROUTE_PER_TASK:
-                    # Budget exhausted — treat as escalation
                     if story_id:
                         state_store.reject_story(story_id, review.get("reason", "")[:200])
                     state_store.block_task(task_id, f"PO rejected: {review.get('reason', '')[:150]}")
@@ -715,7 +821,29 @@ def run_sprint(
                             confidence       = _rev.get("confidence", 1.0),
                             missing_criteria = _rev.get("missing_criteria", []),
                         )
-                        state_store.add_to_increment(task_id)
+                        # ── Definition of Done Check (Scrum commitment) ──
+                        # DoD = gates_passed (C1-C7) AND ac_validated AND po_accepted
+                        _task_snap = next(
+                            (t for t in state_store.load().get("tasks", []) if t.get("id") == task_id),
+                            {},
+                        )
+                        _dod_passed = (
+                            _task_snap.get("status") == "done"
+                            and _task_snap.get("ac_validated", False)
+                            and _task_snap.get("po_status") in (
+                                "accepted", "agent_accepted", "human_accepted"
+                            )
+                        )
+                        if _dod_passed:
+                            _emit("system", "status",
+                                  f"Definition of Done achieved for {task_id}", task_id)
+                            state_store.add_to_increment(task_id)
+                            _emit("system", "status",
+                                  f"Increment updated — {task_id} added", task_id)
+                        else:
+                            _emit("system", "status",
+                                  f"Definition of Done not satisfied for {task_id}"
+                                  " — not added to Increment", task_id)
                     completed_stories.append({
                         "story_id": story_id,
                         "task_id":  task_id,
@@ -826,4 +954,7 @@ def run_sprint(
         sprint_id, goal, completed_stories, blocked_stories,
         step_count, conf_scores, memory_store,
         agile_compliance=compliance,
+        sprint_goal=str(state_store.get_sprint_goal() or ""),
+        sm_risks=_sm_plan.get("risks", []),
+        po_decisions=_po_decisions,
     )

@@ -402,8 +402,10 @@ def evaluate_all_gates(
     gates.update(_gate_dispatch)
 
     structured = {k: {"pass": v[0], "evidence": v[1]} for k, v in gates.items()}
+    # C8 is surfaced as a separate Acceptance Criteria Validation step in sprint_loop.
+    # It is evaluated and included in the report but does NOT block the gate conjunction.
     return {
-        "conjunction": all(v[0] for v in gates.values()),
+        "conjunction": all(v[0] for k, v in gates.items() if k != "C8"),
         "gates": structured,
         "role": agent_role,
         "active_gates": list(gates.keys()),

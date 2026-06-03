@@ -1028,10 +1028,28 @@ async def post_synthesize_review(sprint_id: str, request: Request):
     next_notes = propose_next_sprint(system, backlog_items, last_goal=entry.get("goal", ""))
     sprint_review_store.set_next_sprint_notes(sprint_id, next_notes)
 
+    # Automatically requeue carry-over items back to the Product Backlog.
+    carry_over_ids = next_notes.get("carry_over_item_ids", [])
+    requeued = 0
+    if carry_over_ids and project_id:
+        try:
+            requeued = product_backlog_store.requeue_items(project_id, carry_over_ids)
+            if requeued:
+                registry.append_event(
+                    sprint_id, "po", "action",
+                    f"Sprint Review: {requeued} carry-over item(s) returned to Product Backlog",
+                )
+                sprint_index.update_entry(sprint_id, {
+                    "latest_event": f"Sprint Review synthesized — {requeued} carry-over item(s) requeued",
+                })
+        except Exception as exc:
+            logger.warning("post_synthesize_review: requeue_items failed for %s: %s", project_id, exc)
+
     return {
         "ok":                 True,
         "merged_notes":       merged_notes,
         "next_sprint_notes":  next_notes,
+        "requeued_items":     requeued,
     }
 
 
