@@ -159,6 +159,49 @@
     .phase-step.ps-review .ps-ic { background:rgba(255,138,61,.12); border-color:var(--po); color:var(--po); }
     .phase-step.ps-review .ps-lbl { color:var(--po); font-weight:700; }
 
+    /* ── Evidence Panels ─────────────────────────────────────────── */
+    .phase-step { flex-wrap: wrap; cursor: default; }
+    .phase-step.has-evidence { cursor: pointer; }
+    .phase-step.has-evidence:hover { background: rgba(255,255,255,.03); }
+
+    .ps-expand {
+      margin-left: auto; font-size: 11px; color: var(--text-faint);
+      transition: transform .2s; flex: none; line-height: 1;
+      padding: 0 3px; user-select: none;
+    }
+    .phase-step.ev-open .ps-expand { transform: rotate(90deg); color: var(--accent); }
+
+    .ps-evidence {
+      display: none; width: 100%; margin-top: 6px;
+      padding: 8px 10px; border-radius: 6px;
+      background: var(--bg-elev-2); border: 1px solid var(--border);
+      font-size: 10.5px; line-height: 1.55;
+    }
+    .phase-step.ev-open .ps-evidence { display: block; }
+
+    .ev-label {
+      font-size: 9px; text-transform: uppercase; letter-spacing: .1em;
+      color: var(--text-faint); font-weight: 700; margin-bottom: 5px;
+    }
+    .ev-text { color: var(--text-dim); margin-bottom: 3px; }
+    .ev-item {
+      display: flex; align-items: baseline; gap: 6px;
+      padding: 4px 0; border-bottom: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+    .ev-item:last-child { border-bottom: 0; }
+    .ev-tag {
+      font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700;
+      padding: 1px 5px; border-radius: 3px; flex: none;
+      background: rgba(122,217,122,.1); color: var(--done);
+    }
+    .ev-tag.prio-high { background: rgba(255,93,93,.1); color: var(--danger); }
+    .ev-tag.prio-medium { background: rgba(255,138,61,.1); color: var(--po); }
+    .ev-tag.prio-low { background: rgba(93,184,255,.1); color: var(--sm); }
+    .ev-tag.id { background: rgba(72,82,120,.3); color: var(--text-dim); }
+    .ev-ac { font-size: 10px; color: var(--text-faint); margin-top: 2px; padding-left: 4px; border-left: 2px solid var(--border); }
+    .ev-pts { margin-left: auto; font-size: 9.5px; color: var(--text-faint); font-weight: 700; flex: none; }
+
     @keyframes glow-step {
       0%,100% { box-shadow:0 0 0 3px rgba(212,255,58,.2); }
       50%      { box-shadow:0 0 0 6px rgba(212,255,58,.06); }
@@ -1110,13 +1153,56 @@
       <div class="phase-band">
         <div class="phase-head ph-discovery">🔍 Discovery</div>
         <ul class="phase-steps">
-          <li class="phase-step" id="ps-goal">       <span class="ps-ic" id="psi-goal">1</span><span class="ps-lbl">Goal</span></li>
-          <li class="phase-step" id="ps-po-analysis"><span class="ps-ic" id="psi-po-analysis">2</span><span class="ps-lbl">PO Analysis</span></li>
-          <li class="phase-step" id="ps-epic">       <span class="ps-ic" id="psi-epic">3</span><span class="ps-lbl">Epic</span></li>
-          <li class="phase-step" id="ps-story">      <span class="ps-ic" id="psi-story">4</span><span class="ps-lbl">Story</span></li>
-          <li class="phase-step" id="ps-ac-pre">     <span class="ps-ic" id="psi-ac-pre">5</span><span class="ps-lbl">Acceptance Criteria</span></li>
-          <li class="phase-step" id="ps-priority">   <span class="ps-ic" id="psi-priority">6</span><span class="ps-lbl">Priority</span></li>
-          <li class="phase-step" id="ps-backlog">    <span class="ps-ic" id="psi-backlog">7</span><span class="ps-lbl">Product Backlog</span></li>
+
+          <li class="phase-step" id="ps-goal" onclick="toggleEvidence('goal')">
+            <span class="ps-ic" id="psi-goal">1</span>
+            <span class="ps-lbl">Goal</span>
+            <span class="ps-expand" id="psx-goal"></span>
+            <div class="ps-evidence" id="pev-goal"></div>
+          </li>
+
+          <li class="phase-step" id="ps-po-analysis" onclick="toggleEvidence('po-analysis')">
+            <span class="ps-ic" id="psi-po-analysis">2</span>
+            <span class="ps-lbl">PO Analysis</span>
+            <span class="ps-expand" id="psx-po-analysis"></span>
+            <div class="ps-evidence" id="pev-po-analysis"></div>
+          </li>
+
+          <li class="phase-step" id="ps-epic" onclick="toggleEvidence('epic')">
+            <span class="ps-ic" id="psi-epic">3</span>
+            <span class="ps-lbl">Epic</span>
+            <span class="ps-expand" id="psx-epic"></span>
+            <div class="ps-evidence" id="pev-epic"></div>
+          </li>
+
+          <li class="phase-step" id="ps-story" onclick="toggleEvidence('story')">
+            <span class="ps-ic" id="psi-story">4</span>
+            <span class="ps-lbl">Story Generation</span>
+            <span class="ps-expand" id="psx-story"></span>
+            <div class="ps-evidence" id="pev-story"></div>
+          </li>
+
+          <li class="phase-step" id="ps-ac-pre" onclick="toggleEvidence('ac-pre')">
+            <span class="ps-ic" id="psi-ac-pre">5</span>
+            <span class="ps-lbl">Acceptance Criteria</span>
+            <span class="ps-expand" id="psx-ac-pre"></span>
+            <div class="ps-evidence" id="pev-ac-pre"></div>
+          </li>
+
+          <li class="phase-step" id="ps-priority" onclick="toggleEvidence('priority')">
+            <span class="ps-ic" id="psi-priority">6</span>
+            <span class="ps-lbl">Priority</span>
+            <span class="ps-expand" id="psx-priority"></span>
+            <div class="ps-evidence" id="pev-priority"></div>
+          </li>
+
+          <li class="phase-step" id="ps-backlog" onclick="toggleEvidence('backlog')">
+            <span class="ps-ic" id="psi-backlog">7</span>
+            <span class="ps-lbl">Product Backlog</span>
+            <span class="ps-expand" id="psx-backlog"></span>
+            <div class="ps-evidence" id="pev-backlog"></div>
+          </li>
+
         </ul>
       </div>
 
@@ -2929,6 +3015,9 @@ function renderBoard(data) {
     }
   }
 
+  // Feed board data into evidence store
+  _ingestBoardForEvidence(data);
+
   deriveAgentStates(data);
   updateLifecycle(state.phase, state._lastEvents || []);
 }
@@ -3199,12 +3288,14 @@ function renderEvents(data) {
   updatePlanningPreview(events);
 
   newEvts.forEach(ev => {
+    // Feed event into evidence store
+    _ingestEventForEvidence(ev);
+
     const msg  = ev.message || '';
     const ts   = formatTs(ev.ts);
     const agent= ev.agent || 'system';
     const isCer= ev.type === 'ceremony';
 
-    // Tag label
     const TAG_MAP = { po:'[PO]', sm:'[SM]', dev:'[DEV]', gate:'[GATE]', system:'[SYSTEM]' };
     const tag = isCer ? '[CEREMONY]' : (TAG_MAP[agent] || '[SYSTEM]');
     const cls = isCer ? 'system' : agent;
@@ -3893,6 +3984,248 @@ async function saveRetro() {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
+//  DISCOVERY EVIDENCE STORE + PANELS
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Stores artifacts as they arrive from events + board data
+const _artifacts = {
+  goal:       '',           // sprint goal text
+  po_msgs:    [],           // PO analysis event messages
+  epics:      [],           // [{name, stories_count}]
+  stories:    [],           // [{id, title, priority, points, epic}]
+  ac:         {},           // story_id → [criteria_strings]
+  backlog:    [],           // same as stories but enriched
+};
+
+function _setEvidence(stepId, html) {
+  const panel = document.getElementById('pev-' + stepId);
+  const step  = document.getElementById('ps-' + stepId);
+  const expand= document.getElementById('psx-' + stepId);
+  if (!panel) return;
+  panel.innerHTML = html;
+  if (html && step) {
+    step.classList.add('has-evidence');
+    if (expand) expand.textContent = '›';
+  }
+}
+
+function toggleEvidence(stepId) {
+  const step = document.getElementById('ps-' + stepId);
+  if (!step || !step.classList.contains('has-evidence')) return;
+  step.classList.toggle('ev-open');
+}
+
+// ── Populate individual panels ──────────────────────────────────────
+
+function _populateGoal() {
+  if (!_artifacts.goal) return;
+  _setEvidence('goal',
+    `<div class="ev-label">Product Goal</div>` +
+    `<div class="ev-text">${esc(_artifacts.goal)}</div>`
+  );
+}
+
+function _populatePOAnalysis() {
+  if (!_artifacts.po_msgs.length) return;
+  const items = _artifacts.po_msgs.slice(0, 4).map(m =>
+    `<div class="ev-item"><span class="ev-tag">PO</span>${esc(m)}</div>`
+  ).join('');
+  _setEvidence('po-analysis',
+    `<div class="ev-label">PO Agent Activity</div>${items}`
+  );
+}
+
+function _populateEpics() {
+  if (!_artifacts.epics.length) return;
+  const items = _artifacts.epics.map(e =>
+    `<div class="ev-item"><span class="ev-tag">Epic</span>${esc(e)}</div>`
+  ).join('');
+  _setEvidence('epic',
+    `<div class="ev-label">${_artifacts.epics.length} Epic(s) Generated</div>${items}`
+  );
+}
+
+function _populateStories() {
+  if (!_artifacts.stories.length) return;
+  const items = _artifacts.stories.map(s => {
+    const prioClass = s.priority === 'high' ? 'prio-high' : s.priority === 'medium' ? 'prio-medium' : 'prio-low';
+    return `<div class="ev-item">` +
+      `<span class="ev-tag id">${esc(s.id)}</span>` +
+      `${esc(s.title)}` +
+      `<span class="ev-tag ${prioClass}" style="margin-left:auto">${esc(s.priority||'med')}</span>` +
+      `</div>`;
+  }).join('');
+  _setEvidence('story',
+    `<div class="ev-label">${_artifacts.stories.length} User Story/Stories</div>${items}`
+  );
+}
+
+function _populateAC() {
+  const storyIds = Object.keys(_artifacts.ac);
+  if (!storyIds.length) return;
+  const items = storyIds.slice(0, 5).map(sid => {
+    const criteria = _artifacts.ac[sid] || [];
+    const story = _artifacts.stories.find(s => s.id === sid);
+    const title = story ? story.title : sid;
+    const acLines = criteria.slice(0, 3).map(c =>
+      `<div class="ev-ac">• ${esc(c)}</div>`
+    ).join('');
+    return `<div class="ev-item" style="flex-direction:column;align-items:flex-start;gap:3px;">` +
+      `<span style="font-size:10.5px;color:var(--text);font-weight:600;">${esc(title.slice(0,50))}</span>` +
+      acLines +
+      `</div>`;
+  }).join('');
+  _setEvidence('ac-pre',
+    `<div class="ev-label">Acceptance Criteria</div>${items}`
+  );
+}
+
+function _populatePriority() {
+  if (!_artifacts.stories.length) return;
+  const sorted = [..._artifacts.stories].sort((a, b) => {
+    const order = {high:0, medium:1, low:2};
+    return (order[a.priority]||1) - (order[b.priority]||1);
+  });
+  const items = sorted.map(s => {
+    const prioClass = s.priority === 'high' ? 'prio-high' : s.priority === 'medium' ? 'prio-medium' : 'prio-low';
+    return `<div class="ev-item">` +
+      `<span class="ev-tag ${prioClass}">${(s.priority||'med').toUpperCase()}</span>` +
+      `${esc(s.title.slice(0,42))}` +
+      `<span class="ev-pts">${s.points||'?'}pts</span>` +
+      `</div>`;
+  }).join('');
+  _setEvidence('priority',
+    `<div class="ev-label">Priority Assignment</div>${items}`
+  );
+}
+
+function _populateBacklog() {
+  if (!_artifacts.backlog.length) return;
+  const items = _artifacts.backlog.map(s => {
+    const prioClass = s.priority === 'high' ? 'prio-high' : s.priority === 'medium' ? 'prio-medium' : 'prio-low';
+    return `<div class="ev-item">` +
+      `<span class="ev-tag id">${esc(s.id)}</span>` +
+      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.title)}</span>` +
+      `<span class="ev-tag ${prioClass}">${(s.priority||'med').slice(0,1).toUpperCase()}</span>` +
+      `<span class="ev-pts">${s.points||'?'}pts</span>` +
+      `</div>`;
+  }).join('');
+  const total = _artifacts.backlog.reduce((sum, s) => sum + (s.points||0), 0);
+  _setEvidence('backlog',
+    `<div class="ev-label">${_artifacts.backlog.length} Items · ${total} pts total</div>${items}`
+  );
+}
+
+// ── Ingest data from events ─────────────────────────────────────────
+
+function _ingestEventForEvidence(ev) {
+  const msg   = ev.message || '';
+  const agent = ev.agent   || '';
+
+  // Goal
+  if (!_artifacts.goal && (msg.toLowerCase().includes('sprint started') || msg.toLowerCase().includes('analyzing product goal'))) {
+    const goal = document.getElementById('goalDisplay');
+    if (goal && goal.textContent && goal.textContent !== '—') {
+      _artifacts.goal = goal.textContent;
+      _populateGoal();
+    }
+  }
+
+  // PO Analysis events
+  if (agent === 'po' && (
+    msg.includes('Analyzing') || msg.includes('Decomposing') ||
+    msg.includes('Decomposed') || msg.includes('generating user stories')
+  )) {
+    _artifacts.po_msgs.push(msg);
+    _populatePOAnalysis();
+  }
+
+  // Epic extraction from "Decomposed into N epic(s)"
+  const epicMatch = msg.match(/decomposed into (\d+) epic/i);
+  if (epicMatch && _artifacts.epics.length === 0) {
+    const n = parseInt(epicMatch[1]);
+    // Epics are named in later backlog items; store count for now
+    _artifacts._epicCount = n;
+    // Placeholder until story epics arrive
+    _populateEpics();
+  }
+
+  // Stories from "Backlog: [S-XXX] Title — PRIORITY | N pts"
+  const backlogMatch = msg.match(/Backlog:\s*\[([^\]]+)\]\s*(.+?)\s*—\s*(HIGH|MEDIUM|LOW|high|medium|low)\s*\|\s*(\d+)\s*pts?/i);
+  if (backlogMatch) {
+    const [, id, title, prio, pts] = backlogMatch;
+    const story = { id, title: title.trim(), priority: prio.toLowerCase(), points: parseInt(pts), epic: '' };
+    // avoid duplicates
+    if (!_artifacts.stories.find(s => s.id === id)) {
+      _artifacts.stories.push(story);
+      _artifacts.backlog = [..._artifacts.stories];
+      _populateStories();
+      _populatePriority();
+      _populateBacklog();
+    }
+  }
+}
+
+// ── Ingest from board data ─────────────────────────────────────────
+
+function _ingestBoardForEvidence(data) {
+  // Goal
+  const goalText = data.sprint_goal || data.product_goal || data.goal || '';
+  if (goalText && !_artifacts.goal) {
+    _artifacts.goal = goalText;
+    _populateGoal();
+  }
+
+  // Stories + AC from board tasks
+  const tasks = data.tasks || [];
+  if (tasks.length) {
+    tasks.forEach(t => {
+      const id    = t.id || '';
+      const title = t.title || '';
+      const prio  = (t.priority || 'medium').toLowerCase();
+      const pts   = t.estimate || t.story_points || 0;
+      const ac    = t.acceptance_criteria || [];
+
+      if (id && !_artifacts.stories.find(s => s.id === id)) {
+        _artifacts.stories.push({ id, title, priority: prio, points: pts });
+      }
+      if (id && ac.length) {
+        _artifacts.ac[id] = ac.map(c => typeof c === 'string' ? c : String(c));
+      }
+    });
+    _artifacts.backlog = [..._artifacts.stories];
+    _populateStories();
+    _populateAC();
+    _populatePriority();
+    _populateBacklog();
+
+    // Derive epics from task epic fields if available
+    const epicSet = new Set();
+    tasks.forEach(t => { if (t.epic) epicSet.add(t.epic); });
+    if (epicSet.size && !_artifacts.epics.length) {
+      _artifacts.epics = [...epicSet];
+      _populateEpics();
+    }
+  }
+}
+
+// ── Reset ───────────────────────────────────────────────────────────
+
+function _resetEvidence() {
+  _artifacts.goal = ''; _artifacts.po_msgs = []; _artifacts.epics = [];
+  _artifacts.stories = []; _artifacts.ac = {}; _artifacts.backlog = [];
+  _artifacts._epicCount = 0;
+  ['goal','po-analysis','epic','story','ac-pre','priority','backlog'].forEach(id => {
+    const panel = document.getElementById('pev-' + id);
+    const step  = document.getElementById('ps-' + id);
+    const expand= document.getElementById('psx-' + id);
+    if (panel)  { panel.innerHTML = ''; }
+    if (step)   { step.classList.remove('has-evidence','ev-open'); }
+    if (expand) { expand.textContent = ''; }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
 //  REVIEW MODE CONTROLS
 // ══════════════════════════════════════════════════════════════════════════════
 
@@ -3973,6 +4306,7 @@ document.getElementById('resetBtn').onclick = () => {
   state.files = []; state.activeFile = null; state.boardTasks = {};
   state._lastEvents = [];
   state._planApproved = false;
+  _resetEvidence();
   _LC_STEPS.forEach(s => _lcSet(s, 'locked'));
   _lcSet('goal', '');
   // Reset review/active mode
