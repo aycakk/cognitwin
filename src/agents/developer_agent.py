@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 _DEV_MANIFEST = CapabilityManifest(
-    role="DeveloperAgent",
+    role="DevelopmentTeamAgent",
     intents=(
         "process",
         "build_role_packet",
@@ -56,9 +56,21 @@ class RoleBlueprint:
     validation_rules: list[str]
 
 
-class DeveloperAgent:
+class DevelopmentTeamAgent:
     """
-    Developer agent for COGNITWIN.
+    Development Team agent for COGNITWIN.
+
+    This agent currently represents the **Development Team as a composite role**,
+    combining responsibilities that in a full Scrum team would belong to:
+      - Business Analyst  (scope extraction, out-of-scope enforcement)
+      - Software Architect (role blueprints, agent spec generation)
+      - Software Developer (implementation planning, codebase query)
+      - Tester / QA        (output validation, REDO gate loop)
+
+    Future work will extract these into dedicated agents:
+      BusinessAnalystAgent, ArchitectAgent, SoftwareDeveloperAgent, TesterAgent.
+    Until then this class remains the single entry point for all Development Team
+    activity inside the autonomous sprint loop.
 
     Dual responsibility
     -------------------
@@ -673,3 +685,11 @@ class DeveloperAgent:
                 ],
             ),
         }
+
+
+# ---------------------------------------------------------------------------
+# Backward-compatibility alias
+# ---------------------------------------------------------------------------
+# Tests and external callers that import DeveloperAgent by name continue to
+# work without modification.  New code should use DevelopmentTeamAgent.
+DeveloperAgent = DevelopmentTeamAgent

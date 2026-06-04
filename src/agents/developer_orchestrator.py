@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from src.agents.developer_agent import DeveloperAgent
+from src.agents.developer_agent import DevelopmentTeamAgent
 from src.core.llm_config import DEFAULT_MODEL
 
 
@@ -27,15 +27,19 @@ _DEBUG_SCHEMA = """\
 }"""
 
 
-class DeveloperOrchestrator:
+class DevelopmentTeamOrchestrator:
     """
-    Staged orchestrator for developer-role requests (Scrum team).
+    Staged orchestrator for Development Team requests (Scrum team).
+
+    This orchestrator wraps DevelopmentTeamAgent and currently represents the
+    composite Development Team role (BA + Architect + Developer + Tester).
+    Future work will extract specialist orchestrators per sub-role.
 
     Flow (role-based — no personal footprint/profile/identity):
     1) Understand request
     2) Retrieve project context (task type, language, strategy)
     3) Retrieve ontology constraints (developer_ontology.ttl)
-    4) Generate solution (via DeveloperAgent + injected team context)
+    4) Generate solution (via DevelopmentTeamAgent + injected team context)
     5) Validate solution
     6) Return structured response
 
@@ -57,15 +61,14 @@ class DeveloperOrchestrator:
     def __init__(
         self,
         *,
-        generator: DeveloperAgent | None = None,
+        generator: DevelopmentTeamAgent | None = None,
         chat_fn: Callable[..., dict[str, Any]] | None = None,
         default_model: str = DEFAULT_MODEL,
         ontology_path: str | Path | None = None,
     ) -> None:
-        # Pass chat_fn into DeveloperAgent so its process() method can call the
-        # LLM directly.  This makes DeveloperAgent a genuine agent rather than
-        # a pure template renderer.
-        self.generator = generator or DeveloperAgent(chat_fn=chat_fn)
+        # Pass chat_fn into DevelopmentTeamAgent so its process() method can
+        # call the LLM directly.
+        self.generator = generator or DevelopmentTeamAgent(chat_fn=chat_fn)
         self.chat_fn = chat_fn
         self.default_model = default_model
 
@@ -796,3 +799,11 @@ class DeveloperOrchestrator:
                 break
         return selected
 
+
+
+# ---------------------------------------------------------------------------
+# Backward-compatibility alias
+# ---------------------------------------------------------------------------
+# Callers that import DeveloperOrchestrator by name continue to work.
+# New code should use DevelopmentTeamOrchestrator.
+DeveloperOrchestrator = DevelopmentTeamOrchestrator

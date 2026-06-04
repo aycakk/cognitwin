@@ -8,10 +8,10 @@ Rules
   It is applied at the API Gateway layer (openai_routes.py / pipeline.py)
   before any agent sees the input. It is not a post-generation quality gate.
 
-- C2 (memory grounding) does not apply to DeveloperAgent because the developer
-  path uses injected codebase/sprint context, not student academic memory.
-  Removing it from the DeveloperAgent list replaces the old `exempt=True` flag
-  that was hardcoded inside the gate evaluator.
+- C2 (memory grounding) does not apply to DevelopmentTeamAgent because the
+  development-team path uses injected codebase/sprint context, not student
+  academic memory.  C2_DEV is the development-team-specific variant.
+  "DeveloperAgent" is kept as a backward-compatible alias for the same gates.
 
 - ScrumMasterAgent runs only C4 (hallucination) because it produces
   deterministic rule-based output.  All other content gates are irrelevant
@@ -28,6 +28,20 @@ Add an entry to GATE_POLICY.  The evaluator will handle it automatically.
 """
 
 from __future__ import annotations
+
+# Shared gate list for the Development Team role.
+# Referenced by both "DevelopmentTeamAgent" (primary) and "DeveloperAgent" (alias).
+_DEV_TEAM_GATES: list[str] = [
+    # C2 (academic memory grounding) intentionally omitted.
+    # C2_DEV is the development-team-specific variant: checks grounding
+    # against injected codebase + sprint context instead.
+    "C2_DEV",  # codebase/sprint grounding
+    "C3",      # ontology compliance
+    "C4",      # hallucination markers
+    "C5",      # role-permission boundary
+    "C8",      # acceptance criteria coverage (PASS when no AC defined)
+    "A1",      # REDO cycle audit
+]
 
 # role identifier → ordered list of gate IDs to evaluate
 GATE_POLICY: dict[str, list[str]] = {
@@ -58,17 +72,14 @@ GATE_POLICY: dict[str, list[str]] = {
         "C7",
         "A1",
     ],
-    "DeveloperAgent": [
-        # C2 (academic memory grounding) intentionally omitted.
-        # C2_DEV is the developer-specific variant: checks grounding
-        # against injected codebase + sprint context instead.
-        "C2_DEV",  # developer codebase/sprint grounding
-        "C3",      # ontology compliance still applies
-        "C4",      # hallucination markers
-        "C5",      # role-permission boundary
-        "C8",      # acceptance criteria coverage (PASS when no AC defined)
-        "A1",      # REDO cycle audit
-    ],
+    # Primary name for the composite Development Team role.
+    # This agent currently combines BA + Architect + Developer + Tester responsibilities.
+    # Future work will extract specialist sub-agents with their own gate policies.
+    "DevelopmentTeamAgent": _DEV_TEAM_GATES,
+    # Backward-compatible alias — kept so existing call sites using the old
+    # string literal "DeveloperAgent" continue to resolve the correct gate set.
+    # Do not add new code that references "DeveloperAgent" — use "DevelopmentTeamAgent".
+    "DeveloperAgent": _DEV_TEAM_GATES,
     "ScrumMasterAgent": [
         # Rule-based deterministic agent — only hallucination guard needed.
         "C4",

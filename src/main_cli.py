@@ -39,9 +39,12 @@ VALID_ROLES = list(ONTOLOGY_AGENT_ROLES.keys())
 
 # Maps CLI role names to model strings that the router recognises.
 _ROLE_TO_MODEL: dict[str, str] = {
-    "DeveloperAgent":   "cognitwin-developer",
-    "ScrumMasterAgent": "cognitwin-scrum",
-    "StudentAgent":     DEFAULT_MODEL,
+    # Primary name — routes to the same development team pipeline.
+    "DevelopmentTeamAgent": "cognitwin-developer",
+    # Backward-compatible alias.
+    "DeveloperAgent":        "cognitwin-developer",
+    "ScrumMasterAgent":      "cognitwin-scrum",
+    "StudentAgent":          DEFAULT_MODEL,
 }
 
 

@@ -544,7 +544,7 @@ def run_sprint(
                 response.draft,
                 "",       # no academic vector context on developer path
                 True,     # is_empty=True (C2 uses academic namespace, not active here)
-                "DeveloperAgent",
+                AgentRole.DEVELOPMENT_TEAM.value,
                 response.redo_log,
                 codebase_context=sprint_context,
                 acceptance_criteria=story.get("acceptance_criteria", []) if story else [],
