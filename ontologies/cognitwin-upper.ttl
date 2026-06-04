@@ -310,6 +310,32 @@ owl:topObjectProperty rdfs:domain :Person ;
 :Task rdf:type owl:Class .
 
 
+###  http://cognitwin.org/upper#Role
+:Role rdf:type owl:Class ;
+      rdfs:comment "Bir organizasyon veya süreç içinde bir kişinin üstlendiği soyut rol tanımı." .
+
+
+###  http://cognitwin.org/upper#WorkItem
+:WorkItem rdf:type owl:Class ;
+          rdfs:comment "Bir iş akışında izlenen atomik veya bileşik iş birimi (user story, bug, task, spike vb.)." .
+
+
+###  http://cognitwin.org/upper#Project
+:Project rdf:type owl:Class ;
+         rdfs:comment "Belirli bir hedefe yönelik, zaman sınırlı ve kaynak kısıtlı çalışma grubu." .
+
+
+###  http://cognitwin.org/upper#Event
+:Event rdf:type owl:Class ;
+       rdfs:subClassOf :Activity ;
+       rdfs:comment "Zaman sınırlı, belirli bir tetikleyiciye veya takvime bağlı aktivite (Sprint, seramoni, toplantı vb.)." .
+
+
+###  http://cognitwin.org/upper#Risk
+:Risk rdf:type owl:Class ;
+      rdfs:comment "Proje veya sprint hedefini olumsuz etkileyebilecek belirsiz olay veya koşul." .
+
+
 ###  http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/Time
 :Time rdf:type owl:Class .
 

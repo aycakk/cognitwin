@@ -1,0 +1,244 @@
+@prefix test:  <http://cognitwin.org/tester#> .
+@prefix dev:   <http://cognitwin.org/software_developer#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/tester#> .
+
+<http://cognitwin.org/tester> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/software_developer> ;
+    rdfs:comment "CogniTwin Tester Ontology — test süreçleri ve traceability zincirinde SourceCode → TestCase → TestResult → ValidationReport halkası. AcceptanceCriteria agile_core'dan gelir (product_owner import YOK)." .
+
+
+#################################################################
+#    Object Properties — Traceability
+#################################################################
+
+test:tests rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf test:testedBy ;
+    rdfs:domain test:TestCase ;
+    rdfs:range dev:SourceCode ;
+    rdfs:comment "TestCase'in doğruladığı kaynak kod modülü. SourceCode → TestCase traceability bağlantısı." .
+
+test:testedBy rdf:type owl:ObjectProperty ;
+    owl:inverseOf test:tests ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range test:TestCase ;
+    rdfs:comment "SourceCode'u doğrulayan TestCase. test:tests'in tersi." .
+
+test:verifiesStory rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:TestCase ;
+    rdfs:range agile:UserStory ;
+    rdfs:comment "TestCase'in doğruladığı UserStory." .
+
+test:verifiesCriteria rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:TestCase ;
+    rdfs:range agile:AcceptanceCriteria ;
+    rdfs:comment "TestCase'in hangi AcceptanceCriteria'yı doğruladığı. Range: agile:AcceptanceCriteria (agile_core'dan, product_owner'dan değil)." .
+
+test:hasResult rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf test:resultOf ;
+    rdfs:domain test:TestCase ;
+    rdfs:range test:TestResult ;
+    rdfs:comment "TestCase'in en son çalıştırma sonucu. TestCase → TestResult traceability bağlantısı." .
+
+test:resultOf rdf:type owl:ObjectProperty ;
+    owl:inverseOf test:hasResult ;
+    rdfs:domain test:TestResult ;
+    rdfs:range test:TestCase ;
+    rdfs:comment "TestResult'ı üreten TestCase. test:hasResult'ın tersi." .
+
+test:containsCase rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf test:caseInSuite ;
+    rdfs:domain test:TestSuite ;
+    rdfs:range test:TestCase ;
+    rdfs:comment "TestSuite'in içerdiği TestCase'ler." .
+
+test:caseInSuite rdf:type owl:ObjectProperty ;
+    owl:inverseOf test:containsCase ;
+    rdfs:domain test:TestCase ;
+    rdfs:range test:TestSuite ;
+    rdfs:comment "TestCase'in ait olduğu TestSuite. test:containsCase'in tersi." .
+
+test:reportsDefect rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:TestResult ;
+    rdfs:range test:DefectReport ;
+    rdfs:comment "Başarısız TestResult'ın oluşturduğu hata raporu." .
+
+test:defectTracedTo rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:DefectReport ;
+    rdfs:range dev:SourceCode ;
+    rdfs:comment "Hatanın tespit edildiği kaynak kod modülü." .
+
+test:validatesIncrement rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:TestSuite ;
+    rdfs:range agile:Increment ;
+    rdfs:comment "TestSuite'in doğruladığı sprint Increment'i." .
+
+test:summarizedIn rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:TestSuite ;
+    rdfs:range test:ValidationReport ;
+    rdfs:comment "TestSuite çalıştırma özeti ValidationReport'ta belgelenir." .
+
+###  test:reportedIn — TestResult bir ValidationReport'ta raporlanır (P0 fix: TestResult → ValidationReport)
+test:reportedIn rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:TestResult ;
+    rdfs:range test:ValidationReport ;
+    rdfs:comment "TestResult'ın dahil edildiği ValidationReport. Traceability zincirinde TestResult → ValidationReport halkası. P0 fix." .
+
+###  test:approvesIncrement — ValidationReport bir Increment'i onaylar (P0 fix: ValidationReport → Increment)
+test:approvesIncrement rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain test:ValidationReport ;
+    rdfs:range agile:Increment ;
+    rdfs:comment "Doğrulama raporunun onayladığı sprint Increment'i. Traceability zincirinde ValidationReport → Increment halkası. P0 fix." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+test:testCaseId rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestCase ;
+    rdfs:range xsd:string ;
+    rdfs:comment "TestCase'in benzersiz kimliği (örn. TC-001)." .
+
+test:testCaseTitle rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestCase ;
+    rdfs:range xsd:string ;
+    rdfs:comment "TestCase'in kısa, okunabilir başlığı." .
+
+test:testType rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestCase ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Test tipi: unit | integration | system | acceptance | regression | performance." .
+
+test:givenWhenThen rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestCase ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Given-When-Then formatında test senaryosu." .
+
+test:resultOutcome rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestResult ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Test sonucu: passed | failed | skipped | error." .
+
+test:executedAt rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestResult ;
+    rdfs:range xsd:dateTime ;
+    rdfs:comment "TestCase'in çalıştırıldığı tarih ve saat." .
+
+test:durationMs rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestResult ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Testin tamamlanma süresi (milisaniye)." .
+
+test:defectSeverity rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:DefectReport ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Hata şiddeti: critical | major | minor | trivial." .
+
+test:defectDescription rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:DefectReport ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Hatanın nasıl oluştuğunu ve beklenen davranışı açıklayan metin." .
+
+test:passRate rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:TestSuite ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "TestSuite içindeki başarılı TestCase oranı (0.0–1.0)." .
+
+test:reportSummary rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:ValidationReport ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Doğrulama raporunun yönetici özeti." .
+
+test:totalTestCount rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain test:ValidationReport ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Toplam çalıştırılan test sayısı." .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+test:TestCase rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Bir SourceCode modülünü veya UserStory'yi doğrulamak için tanımlanmış test senaryosu. Traceability: SourceCode → TestCase → TestResult." .
+
+test:TestResult rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "Bir TestCase'in belirli bir çalıştırmadaki sonucu (passed/failed). Traceability: TestCase → TestResult." .
+
+test:TestSuite rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "İlişkili TestCase'lerin mantıksal grubu. Sprint Increment'ini bütünüyle doğrulamak için kullanılır." .
+
+test:ValidationReport rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Bir TestSuite çalıştırmasının sonuçlarını özetleyen doğrulama raporu. Traceability zincirini TestResult → Increment öncesinde kapatır." .
+
+test:DefectReport rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Başarısız test sonucunda oluşturulan hata kaydı. SourceCode'a izlenebilir." .
+
+
+#################################################################
+#    Named Individuals — test types
+#################################################################
+
+test:UnitTest rdf:type owl:NamedIndividual ;
+    test:testType "unit" ;
+    rdfs:comment "Tek bir fonksiyon veya sınıfı izole ederek test eden birim testi." .
+
+test:IntegrationTest rdf:type owl:NamedIndividual ;
+    test:testType "integration" ;
+    rdfs:comment "Birden fazla bileşenin birlikte çalışmasını test eden entegrasyon testi." .
+
+test:AcceptanceTest rdf:type owl:NamedIndividual ;
+    test:testType "acceptance" ;
+    rdfs:comment "agile:AcceptanceCriteria'yı doğrulayan kabul testi." .
+
+test:RegressionTest rdf:type owl:NamedIndividual ;
+    test:testType "regression" ;
+    rdfs:comment "Yeni değişikliklerin mevcut özellikleri bozmadığını doğrulayan regresyon testi." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( test:TestCase test:TestResult test:DefectReport test:ValidationReport )
+] .
+
+###  CogniTwin Tester Ontology v2.0 (2026-06)
+###  Import: software_developer ONLY (product_owner import REMOVED)
+###  Fix: test:verifiesCriteria range agile:AcceptanceCriteria (from agile_core)
+###  Added: ValidationReport

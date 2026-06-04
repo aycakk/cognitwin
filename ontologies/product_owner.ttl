@@ -1,0 +1,203 @@
+@prefix po:    <http://cognitwin.org/product_owner#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/product_owner#> .
+
+<http://cognitwin.org/product_owner> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/agile_core> ;
+    rdfs:comment "CogniTwin Product Owner Ontology — ürün yönetimi kavramları: Stakeholder, Epic, Feature, roadmap, önceliklendirme. Need ve Requirement bu ontolojide BULUNMAZ; business_analyst.ttl'ye aittir." .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+po:hasBusinessValue rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range po:BusinessValue ;
+    rdfs:comment "İş kaleminin sunduğu iş değeri ölçümü." .
+
+po:hasPriority rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range po:Priority ;
+    rdfs:comment "İş kaleminin öncelik seviyesi." .
+
+po:hasRoadmapEntry rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:ProductRoadmap ;
+    rdfs:range po:RoadmapEntry ;
+    rdfs:comment "Roadmap'teki bir zaman dilimi girişi." .
+
+po:plansFeature rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:RoadmapEntry ;
+    rdfs:range po:Feature ;
+    rdfs:comment "Roadmap girdisinin planladığı özellik." .
+
+po:containsFeature rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:Epic ;
+    rdfs:range po:Feature ;
+    rdfs:comment "Epic'in alt işlevsel özelliklerini gruplar." .
+
+po:belongsToEpic rdf:type owl:ObjectProperty ;
+    owl:inverseOf po:containsFeature ;
+    rdfs:domain po:Feature ;
+    rdfs:range po:Epic ;
+    rdfs:comment "Feature'ın gruplandığı üst seviye Epic." .
+
+po:refinedToUserStory rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:Feature ;
+    rdfs:range agile:UserStory ;
+    rdfs:comment "Feature → UserStory ayrıştırma bağlantısı. Traceability zincirinin Feature → UserStory halkası." .
+
+po:decidedBy rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:ProductDecision ;
+    rdfs:range upper:Person ;
+    rdfs:comment "Ürün kararını veren veya onaylayan kişi." .
+
+po:affectsStakeholder rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:ProductDecision ;
+    rdfs:range po:Stakeholder ;
+    rdfs:comment "Bu karardan etkilenen paydaş." .
+
+po:representedBy rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain po:Stakeholder ;
+    rdfs:range upper:Person ;
+    rdfs:comment "Paydaşı temsil eden gerçek kişi." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+po:storyPoints rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:UserStory ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "UserStory için Fibonacci-tabanlı efor tahmini (1, 2, 3, 5, 8, 13…)." .
+
+po:decisionRationale rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:ProductDecision ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Ürün kararının alınma gerekçesi ve bağlamı." .
+
+po:tierLabel rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:RoadmapEntry ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Roadmap katmanının adı: Now, Next, Later veya Vision." .
+
+po:businessValueScore rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:BusinessValue ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "İş değeri puanı (1–100 ölçeği)." .
+
+po:priorityLabel rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:Priority ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Öncelik etiketi: Critical, High, Medium, Low veya Must/Should/Could/Won't." .
+
+po:stakeholderType rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:Stakeholder ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Paydaş tipi: EndUser, Sponsor, Champion, Blocker." .
+
+po:epicDescription rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:Epic ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Epic'in kapsamını ve amacını açıklayan kısa metin." .
+
+po:featureDescription rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain po:Feature ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Feature'ın kullanıcıya sunduğu değeri açıklayan metin." .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+po:Stakeholder rdf:type owl:Class ;
+    rdfs:subClassOf upper:Person ;
+    rdfs:comment "Proje veya ürünle doğrudan veya dolaylı çıkarı olan kişi, grup veya organizasyon. PO tarafından yönetilir. upper:Person'ın alt sınıfı." .
+
+po:Epic rdf:type owl:Class ;
+    rdfs:subClassOf agile:ProductBacklogItem ;
+    rdfs:comment "Birden fazla sprint'e yayılabilen büyük özellik grubu. Feature'lara ayrılır. agile:ProductBacklogItem'ın alt sınıfı." .
+
+po:Feature rdf:type owl:Class ;
+    rdfs:subClassOf agile:ProductBacklogItem ;
+    rdfs:comment "Kullanıcıya değer sunan işlevsel özellik. Epic → Feature → UserStory zincirinin orta halkası. agile:ProductBacklogItem'ın alt sınıfı." .
+
+po:ProductRoadmap rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Ürünün zaman içindeki gelişim planını gösteren stratejik belge." .
+
+po:RoadmapEntry rdf:type owl:Class ;
+    rdfs:comment "Roadmap'teki bir zaman dilimi veya katman (Now/Next/Later/Vision)." .
+
+po:BusinessValue rdf:type owl:Class ;
+    rdfs:comment "İş kaleminin organizasyona sunduğu değerin ölçümü veya değerlendirmesi." .
+
+po:Priority rdf:type owl:Class ;
+    rdfs:comment "İş kaleminin önceliklendirme değeri (Critical/High/Medium/Low veya MoSCoW)." .
+
+po:ProductDecision rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Ürün yönüne etki eden, gerekçelendirilmiş ve tarihli karar kaydı." .
+
+po:Spike rdf:type owl:Class ;
+    rdfs:subClassOf agile:ProductBacklogItem ;
+    rdfs:comment "Teknik belirsizliği gidermek veya seçenek araştırmak için ayrılan zaman kutusu." .
+
+
+#################################################################
+#    Named Individuals — Roadmap Tiers
+#################################################################
+
+po:NowTier rdf:type owl:NamedIndividual, po:RoadmapEntry ;
+    po:tierLabel "Now" ;
+    rdfs:comment "Mevcut dönemde aktif olarak geliştirilen özellikler (0-3 ay)." .
+
+po:NextTier rdf:type owl:NamedIndividual, po:RoadmapEntry ;
+    po:tierLabel "Next" ;
+    rdfs:comment "Sırada bekleyen, planlanmış özellikler (3-6 ay)." .
+
+po:LaterTier rdf:type owl:NamedIndividual, po:RoadmapEntry ;
+    po:tierLabel "Later" ;
+    rdfs:comment "İleride değerlendirilecek, henüz netleşmemiş özellikler (6+ ay)." .
+
+po:VisionTier rdf:type owl:NamedIndividual, po:RoadmapEntry ;
+    po:tierLabel "Vision" ;
+    rdfs:comment "Uzun vadeli ürün vizyonu." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( po:Epic po:Feature po:Spike )
+] .
+
+###  CogniTwin Product Owner Ontology v2.0 (2026-06)
+###  Need, Requirement, AcceptanceCriteria, DefinitionOfDone bu dosyada BULUNMAZ.
+###  Need/Requirement → business_analyst.ttl
+###  AcceptanceCriteria, DefinitionOfDone → agile_core.ttl

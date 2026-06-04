@@ -1,0 +1,454 @@
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/agile_core#> .
+
+<http://cognitwin.org/agile_core> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/upper> ;
+    rdfs:comment "CogniTwin Agile Core Ontology — Scrum çerçevesinin temel kavramları: sprint döngüsü, backlog, seremoniler ve traceability zincirinin çekirdeği." .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+agile:assignsTaskTo rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ScrumMaster ;
+    rdfs:range agile:TeamMember ;
+    rdfs:comment "Scrum Master bir iş kalemini takım üyesine atar." .
+
+agile:monitorsTask rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ScrumMaster ;
+    rdfs:range upper:WorkItem ;
+    rdfs:comment "Scrum Master bir görevin durumunu izler." .
+
+agile:reportsProgressTo rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:TeamMember ;
+    rdfs:range agile:ScrumMaster ;
+    rdfs:comment "Takım üyesi sprint ilerlemesini Scrum Master'a raporlar." .
+
+agile:coordinatesWith rdf:type owl:ObjectProperty, owl:SymmetricProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:comment "İki rol arasındaki koordinasyon ilişkisi (simetrik)." .
+
+agile:belongsToSprint rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range agile:Sprint ;
+    rdfs:comment "İş kalemi bir sprint'e aittir." .
+
+agile:hasPriority rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range agile:Priority ;
+    rdfs:comment "İş kaleminin öncelik seviyesi." .
+
+agile:hasStatus rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range agile:Status ;
+    rdfs:comment "İş kaleminin anlık durumu." .
+
+agile:hasBlocker rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range agile:Blocker ;
+    rdfs:comment "İş kaleminin önünü kapatan engel." .
+
+agile:resolvesBlockerFor rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ScrumMaster ;
+    rdfs:range agile:TeamMember ;
+    rdfs:comment "Scrum Master bir takım üyesinin engelini çözer." .
+
+agile:canDelegateTo rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ScrumMaster ;
+    rdfs:range agile:Developer ;
+    rdfs:comment "Scrum Master bir görevi geliştiriciye devredebilir." .
+
+agile:collaboratesWith rdf:type owl:ObjectProperty, owl:SymmetricProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:TeamMember ;
+    rdfs:range agile:TeamMember ;
+    rdfs:comment "İki takım üyesi bir görev üzerinde iş birliği yapar (simetrik)." .
+
+agile:usesLocale rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain upper:Agent ;
+    rdfs:range agile:LocaleContext ;
+    rdfs:comment "Ajanın dil ve bölge bağlamı." .
+
+agile:ownsProductBacklog rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductOwner ;
+    rdfs:range agile:ProductBacklog ;
+    rdfs:comment "Ürün sahibinin sorumlu olduğu ürün backlog'u." .
+
+agile:hasMember rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:AgileTeam ;
+    rdfs:range agile:TeamMember ;
+    rdfs:comment "Çevik ekibin üyeleri." .
+
+agile:partOfTeam rdf:type owl:ObjectProperty ;
+    owl:inverseOf agile:hasMember ;
+    rdfs:domain agile:TeamMember ;
+    rdfs:range agile:AgileTeam ;
+    rdfs:comment "Takım üyesinin ait olduğu çevik ekip." .
+
+agile:assignedTo rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf upper:assignedTo ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range agile:TeamMember ;
+    rdfs:comment "İş kaleminin atandığı takım üyesi." .
+
+agile:facilitatesCeremony rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ScrumMaster ;
+    rdfs:range agile:ScrumCeremony ;
+    rdfs:comment "Scrum Master bir Scrum seremonisini yönetir." .
+
+agile:hasAcceptanceCriteria rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf agile:acceptanceCriteriaOf ;
+    rdfs:domain agile:UserStory ;
+    rdfs:range agile:AcceptanceCriteria ;
+    rdfs:comment "UserStory'nin tamamlandığını doğrulayan kabul kriterleri. Traceability zincirinde UserStory → AcceptanceCriteria bağlantısı." .
+
+agile:acceptanceCriteriaOf rdf:type owl:ObjectProperty ;
+    owl:inverseOf agile:hasAcceptanceCriteria ;
+    rdfs:domain agile:AcceptanceCriteria ;
+    rdfs:range agile:UserStory ;
+    rdfs:comment "AcceptanceCriteria'nın ait olduğu UserStory. agile:hasAcceptanceCriteria'nın tersi." .
+
+agile:implementsUserStory rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:SprintTask ;
+    rdfs:range agile:UserStory ;
+    rdfs:comment "SprintTask'ın hangi UserStory'yi hayata geçirdiğini gösteren traceability bağlantısı." .
+
+agile:contributesTo rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:SprintTask ;
+    rdfs:range agile:Increment ;
+    rdfs:comment "Tamamlanan SprintTask'ın sprint çıktısına katkısı." .
+
+agile:deliveredIn rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:Increment ;
+    rdfs:range agile:Sprint ;
+    rdfs:comment "Bu Increment'in hangi sprint'te teslim edildiği." .
+
+agile:containsItem rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklog ;
+    rdfs:range agile:ProductBacklogItem ;
+    rdfs:comment "Ürün backlog'unun içerdiği iş kalemleri." .
+
+agile:containsSprintItem rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:SprintBacklog ;
+    rdfs:range agile:SprintTask ;
+    rdfs:comment "Sprint backlog'unun içerdiği sprint görevleri." .
+
+agile:hasProductGoal rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:ProductBacklog ;
+    rdfs:range agile:ProductGoal ;
+    rdfs:comment "Ürün backlog'unun hedeflediği ürün hedefi." .
+
+agile:hasSprintGoal rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain agile:Sprint ;
+    rdfs:range agile:SprintGoal ;
+    rdfs:comment "Sprint'in odaklandığı sprint hedefi." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+agile:sprintNumber rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:Sprint ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Sprint'in sıra numarası." .
+
+agile:sprintGoalText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:SprintGoal ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Sprint hedefinin metin açıklaması." .
+
+agile:productGoalText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:ProductGoal ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Ürün hedefinin metin açıklaması." .
+
+agile:storyPoints rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "İş kaleminin tahmin edilen efor puanı." .
+
+agile:priorityLevel rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:Priority ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Öncelik seviyesi: 1=Kritik, 2=Yüksek, 3=Orta, 4=Düşük." .
+
+agile:statusLabel rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:Status ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Durum etiketi: todo | in_progress | blocked | done." .
+
+agile:blockerDescription rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:Blocker ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Engelin kısa açıklaması." .
+
+agile:localeCode rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:LocaleContext ;
+    rdfs:range xsd:string ;
+    rdfs:comment "BCP-47 dil/bölge kodu (örn. 'tr', 'en')." .
+
+agile:teamCapacity rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:TeamMember ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Takım üyesinin mevcut sprint kapasitesi (story point veya saat)." .
+
+agile:incrementVersion rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:Increment ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Increment'in sürüm etiketi (örn. v1.2.0)." .
+
+agile:incrementDescription rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:Increment ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Bu sprint'te teslim edilen çalışır yazılımın kısa açıklaması." .
+
+agile:criteriaText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:AcceptanceCriteria ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Given-When-Then formatında kabul kriteri metni." .
+
+agile:dodText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain agile:DefinitionOfDone ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Tamamlanma tanımı madde listesi metni." .
+
+
+#################################################################
+#    Classes — Roles
+#################################################################
+
+agile:AgileTeam rdf:type owl:Class ;
+    rdfs:comment "Bir veya daha fazla sprint üzerinde birlikte çalışan çevik geliştirme ekibi." .
+
+agile:TeamMember rdf:type owl:Class ;
+    rdfs:comment "AgileTeam içindeki herhangi bir rol sahibi kişi." .
+
+agile:ScrumMaster rdf:type owl:Class ;
+    rdfs:subClassOf agile:TeamMember ;
+    rdfs:comment "Sprint akışını kolaylaştıran, engelleri çözen ve seremonileri yöneten Scrum Master." .
+
+agile:Developer rdf:type owl:Class ;
+    rdfs:subClassOf agile:TeamMember ;
+    rdfs:comment "Yazılım geliştirme görevlerini üstlenen takım üyesi." .
+
+agile:ProductOwner rdf:type owl:Class ;
+    rdfs:subClassOf agile:TeamMember ;
+    rdfs:comment "Backlog önceliklerini belirleyen ve sprint hedefini tanımlayan ürün sahibi." .
+
+
+#################################################################
+#    Classes — Sprint & Backlog
+#################################################################
+
+agile:Sprint rdf:type owl:Class ;
+    rdfs:subClassOf upper:Event ;
+    rdfs:comment "Belirli bir hedefe yönelik zaman kutulanmış çalışma döngüsü (genellikle 2 hafta). upper:Event'in alt sınıfı." .
+
+agile:SprintGoal rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Sprint boyunca ekibin odaklandığı, tek cümlelik hedef beyanı." .
+
+agile:ProductGoal rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Ürünün uzun vadeli hedefi. Ürün backlog'unun kuzey yıldızı." .
+
+agile:ProductBacklog rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Ürün için sıralanmış tüm iş kalemlerinin (epic, story, task, bug) listesi. PO tarafından yönetilir." .
+
+agile:SprintBacklog rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Sprint Planning'de seçilen ve sprint boyunca izlenen görev listesi." .
+
+agile:ProductBacklogItem rdf:type owl:Class ;
+    rdfs:subClassOf upper:WorkItem ;
+    rdfs:comment "Ürün veya sprint backlog'undaki herhangi bir iş kalemi (UserStory, Bug, SprintTask vb.)." .
+
+agile:UserStory rdf:type owl:Class ;
+    rdfs:subClassOf agile:ProductBacklogItem ;
+    rdfs:comment "Kullanıcı perspektifinden yazılan işlevsel gereksinim. Format: 'Bir [rol] olarak, [hedef] yapabilmek istiyorum.'" .
+
+agile:SprintTask rdf:type owl:Class ;
+    rdfs:subClassOf agile:ProductBacklogItem ;
+    rdfs:comment "Bir UserStory'yi uygulamak için gereken atomik teknik görev. Traceability zincirinde UserStory → SprintTask → SourceCode halkasıdır." .
+
+agile:Bug rdf:type owl:Class ;
+    rdfs:subClassOf agile:ProductBacklogItem ;
+    rdfs:comment "Düzeltilmesi gereken yazılım hatası." .
+
+agile:Increment rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "Her sprint sonunda teslim edilen, potansiyel olarak yayına alınabilir çalışır yazılım artışı." .
+
+
+#################################################################
+#    Classes — Quality & Process
+#################################################################
+
+agile:AcceptanceCriteria rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "UserStory'nin tamamlandığını kanıtlayan somut, test edilebilir koşullar. Given-When-Then formatında. Traceability zincirinde UserStory → AcceptanceCriteria → TestCase halkasıdır." .
+
+agile:DefinitionOfDone rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "İş kaleminin 'bitti' sayılması için karşılanması gereken kriterlerin takım sözleşmesi." .
+
+
+#################################################################
+#    Classes — Scrum Ceremonies (subClassOf upper:Event)
+#################################################################
+
+agile:ScrumCeremony rdf:type owl:Class ;
+    rdfs:subClassOf upper:Event ;
+    rdfs:comment "Scrum çerçevesinde tanımlı zaman kutulanmış toplantı türü." .
+
+agile:SprintPlanning rdf:type owl:Class ;
+    rdfs:subClassOf agile:ScrumCeremony ;
+    rdfs:comment "Sprint başında yapılan planlama toplantısı. SprintGoal belirlenir ve SprintBacklog oluşturulur." .
+
+agile:DailyScrum rdf:type owl:Class ;
+    rdfs:subClassOf agile:ScrumCeremony ;
+    rdfs:comment "Günlük 15 dakikalık senkronizasyon toplantısı. Dün-Bugün-Engel formatında." .
+
+agile:SprintReview rdf:type owl:Class ;
+    rdfs:subClassOf agile:ScrumCeremony ;
+    rdfs:comment "Sprint sonunda Increment'in paydaşlara sunulduğu gözden geçirme toplantısı." .
+
+agile:SprintRetrospective rdf:type owl:Class ;
+    rdfs:subClassOf agile:ScrumCeremony ;
+    rdfs:comment "Sprint sonunda ekibin süreci iyileştirdiği retrospektif toplantısı." .
+
+
+#################################################################
+#    Classes — Supporting
+#################################################################
+
+agile:Priority rdf:type owl:Class ;
+    rdfs:comment "Bir ProductBacklogItem'ın öncelik seviyesini temsil eden birey." .
+
+agile:Status rdf:type owl:Class ;
+    rdfs:comment "İş kaleminin anlık durumu: todo, in_progress, blocked, done." .
+
+agile:Blocker rdf:type owl:Class ;
+    rdfs:comment "Bir iş kaleminin ilerlemesini durduran engel veya çözülmemiş bağımlılık." .
+
+agile:Assignment rdf:type owl:Class ;
+    rdfs:comment "Bir iş kaleminin bir takım üyesine atandığını belgeleyen kayıt." .
+
+agile:LocaleContext rdf:type owl:Class ;
+    rdfs:comment "Bir ajan veya takımın dil ve bölge tercihini modelleyen bağlam." .
+
+
+#################################################################
+#    Individuals — Status
+#################################################################
+
+agile:StatusTodo rdf:type agile:Status ;
+    agile:statusLabel "todo" ;
+    rdfs:comment "Henüz başlanmamış görev." .
+
+agile:StatusInProgress rdf:type agile:Status ;
+    agile:statusLabel "in_progress" ;
+    rdfs:comment "Üzerinde aktif olarak çalışılan görev." .
+
+agile:StatusBlocked rdf:type agile:Status ;
+    agile:statusLabel "blocked" ;
+    rdfs:comment "Engel nedeniyle ilerleyemeyen görev." .
+
+agile:StatusDone rdf:type agile:Status ;
+    agile:statusLabel "done" ;
+    rdfs:comment "Tamamlanmış görev." .
+
+
+#################################################################
+#    Individuals — Priority
+#################################################################
+
+agile:PriorityCritical rdf:type agile:Priority ;
+    agile:priorityLevel 1 ;
+    rdfs:comment "Kritik öncelik — hemen müdahale gerektirir." .
+
+agile:PriorityHigh rdf:type agile:Priority ;
+    agile:priorityLevel 2 ;
+    rdfs:comment "Yüksek öncelik — bu sprint içinde tamamlanmalı." .
+
+agile:PriorityMedium rdf:type agile:Priority ;
+    agile:priorityLevel 3 ;
+    rdfs:comment "Orta öncelik — kapasite varsa bu sprint içinde." .
+
+agile:PriorityLow rdf:type agile:Priority ;
+    agile:priorityLevel 4 ;
+    rdfs:comment "Düşük öncelik — sonraki sprint'e ertelenebilir." .
+
+
+#################################################################
+#    Individuals — LocaleContext
+#################################################################
+
+agile:LocaleTurkish rdf:type agile:LocaleContext ;
+    agile:localeCode "tr" ;
+    rdfs:comment "Türkçe dil bağlamı." .
+
+agile:LocaleEnglish rdf:type agile:LocaleContext ;
+    agile:localeCode "en" ;
+    rdfs:comment "İngilizce dil bağlamı." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( agile:ScrumMaster agile:Developer agile:ProductOwner )
+] .
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( agile:UserStory agile:SprintTask agile:Bug )
+] .
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( agile:SprintPlanning agile:DailyScrum agile:SprintReview agile:SprintRetrospective )
+] .
+
+###  CogniTwin Agile Core Ontology v2.0 (2026-06)

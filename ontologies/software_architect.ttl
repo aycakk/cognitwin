@@ -1,0 +1,216 @@
+@prefix arch:  <http://cognitwin.org/software_architect#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/software_architect#> .
+
+<http://cognitwin.org/software_architect> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/agile_core> ;
+    rdfs:comment "CogniTwin Software Architect Ontology — mimari tasarım kararları ve teknik tasarım çıktıları. Traceability: AcceptanceCriteria → TechnicalDesign → SprintTask. Import: agile_core (UserStory ve AcceptanceCriteria buradan gelir)." .
+
+
+#################################################################
+#    Object Properties — Traceability
+#################################################################
+
+arch:designedFor rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range agile:UserStory ;
+    rdfs:comment "Teknik tasarımın karşıladığı UserStory. UserStory → TechnicalDesign traceability bağlantısı." .
+
+arch:verifiesAcceptanceCriteria rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf arch:criteriaVerifiedByDesign ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range agile:AcceptanceCriteria ;
+    rdfs:comment "Teknik tasarımın karşıladığını doğruladığı kabul kriteri. AcceptanceCriteria → TechnicalDesign traceability bağlantısı." .
+
+arch:criteriaVerifiedByDesign rdf:type owl:ObjectProperty ;
+    owl:inverseOf arch:verifiesAcceptanceCriteria ;
+    rdfs:domain agile:AcceptanceCriteria ;
+    rdfs:range arch:TechnicalDesign ;
+    rdfs:comment "AcceptanceCriteria'yı doğrulayan TechnicalDesign. arch:verifiesAcceptanceCriteria'nın tersi." .
+
+arch:hasDesign rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf arch:designedAs ;
+    rdfs:domain agile:SprintTask ;
+    rdfs:range arch:TechnicalDesign ;
+    rdfs:comment "SprintTask'ın uyguladığı teknik tasarım belgesi. TechnicalDesign → SprintTask traceability bağlantısı." .
+
+arch:designedAs rdf:type owl:ObjectProperty ;
+    owl:inverseOf arch:hasDesign ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range agile:SprintTask ;
+    rdfs:comment "TechnicalDesign'ı uygulayan SprintTask. arch:hasDesign'ın tersi." .
+
+arch:supersedes rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:ADR ;
+    rdfs:range arch:ADR ;
+    rdfs:comment "Bu ADR, atıfta bulunulan ADR'nin yerine geçer." .
+
+arch:addresses rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:ArchitectureDecision ;
+    rdfs:range arch:ArchitectureConcern ;
+    rdfs:comment "Mimari kararın yanıtladığı mimari sorun veya kaygı." .
+
+arch:constrainsDesign rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:TechnicalConstraint ;
+    rdfs:range arch:TechnicalDesign ;
+    rdfs:comment "Teknik kısıt, tasarım seçeneklerini sınırlar." .
+
+arch:composedOf rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range arch:Component ;
+    rdfs:comment "Teknik tasarımın alt bileşenleri." .
+
+arch:integratesWith rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:IntegrationDesign ;
+    rdfs:range arch:Component ;
+    rdfs:comment "Entegrasyon tasarımının bağladığı sistem bileşenleri." .
+
+arch:governedBy rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range arch:ArchitectureDecision ;
+    rdfs:comment "Teknik tasarımı yönlendiren mimari karar." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+arch:designTitle rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range xsd:string ;
+    rdfs:comment "TechnicalDesign belgesinin başlığı." .
+
+arch:designType rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:TechnicalDesign ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Tasarım tipi: sequence_diagram | class_diagram | ER_diagram | component_diagram | API_contract." .
+
+arch:adrTitle rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:ADR ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Architecture Decision Record'un kısa başlığı." .
+
+arch:adrStatus rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:ADR ;
+    rdfs:range xsd:string ;
+    rdfs:comment "ADR'nin durumu: proposed | accepted | deprecated | superseded." .
+
+arch:context rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:ArchitectureDecision ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Kararın alındığı bağlam ve sorun tanımı." .
+
+arch:decision rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:ArchitectureDecision ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Alınan mimari karar ve seçim gerekçesi." .
+
+arch:consequences rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:ArchitectureDecision ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Kararın olumlu ve olumsuz sonuçları (trade-off analizi)." .
+
+arch:componentType rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:Component ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Bileşen tipi: service | module | database | API | UI_component | library." .
+
+arch:constraintText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain arch:TechnicalConstraint ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Teknik kısıtın metni ve gerekçesi." .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+arch:TechnicalDesign rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Bir UserStory'yi hayata geçirmek için gereken teknik yaklaşımı, bileşen yapısını ve arayüz sözleşmelerini belgeleyen tasarım çıktısı. Traceability zincirinde AcceptanceCriteria → TechnicalDesign → SprintTask halkasının merkezindedir." .
+
+arch:ArchitectureDecision rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Önemli bir mimari seçimi bağlamı, gerekçesi ve sonuçlarıyla belgeleyen üst düzey karar kaydı." .
+
+arch:ADR rdf:type owl:Class ;
+    rdfs:subClassOf arch:ArchitectureDecision ;
+    rdfs:comment "Architecture Decision Record — MADR veya RFC formatında biçimselleştirilmiş mimari karar belgesi." .
+
+arch:TechnicalConstraint rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Teknik tasarım seçeneklerini sınırlayan teknoloji, platform veya standart kısıtı." .
+
+arch:ArchitectureConcern rdf:type owl:Class ;
+    rdfs:comment "Mimari tasarımda yanıtlanması gereken teknik veya kalite kaygısı (performans, güvenlik, ölçeklenebilirlik vb.)." .
+
+arch:Component rdf:type owl:Class ;
+    rdfs:comment "Sistemdeki bağımsız dağıtılabilir veya mantıksal yazılım birimi." .
+
+arch:QualityAttribute rdf:type owl:Class ;
+    rdfs:comment "ISO 25010 kalite modeline göre sistem kalite özelliği." .
+
+arch:ApiContract rdf:type owl:Class ;
+    rdfs:subClassOf arch:TechnicalDesign ;
+    rdfs:comment "İki sistem bileşeni arasındaki API arayüzünü tanımlayan OpenAPI/AsyncAPI belgesi." .
+
+arch:IntegrationDesign rdf:type owl:Class ;
+    rdfs:subClassOf arch:TechnicalDesign ;
+    rdfs:comment "İki veya daha fazla sistem ya da bileşenin nasıl entegre edileceğini belgeleyen tasarım. Event bus, API gateway, ETL akışı gibi entegrasyon örüntülerini içerir." .
+
+
+#################################################################
+#    Named Individuals — QualityAttribute
+#################################################################
+
+arch:Performance rdf:type owl:NamedIndividual, arch:QualityAttribute ;
+    rdfs:label "Performance" ;
+    rdfs:comment "Yanıt süresi, throughput ve kaynak kullanım verimliliği." .
+
+arch:Security rdf:type owl:NamedIndividual, arch:QualityAttribute ;
+    rdfs:label "Security" ;
+    rdfs:comment "Gizlilik, bütünlük, erişim kontrolü ve saldırı dayanıklılığı." .
+
+arch:Scalability rdf:type owl:NamedIndividual, arch:QualityAttribute ;
+    rdfs:label "Scalability" ;
+    rdfs:comment "Artan yük altında sistemi yatay veya dikey büyütebilme kapasitesi." .
+
+arch:Maintainability rdf:type owl:NamedIndividual, arch:QualityAttribute ;
+    rdfs:label "Maintainability" ;
+    rdfs:comment "Kodun değiştirilme, test edilme ve anlaşılma kolaylığı." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( arch:TechnicalDesign arch:ADR arch:TechnicalConstraint )
+] .
+
+###  CogniTwin Software Architect Ontology v2.0 (2026-06)
+###  Import: agile_core (no product_owner dependency)
+###  Traceability: AcceptanceCriteria → TechnicalDesign → SprintTask

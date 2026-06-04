@@ -1,5 +1,5 @@
 @prefix sm:    <http://cognitwin.org/scrum_master#> .
-@prefix agile: <http://cognitwin.org/agile#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
 @prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
 @prefix owl:   <http://www.w3.org/2002/07/owl#> .
 @prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -8,7 +8,7 @@
 @base <http://cognitwin.org/scrum_master#> .
 
 <http://cognitwin.org/scrum_master> rdf:type owl:Ontology ;
-    owl:imports <http://cognitwin.org/agile> ;
+    owl:imports <http://cognitwin.org/agile_core> ;
     rdfs:comment "CogniTwin Scrum Master Ontology v1.0 — Scrum Master rolüne özgü sorumluluklar, sprint sağlığı sinyalleri, risk tipleri ve süreç iyileştirme aksiyonları. agile.ttl üzerine inşa edilmiştir." .
 
 
@@ -317,5 +317,28 @@ sm:RemediationRetrospective rdf:type sm:RemediationAction ;
                       )
 ] .
 
-###  CogniTwin Scrum Master Ontology v1.0 (2026-04)
-###  Extends: agile.ttl — CogniTwin Agile/Scrum Domain Ontology
+#################################################################
+#    Classes — Required by approved architecture (additions)
+#################################################################
+
+###  sm:Impediment — Sprint'te karşılaşılan somut engel kaydı
+sm:Impediment rdf:type owl:Class ;
+              rdfs:comment "Sprint akışını durduran veya yavaşlatan somut engel kaydı. ImpedimentCategory sınıflandırmasıyla kategorize edilir. Scrum Master tarafından takip edilir ve çözülür." .
+
+###  sm:FacilitationAction — Scrum Master'ın aktif kolaylaştırma aksiyonu
+sm:FacilitationAction rdf:type owl:Class ;
+                      rdfs:comment "Scrum Master'ın ekip dinamiklerini, toplantıları veya süreçleri iyileştirmek için aldığı kolaylaştırma aksiyonu. Retrospektif, standup yönetimi, anlaşmazlık çözümü gibi davranışları modeller." .
+
+###  sm:RetrospectiveAction — Retrospektif'ten çıkan iyileştirme aksiyonu
+sm:RetrospectiveAction rdf:type owl:Class ;
+                       rdfs:comment "SprintRetrospective toplantısından üretilen, sonraki sprint'te uygulanacak somut iyileştirme aksiyonu. Keep-Improve-Action formatında." .
+
+###  sm:ProcessImprovement — Sistematik süreç iyileştirme kaydı
+sm:ProcessImprovement rdf:type owl:Class ;
+                      rdfs:subClassOf upper:Document ;
+                      rdfs:comment "Birden fazla sprint'teki RetrospectiveAction verilerinden türetilen sistematik süreç iyileştirme kaydı. Scrum sürecinin olgunlaşmasını izler." .
+
+
+###  CogniTwin Scrum Master Ontology v1.1 (2026-06)
+###  Imports: agile_core (updated from legacy agile.ttl)
+###  Added: Impediment, FacilitationAction, RetrospectiveAction, ProcessImprovement

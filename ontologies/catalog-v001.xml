@@ -1,11 +1,78 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+
+    <!-- ═══════════════════════════════════════════════════════
+         CogniTwin Ontology Catalog v2.0 (2026-06)
+         Modüler mimari: upper → agile_core → rol ontolojileri → development_team
+         ═══════════════════════════════════════════════════════ -->
+
     <!-- Üst ontoloji -->
-    <uri id="cognitwin-upper"     name="http://cognitwin.org/upper"     uri="cognitwin-upper.ttl"/>
-    <!-- Aktif domain ontolojileri -->
-    <uri id="cognitwin-student"   name="http://cognitwin.org/student"   uri="student_ontology.ttl"/>
-    <uri id="cognitwin-developer" name="http://cognitwin.org/developer" uri="developer_ontology.ttl"/>
-    <uri id="cognitwin-pm"        name="http://cognitwin.org/pm"        uri="pm_ontology.ttl"/>
+    <uri id="cognitwin-upper"
+         name="http://cognitwin.org/upper"
+         uri="cognitwin-upper.ttl"/>
+
+    <!-- Agile çekirdek -->
+    <uri id="cognitwin-agile-core"
+         name="http://cognitwin.org/agile_core"
+         uri="agile_core.ttl"/>
+
+    <!-- Scrum rolleri -->
+    <uri id="cognitwin-scrum-master"
+         name="http://cognitwin.org/scrum_master"
+         uri="scrum_master.ttl"/>
+
+    <uri id="cognitwin-product-owner"
+         name="http://cognitwin.org/product_owner"
+         uri="product_owner.ttl"/>
+
+    <!-- Development Team alt rolleri -->
+    <uri id="cognitwin-business-analyst"
+         name="http://cognitwin.org/business_analyst"
+         uri="business_analyst.ttl"/>
+
+    <uri id="cognitwin-software-architect"
+         name="http://cognitwin.org/software_architect"
+         uri="software_architect.ttl"/>
+
+    <uri id="cognitwin-software-developer"
+         name="http://cognitwin.org/software_developer"
+         uri="software_developer.ttl"/>
+
+    <uri id="cognitwin-tester"
+         name="http://cognitwin.org/tester"
+         uri="tester.ttl"/>
+
+    <!-- Orkestratör -->
+    <uri id="cognitwin-development-team"
+         name="http://cognitwin.org/development_team"
+         uri="development_team.ttl"/>
+
+    <!-- ═══════════════════════════════════════════════════════
+         Eski / diğer domain ontolojileri (backward compat)
+         ═══════════════════════════════════════════════════════ -->
+    <uri id="cognitwin-student"
+         name="http://cognitwin.org/student"
+         uri="student_ontology.ttl"/>
+
+    <uri id="cognitwin-pm"
+         name="http://cognitwin.org/pm"
+         uri="pm_ontology.ttl"/>
+
+    <!-- Deprecated — yerini agile_core.ttl aldı -->
+    <uri id="cognitwin-agile-legacy"
+         name="http://cognitwin.org/agile"
+         uri="agile.ttl"/>
+
+    <!-- Deprecated — yerini software_developer.ttl aldı -->
+    <uri id="cognitwin-developer-legacy"
+         name="http://cognitwin.org/developer"
+         uri="developer_ontology.ttl"/>
+
+    <!-- Deprecated — yerini product_owner.ttl aldı -->
+    <uri id="cognitwin-po-legacy"
+         name="http://cognitwin.org/po"
+         uri="po_ontology.ttl"/>
+
     <!-- Dizin taraması -->
     <group id="Folder Repository, directory=, recursive=true, Auto-Update=true, version=2"
            prefer="public" xml:base=""/>
