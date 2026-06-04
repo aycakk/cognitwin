@@ -1376,7 +1376,7 @@
         <div class="lc-boundary"><div class="lc-boundary-label">Sprint Planning</div></div>
         <div class="lc-step" id="lc-sprint-goal"><div class="lc-dot"></div>Sprint Goal</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-backlog-sprint"><div class="lc-dot"></div>Sprint Backlog</div>
+        <div class="lc-step" id="lc-sprint-backlog"><div class="lc-dot"></div>Sprint Backlog</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-devstrat"><div class="lc-dot"></div>Developer Work Strategy</div>
         <!-- ══ SPRINT STARTS HERE ════════════════════════ -->
@@ -3071,7 +3071,7 @@ function makeTaskCard(t) {
 // ══════════════════════════════════════════════════════════════════════════════
 const _LC_STEPS = [
   'goal','po-analysis','epic','story','ac-pre','priority','backlog',
-  'sprint-goal','backlog-sprint','devstrat',
+  'sprint-goal','sprint-backlog','devstrat',
   'execution','gates','arc','ac','po','increment',
   'review','backlog-fb','retro','retro-actions','memory','updated-backlog',
 ];
@@ -3101,7 +3101,7 @@ function _lcMapId(id) {
   const MAP = {
     'goal':'goal','po-analysis':'po-analysis','epic':'epic','story':'story',
     'ac-pre':'ac-pre','priority':'priority','backlog':'backlog',
-    'sprint-goal':'sprint-goal','backlog-sprint':'sprint-backlog','devstrat':'devstrat',
+    'sprint-goal':'sprint-goal','sprint-backlog':'sprint-backlog','devstrat':'devstrat',
     'execution':'execution','gates':'gates','arc':'arc','ac':'ac',
     'po':'po','dod':'po', // DoD maps to PO step (no separate DoD step in sidebar)
     'increment':'increment',
@@ -3168,15 +3168,15 @@ function updateLifecycle(phase, events) {
   // ── SPRINT PLANNING ─────────────────────────────────────────────
   if (pre) {
     if (isExecuting || isComplete) {
-      ['sprint-goal','backlog-sprint','devstrat'].forEach(s => _lcSet(s, 'done'));
+      ['sprint-goal','sprint-backlog','devstrat'].forEach(s => _lcSet(s, 'done'));
     } else {
       // isPlanning — SM adımlarını event'lerden takip et
       _lcSet('sprint-goal',    hasPlanningReview ? 'done' : 'active');
-      _lcSet('backlog-sprint', hasSprintBacklog  ? 'done' : hasPlanningReview ? 'active' : 'locked');
+      _lcSet('sprint-backlog', hasSprintBacklog  ? 'done' : hasPlanningReview ? 'active' : 'locked');
       _lcSet('devstrat',       hasDevStrat       ? 'done' : hasSprintBacklog  ? 'active' : 'locked');
     }
   } else {
-    ['sprint-goal','backlog-sprint','devstrat'].forEach(s => _lcSet(s, 'locked'));
+    ['sprint-goal','sprint-backlog','devstrat'].forEach(s => _lcSet(s, 'locked'));
   }
 
   // ── SPRINT EXECUTION ────────────────────────────────────────────
