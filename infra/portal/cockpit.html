@@ -178,6 +178,17 @@
       width: 1px; height: 16px; background: var(--border-strong);
       flex-shrink: 0; margin: 0 4px;
     }
+    .lc-boundary {
+      display: flex; align-items: center; flex-shrink: 0;
+      margin: 0 6px;
+    }
+    .lc-boundary-label {
+      font-size: 8px; text-transform: uppercase; letter-spacing: 0.13em;
+      color: var(--accent); opacity: 0.75; white-space: nowrap;
+      border-left: 1px solid var(--border-strong);
+      border-right: 1px solid var(--border-strong);
+      padding: 0 7px; height: 100%; display: flex; align-items: center;
+    }
 
     /* ── CENTER ──────────────────────────────────────────────────── */
     .center { display: flex; flex-direction: column; overflow: hidden;
@@ -981,53 +992,53 @@
 
       <!-- Lifecycle tracker -->
       <div class="lifecycle" id="lifecycleTracker">
-        <!-- PRE-SPRINT: PO Analysis -->
+        <!-- PRE-SPRINT ─────────────────────────────────── -->
         <div class="lc-step" id="lc-goal"><div class="lc-dot"></div>Goal</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-po-analysis"><div class="lc-dot"></div>PO Analysis</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-epic"><div class="lc-dot"></div>Epic</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-story"><div class="lc-dot"></div>Story</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-ac-pre"><div class="lc-dot"></div>AC</div>
+        <div class="lc-step" id="lc-ac-pre"><div class="lc-dot"></div>Acceptance Criteria</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-priority"><div class="lc-dot"></div>Priority</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-backlog"><div class="lc-dot"></div>Product Backlog</div>
-        <!-- SPRINT PLANNING boundary -->
-        <div class="lc-divider"></div>
-        <div class="lc-step" id="lc-planning"><div class="lc-dot"></div>Sprint Planning</div>
+        <!-- ══ SPRINT PLANNING ══════════════════════════ -->
+        <div class="lc-boundary"><div class="lc-boundary-label">Sprint Planning</div></div>
+        <div class="lc-step" id="lc-sprint-goal"><div class="lc-dot"></div>Sprint Goal</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-backlog-sprint"><div class="lc-dot"></div>Sprint Backlog</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-devstrat"><div class="lc-dot"></div>Dev Strategy</div>
-        <!-- SPRINT STARTS HERE -->
-        <div class="lc-divider"></div>
-        <div class="lc-step" id="lc-execution"><div class="lc-dot"></div>Execution</div>
+        <div class="lc-step" id="lc-devstrat"><div class="lc-dot"></div>Developer Work Strategy</div>
+        <!-- ══ SPRINT STARTS HERE ════════════════════════ -->
+        <div class="lc-boundary"><div class="lc-boundary-label">Sprint Starts Here</div></div>
+        <div class="lc-step" id="lc-execution"><div class="lc-dot"></div>Developer Execution</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-gates"><div class="lc-dot"></div>Gate Array</div>
+        <div class="lc-step" id="lc-gates"><div class="lc-dot"></div>Gate Array (C1–C7)</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-arc"><div class="lc-dot"></div>ARC</div>
+        <div class="lc-step" id="lc-arc"><div class="lc-dot"></div>Artifact Readiness Check</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-ac"><div class="lc-dot"></div>AC Validation</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-po"><div class="lc-dot"></div>PO Acceptance</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-dod"><div class="lc-dot"></div>DoD</div>
-        <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-increment"><div class="lc-dot"></div>Increment</div>
-        <!-- SPRINT ENDS HERE -->
-        <div class="lc-divider"></div>
+        <!-- ══ SPRINT ENDS HERE ══════════════════════════ -->
+        <div class="lc-boundary"><div class="lc-boundary-label">Sprint Ends Here</div></div>
         <div class="lc-step" id="lc-review"><div class="lc-dot"></div>Sprint Review</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-backlog-fb"><div class="lc-dot"></div>Backlog Feedback</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-retro"><div class="lc-dot"></div>Retro</div>
+        <div class="lc-step" id="lc-retro"><div class="lc-dot"></div>Retrospective</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-retro-actions"><div class="lc-dot"></div>Retro Actions</div>
         <div class="lc-sep">›</div>
         <div class="lc-step" id="lc-memory"><div class="lc-dot"></div>Sprint Memory</div>
         <div class="lc-sep">›</div>
-        <div class="lc-step" id="lc-updated-backlog"><div class="lc-dot"></div>Updated Backlog</div>
+        <div class="lc-step" id="lc-updated-backlog"><div class="lc-dot"></div>Updated Product Backlog</div>
       </div>
 
       <div class="complete-banner" id="completeBanner">
@@ -2579,9 +2590,9 @@ function makeTaskCard(t) {
 //  LIFECYCLE TRACKER
 // ══════════════════════════════════════════════════════════════════════════════
 const _LC_STEPS = [
-  'goal','epic','story','ac-pre','priority','backlog',
-  'planning','backlog-sprint','devstrat',
-  'execution','gates','arc','ac','po','dod','increment',
+  'goal','po-analysis','epic','story','ac-pre','priority','backlog',
+  'sprint-goal','backlog-sprint','devstrat',
+  'execution','gates','arc','ac','po','increment',
   'review','backlog-fb','retro','retro-actions','memory','updated-backlog',
 ];
 
@@ -2634,52 +2645,52 @@ function updateLifecycle(phase, events) {
   const hasMemory       = isComplete;
 
   // ── PRE-SPRINT ──────────────────────────────────────────────────
-  const preSprintDone = isPlanning || isExecuting || isComplete;
+  // Sıralı ilerleme: her adım öncekinin event'ini bekler
+  const pre = isPlanning || isExecuting || isComplete; // sprint başladı
 
-  _lcSet('goal',     hasGoal || preSprintDone ? (preSprintDone ? 'done' : 'active') : 'active');
-  _lcSet('epic',     hasEpic     ? (preSprintDone ? 'done' : 'active') : (hasGoal ? 'active' : 'locked'));
-  _lcSet('story',    hasStory    ? (preSprintDone ? 'done' : 'active') : (hasEpic ? 'active' : 'locked'));
-  _lcSet('ac-pre',   hasAcPre    ? (preSprintDone ? 'done' : 'active') : (hasStory ? 'active' : 'locked'));
-  _lcSet('priority', hasPriority ? (preSprintDone ? 'done' : 'active') : (hasAcPre ? 'active' : 'locked'));
-  _lcSet('backlog',  hasBacklog  ? (preSprintDone ? 'done' : 'active') : (hasPriority ? 'active' : 'locked'));
+  _lcSet('goal',        pre || hasGoal    ? (pre ? 'done' : 'active') : 'active');
+  _lcSet('po-analysis', pre || hasEpic    ? (pre ? 'done' : 'active') : (hasGoal ? 'active' : 'locked'));
+  _lcSet('epic',        pre || hasEpic    ? (pre ? 'done' : 'active') : (hasGoal ? 'active' : 'locked'));
+  _lcSet('story',       pre || hasStory   ? (pre ? 'done' : 'active') : (hasEpic ? 'active' : 'locked'));
+  _lcSet('ac-pre',      pre || hasAcPre   ? (pre ? 'done' : 'active') : (hasStory ? 'active' : 'locked'));
+  _lcSet('priority',    pre || hasPriority? (pre ? 'done' : 'active') : (hasAcPre ? 'active' : 'locked'));
+  _lcSet('backlog',     pre || hasBacklog ? (pre ? 'done' : 'active') : (hasPriority ? 'active' : 'locked'));
 
   // ── SPRINT PLANNING ─────────────────────────────────────────────
-  if (preSprintDone) {
+  if (pre) {
     if (isExecuting || isComplete) {
-      _lcSet('planning',      'done');
-      _lcSet('backlog-sprint','done');
-      _lcSet('devstrat',      'done');
+      ['sprint-goal','backlog-sprint','devstrat'].forEach(s => _lcSet(s, 'done'));
     } else {
-      // isPlanning
-      _lcSet('planning',       hasPlanningReview ? 'done' : 'active');
+      // isPlanning — SM adımlarını event'lerden takip et
+      _lcSet('sprint-goal',    hasPlanningReview ? 'done' : 'active');
       _lcSet('backlog-sprint', hasSprintBacklog  ? 'done' : hasPlanningReview ? 'active' : 'locked');
       _lcSet('devstrat',       hasDevStrat       ? 'done' : hasSprintBacklog  ? 'active' : 'locked');
     }
   } else {
-    ['planning','backlog-sprint','devstrat'].forEach(s => _lcSet(s, 'locked'));
+    ['sprint-goal','backlog-sprint','devstrat'].forEach(s => _lcSet(s, 'locked'));
   }
 
   // ── SPRINT EXECUTION ────────────────────────────────────────────
   if (isExecuting || isComplete) {
-    _lcSet('execution', hasExec   ? (isComplete ? 'done' : 'active') : 'active');
-    _lcSet('gates',     hasGates  ? (isComplete && !isReview ? 'done' : 'active') : (hasExec ? 'active' : 'locked'));
-    _lcSet('arc',       arcFail || arcReady ? (isComplete && !isReview ? 'done' : 'active') : (hasGates ? 'active' : 'locked'));
-    _lcSet('ac',        acPass || acFail || acSkip ? (isComplete && !isReview ? 'done' : 'active') : (arcReady ? 'active' : 'locked'));
-    _lcSet('po',        poAccept || poReject ? (isComplete && !isReview ? 'done' : 'active') : ((acPass||acSkip) ? 'active' : 'locked'));
-    _lcSet('dod',       dodDone || dodFail  ? (isComplete ? 'done' : 'active') : (poAccept ? 'active' : 'locked'));
-    _lcSet('increment', incDone             ? 'done' : (dodDone ? 'active' : 'locked'));
+    const exDone = isComplete;
+    _lcSet('execution', hasExec  ? (exDone ? 'done' : 'active') : 'active');
+    _lcSet('gates',     hasGates ? (exDone ? 'done' : 'active') : (hasExec ? 'active' : 'locked'));
+    _lcSet('arc',       arcReady || arcFail ? (exDone ? 'done' : 'active') : (hasGates ? 'active' : 'locked'));
+    _lcSet('ac',        acPass || acFail || acSkip ? (exDone ? 'done' : 'active') : (arcReady ? 'active' : 'locked'));
+    _lcSet('po',        poAccept || poReject ? (exDone ? 'done' : 'active') : ((acPass || acSkip) ? 'active' : 'locked'));
+    _lcSet('increment', incDone ? 'done' : (poAccept ? 'active' : 'locked'));
   } else {
-    ['execution','gates','arc','ac','po','dod','increment'].forEach(s => _lcSet(s, 'locked'));
+    ['execution','gates','arc','ac','po','increment'].forEach(s => _lcSet(s, 'locked'));
   }
 
   // ── POST-SPRINT ─────────────────────────────────────────────────
   if (isComplete) {
-    _lcSet('review',         isReview ? 'active' : (hasRetro || hasFeedback) ? 'done' : 'active');
-    _lcSet('backlog-fb',     hasFeedback    ? 'done'   : (isReview ? 'active' : 'locked'));
-    _lcSet('retro',          hasRetro       ? 'done'   : (hasFeedback ? 'active' : 'locked'));
-    _lcSet('retro-actions',  hasRetroActions? 'done'   : (hasRetro ? 'active' : 'locked'));
-    _lcSet('memory',         hasMemory && hasRetro ? 'done' : (hasRetroActions ? 'active' : 'locked'));
-    _lcSet('updated-backlog',hasRetroActions && hasFeedback ? 'done' : (hasMemory ? 'active' : 'locked'));
+    _lcSet('review',         isReview     ? 'active' : (hasFeedback || hasRetro) ? 'done' : 'active');
+    _lcSet('backlog-fb',     hasFeedback  ? 'done'   : (isReview ? 'active' : 'locked'));
+    _lcSet('retro',          hasRetro     ? 'done'   : (hasFeedback ? 'active' : 'locked'));
+    _lcSet('retro-actions',  hasRetroActions ? 'done': (hasRetro ? 'active' : 'locked'));
+    _lcSet('memory',         hasRetro     ? 'done'   : (hasRetroActions ? 'active' : 'locked'));
+    _lcSet('updated-backlog',hasFeedback && hasRetroActions ? 'done' : (hasMemory ? 'active' : 'locked'));
   } else {
     ['review','backlog-fb','retro','retro-actions','memory','updated-backlog'].forEach(s => _lcSet(s, 'locked'));
   }
@@ -3529,7 +3540,7 @@ document.getElementById('resetBtn').onclick = () => {
   state.files = []; state.activeFile = null; state.boardTasks = {};
   state._lastEvents = [];
   _LC_STEPS.forEach(s => _lcSet(s, 'locked'));
-  _lcSet('goal', '');
+  _lcSet('goal', '');        // goal başlangıçta locked değil, nötr
   // Reset UI then go back to the project (or projects list / login as fallback).
   const u = getCurrentUser();
   if (u) {
