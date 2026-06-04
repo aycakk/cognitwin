@@ -76,13 +76,30 @@ def _anthropic_chat(model: str, messages: list, **kwargs):
         else:
             turns.append(m)
     opts = kwargs.get("options", {})
-    resp = client.messages.create(
-        model=model or "claude-haiku-4-5",
-        max_tokens=opts.get("num_predict", 2048),
-        system=system_content,
+    effective_model = model or "claude-opus-4-8"
+    max_tokens = opts.get("num_predict", 4096)
+
+    create_kwargs: dict = dict(
+        model=effective_model,
+        max_tokens=max_tokens,
         messages=turns,
     )
-    return _SimpleResponse(resp.content[0].text if resp.content else "")
+    if system_content:
+        create_kwargs["system"] = system_content
+
+    # Enable adaptive thinking for Opus models (non-blocking for other models)
+    if "opus" in effective_model:
+        create_kwargs["thinking"] = {"type": "adaptive"}
+
+    resp = client.messages.create(**create_kwargs)
+
+    # Extract text from response (skip thinking blocks)
+    text = ""
+    for block in resp.content:
+        if getattr(block, "type", "") == "text":
+            text = block.text
+            break
+    return _SimpleResponse(text)
 
 
 def _gemini_chat(model: str, messages: list, **kwargs):

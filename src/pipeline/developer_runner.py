@@ -20,7 +20,11 @@ import json
 import re
 from pathlib import Path
 
-from ollama import chat
+from src.core.llm_provider import get_chat_fn as _get_llm
+
+def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
+    """Provider-agnostic chat wrapper (LLM_PROVIDER env var selects backend)."""
+    return _get_llm()(model=model, messages=messages, **kwargs)
 
 from src.agents.developer_orchestrator import DeveloperOrchestrator
 from src.core.schemas import AgentTask, AgentResponse, AgentRole, TaskStatus
