@@ -2727,6 +2727,8 @@ const state = {
   nextSprintNotes:        null,
   _planApproved:  false,        // Review Mode → Active Sprint gate
   _lastEvents:    [],
+  _smHealth:      '',           // SM sprint health (healthy/at_risk/critical)
+  goalText:       '',           // extracted goal text from events
 };
 
 // ── Navigation persistence ────────────────────────────────────────────────────
@@ -2986,32 +2988,55 @@ function renderBoard(data) {
 
   // Review Mode ↔ Active Sprint switching
   const phase = state.phase;
-  const isPlanning   = phase === 'planning';
-  const isActive     = !isPlanning || state._planApproved;
-  const reviewMode   = document.getElementById('reviewMode');
-  const activeMode   = document.getElementById('activeMode');
-  if (reviewMode && activeMode) {
-    if (isActive && !isPlanning) {
-      // Phase moved past planning — auto-switch to active
-      reviewMode.classList.remove('visible');
-      activeMode.style.display = 'flex';
-      state._planApproved = true;
-    } else if (isPlanning && !state._planApproved) {
-      // Still in planning and not approved — show review
-      reviewMode.classList.add('visible');
-      activeMode.style.display = 'none';
-      // Populate review mode data
-      _set('pvGoal', data.sprint_goal || data.product_goal || data.goal || '—');
-      _set('pvStories', totalTasks);
-      _set('pvPoints', '—');
-      // Populate backlog list
-      const pvBacklog = document.getElementById('pvBacklog');
-      if (pvBacklog && data.tasks && data.tasks.length) {
-        pvBacklog.innerHTML = data.tasks.slice(0, 6).map(t =>
-          `<li class="pv-item"><span class="pv-sid">${esc(t.id)}</span>${esc(t.title || '')}` +
-          `<span class="pv-pts">${t.estimate || '?'} pts</span></li>`
-        ).join('');
-      }
+  const reviewMode = document.getElementById('reviewMode');
+  const activeMode = document.getElementById('activeMode');
+
+  // ── Review Mode: stays visible until user explicitly clicks Approve ──
+  // Never auto-skip — even if sprint moved to executing, user must approve.
+  if (!state._planApproved && reviewMode && activeMode) {
+    reviewMode.classList.add('visible');
+    activeMode.style.display = 'none';
+
+    // Populate Sprint Goal
+    const goalText = data.sprint_goal || data.product_goal || data.goal || state.goalText || '—';
+    _set('pvGoal', goalText);
+
+    // Story count + points
+    const totalPts = (data.tasks || []).reduce((s, t) => s + (t.estimate || 0), 0);
+    _set('pvStories', totalTasks);
+    _set('pvPoints', totalPts || '—');
+
+    // Sprint backlog list
+    const pvBacklog = document.getElementById('pvBacklog');
+    if (pvBacklog && data.tasks && data.tasks.length) {
+      pvBacklog.innerHTML = data.tasks.map(t => {
+        const prioClass = (t.priority === 'high') ? 'prio-high' : (t.priority === 'medium') ? 'prio-medium' : 'prio-low';
+        const acCount = (t.acceptance_criteria || []).length;
+        return `<li class="pv-item">` +
+          `<span class="pv-sid">${esc(t.id)}</span>` +
+          `${esc(t.title || '')}` +
+          (acCount ? `<span style="font-size:9px;color:var(--done);margin-left:4px;">${acCount} AC</span>` : '') +
+          `<span class="ev-tag ${prioClass}" style="margin-left:auto;font-size:9px;">${(t.priority||'med').toUpperCase()}</span>` +
+          `<span class="pv-pts">${t.estimate || '?'}pts</span>` +
+          `</li>`;
+      }).join('');
+    }
+
+    // Sprint health from SM events
+    _set('pvHealth', state._smHealth || '—');
+
+    // Mode banner: update for current phase
+    const mbTitle = document.getElementById('mbTitle');
+    const mbSub   = document.getElementById('mbSub');
+    const banner  = document.getElementById('modeBanner');
+    if (phase === 'planning') {
+      if (mbTitle) mbTitle.textContent = 'Sprint Planning Preview — Review Mode';
+      if (mbSub)   mbSub.textContent   = 'The agent team is preparing the sprint plan. Review all artifacts below, then approve to begin execution.';
+    } else {
+      // Sprint is already executing — still show review for artifacts, approval unlocks board
+      if (mbTitle) mbTitle.textContent = 'Sprint Plan Ready — Awaiting Your Review';
+      if (mbSub)   mbSub.textContent   = 'Sprint execution is running. Review the plan below, then click Approve to see the live board.';
+      if (banner)  { banner.className = 'mode-banner active'; }
     }
   }
 
@@ -4257,38 +4282,68 @@ function pvRegen() {
 }
 
 function updatePlanningPreview(events) {
-  // Update health from SM events
   const evMsgs = events.map(e => (e.message || '').toLowerCase());
+
+  // Sprint Goal from events
+  const analyzeEv = events.find(e => (e.message||'').toLowerCase().includes('analyzing product goal'));
+  if (analyzeEv) {
+    const goalText = (analyzeEv.message || '').replace(/analyzing product goal:\s*/i, '').trim();
+    if (goalText) { state.goalText = goalText; }
+  }
+
+  // Health from SM events
   const healthMatch = evMsgs.slice().reverse().find(m => m.includes('health:'));
   if (healthMatch) {
     const h = healthMatch.match(/health:\s*(healthy|at_risk|critical)/i);
     if (h) {
       const hv = h[1].toLowerCase();
+      state._smHealth = hv.replace('_', ' ');
       const pvHealth = document.getElementById('pvHealth');
-      if (pvHealth) pvHealth.textContent = hv.replace('_',' ');
-      // Update right panel
+      if (pvHealth) pvHealth.textContent = state._smHealth;
+      // Right panel health
       ['healthy','at_risk','critical'].forEach(k => {
         const el = document.getElementById('hs-' + k);
         if (el) { el.classList.toggle('hs-on', k === hv); el.classList.toggle(k, true); }
       });
     }
   }
-  // Update SM risks from events
-  const riskMsgs = events.filter(e => (e.message||'').toLowerCase().includes('risk detected:'));
-  if (riskMsgs.length) {
+
+  // SM Risks from events
+  const riskEvs = events.filter(e => (e.message||'').toLowerCase().includes('risk detected:'));
+  if (riskEvs.length) {
     const pvRisksBlock = document.getElementById('pvRisksBlock');
     const pvRiskList   = document.getElementById('pvRiskList');
     const smRisksBody  = document.getElementById('smRisksBody');
-    const pvRisksCount = document.getElementById('pvRisks');
+    const pvRisks      = document.getElementById('pvRisks');
     if (pvRisksBlock) pvRisksBlock.style.display = '';
-    if (pvRisksCount) pvRisksCount.textContent = riskMsgs.length;
-    const riskHtml = riskMsgs.map(e => {
+    if (pvRisks)      pvRisks.textContent = riskEvs.length;
+    const riskHtml = riskEvs.map(e => {
       const msg = (e.message || '').replace(/risk detected:\s*/i, '');
-      const sev = msg.includes('missing') || msg.includes('empty') ? 'sev-m' : 'sev-l';
+      const sev = msg.includes('missing') ? 'sev-m' : msg.includes('empty') ? 'sev-h' : 'sev-l';
       return `<div class="risk-item"><span class="risk-sev ${sev}">Risk</span>${esc(msg)}</div>`;
     }).join('');
     if (pvRiskList)  pvRiskList.innerHTML  = riskHtml;
     if (smRisksBody) smRisksBody.innerHTML = riskHtml;
+  }
+
+  // Dev Work Strategy — from "Work Strategy for" events
+  const stratEvs = events.filter(e => (e.message||'').toLowerCase().includes('work strategy for'));
+  if (stratEvs.length) {
+    const pvStrategy = document.getElementById('pvStrategy');
+    if (pvStrategy) {
+      pvStrategy.innerHTML =
+        `<div style="margin-bottom:5px;">Developer <b>selects</b> work from Sprint Backlog (self-managed). SM does not assign tasks.</div>` +
+        stratEvs.slice(0,4).map(e =>
+          `<div class="ev-item"><span class="ev-tag">DEV</span>${esc((e.message||'').replace(/work strategy for\s*/i,''))}</div>`
+        ).join('');
+    }
+  }
+
+  // Sprint Backlog count from "Sprint Backlog ready" event
+  const backlogEv = events.find(e => (e.message||'').toLowerCase().includes('sprint backlog ready'));
+  if (backlogEv) {
+    const nMatch = (backlogEv.message||'').match(/(\d+)\s+story/i);
+    if (nMatch) { _set('pvStories', nMatch[1]); }
   }
 }
 
@@ -4304,8 +4359,10 @@ document.getElementById('resetBtn').onclick = () => {
   if (state.polling) { clearInterval(state.polling); state.polling = null; }
   state.sprintId = null; state.renderedEvents = 0;
   state.files = []; state.activeFile = null; state.boardTasks = {};
-  state._lastEvents = [];
+  state._lastEvents   = [];
   state._planApproved = false;
+  state._smHealth     = '';
+  state.goalText      = '';
   _resetEvidence();
   _LC_STEPS.forEach(s => _lcSet(s, 'locked'));
   _lcSet('goal', '');
