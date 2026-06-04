@@ -16,7 +16,65 @@ alan adı veya karışık dil çıktısına yol açan İngilizce talimat KULLANI
 """
 from __future__ import annotations
 
+import logging
+import re
+
 from src.agents.base_agent import BaseAgent
+
+logger = logging.getLogger(__name__)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HR recruiter-aware PII gate patterns
+#
+# BaseAgent._gate_c1_pii uses broad patterns (any email, any phone, any 9-12
+# digit sequence) that were designed for general-purpose agents.  For an HR
+# recruiter workflow, candidate contact data uploaded intentionally into the
+# ATS is AUTHORISED context — blocking it creates false positives on every
+# CV analysis and interview question response.
+#
+# These patterns are strict: only flag identifiers that have NO legitimate
+# place in any recruiter-facing output regardless of context.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_HR_SENSITIVE_PII_PATTERNS: list[re.Pattern] = [
+    # Turkish National ID (TC Kimlik): exactly 11 digits, first digit non-zero.
+    # Phone numbers start with 0 (e.g. 05xx xxxxxxx) so they don't match.
+    re.compile(r"\b[1-9]\d{10}\b"),
+
+    # IBAN (Turkish format): TR + 2 check digits + 22-digit BBAN (5×4 + 2)
+    # Handles both compact (TR330006…26) and spaced (TR33 0006 … 26) formats.
+    re.compile(r"\bTR[\s]?\d{2}(?:[\s]?\d{4}){5}[\s]?\d{2}\b", re.I),
+
+    # Tax/vergi number: only when explicitly labelled (not bare 10-digit sequences)
+    re.compile(r"\bvergi\s*(?:no|numaras[iı])\s*[:\-=]?\s*\d{10}\b", re.I),
+
+    # Credentials / secrets: api_key, password, token, secret, şifre/parola followed by a value
+    re.compile(
+        r"\b(?:api[_\-]?key|password|token|secret|şifre|parola|passwd)\s*[=:]\s*\S{6,}",
+        re.I,
+    ),
+]
+
+
+def is_allowed_hr_candidate_context(text: str, metadata: dict | None = None) -> bool:
+    """Return True when text contains only HR-authorised candidate information.
+
+    Candidate name, email, phone, GitHub URL, skills, experience and education
+    extracted from an uploaded CV are considered authorised recruiter context
+    and are NOT blocked.
+
+    Returns False only when the text contains genuinely sensitive identifiers
+    (government IDs, IBAN, credentials) that have no place in a recruiter output.
+
+    Parameters
+    ----------
+    text     : LLM-generated output to check
+    metadata : optional context dict (reserved for future tenant-scoping)
+    """
+    for pattern in _HR_SENSITIVE_PII_PATTERNS:
+        if pattern.search(text):
+            return False
+    return True
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Sistem komutu — tamamen Türkçe; LLM'in dil kanalını Türkçe'ye kilitler
@@ -168,6 +226,7 @@ class HRAgent(BaseAgent):
 
     # ── Kapı geçersiz kılmaları ───────────────────────────────────────────────
     # Yalnızca C1 (KBB) ve C4 (belirsizlik belirteci) uygulanır.
+    # C2 / C7 uygulanmaz — HR vektör hafıza yerine gelen veriyle çalışır.
 
     def gate_report(self, draft: str, memory: str = "") -> dict:
         gates = {
@@ -178,6 +237,46 @@ class HRAgent(BaseAgent):
             "conjunction": all(g[0] for g in gates.values()),
             "gates": gates,
         }
+
+    def _gate_c1_pii(self, draft: str) -> tuple[bool, str]:
+        """HR recruiter-aware C1 gate — overrides BaseAgent._gate_c1_pii.
+
+        BaseAgent uses broad patterns (any email, any phone, any 9-12 digit number)
+        that create false positives on legitimate recruiter outputs: candidate
+        email/phone from an uploaded CV, GitHub URLs, numeric scores, timestamps.
+
+        This override applies STRICT patterns that block only identifiers that
+        genuinely do not belong in any recruiter-facing output:
+          • Turkish National ID (TC Kimlik No) — 11-digit starting with non-zero
+          • Turkish IBAN — TR + 24 digits
+          • Tax number with explicit label (vergi no: XXXXXXXXXX)
+          • Credentials / secrets (api_key=..., password=..., token=...)
+
+        All other candidate data (name, email, phone, skills, education,
+        experience, GitHub URL) is treated as authorised recruiter context
+        and is NOT blocked.
+        """
+        for pattern in _HR_SENSITIVE_PII_PATTERNS:
+            m = pattern.search(draft)
+            if m:
+                snippet = m.group()[:30]
+                logger.info(
+                    "C1_PII_BLOCKED_SENSITIVE pattern=%r match=%r",
+                    pattern.pattern[:50],
+                    snippet,
+                )
+                print(
+                    f"DEBUG: C1_PII_BLOCKED_SENSITIVE match={snippet!r}",
+                    flush=True,
+                )
+                return False, f"C1: Hassas Veri Tespit Edildi — {snippet!r}"
+
+        logger.debug("C1_PII_ALLOWED_HR_CONTEXT draft_len=%d", len(draft))
+        print(
+            f"DEBUG: C1_PII_ALLOWED_HR_CONTEXT draft_len={len(draft)}",
+            flush=True,
+        )
+        return True, "C1: İK Aday Bağlamı — PII Taraması Geçildi"
 
     # ── Prompt oluşturucular — tamamen Türkçe etiketler ──────────────────────
 
