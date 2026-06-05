@@ -3,9 +3,14 @@ src/agents/development_team/contracts.py
 =========================================
 Inter-agent data contracts for the Development Team pipeline.
 
-BArtifact    — output of BusinessAnalystAgent.analyze()
-TechnicalDesign  — output of ArchitectAgent.design()  [Step 2 stub]
-ArchitectureDecision — one ADR entry inside TechnicalDesign [Step 2 stub]
+BArtifact          — output of BusinessAnalystAgent.analyze()
+TechnicalDesign    — output of ArchitectAgent.design()          [Step 2 stub]
+ArchitectureDecision — one ADR entry inside TechnicalDesign     [Step 2 stub]
+SourceCode         — output of SoftwareDeveloperAgent.implement()[Step 3 stub]
+
+Ontology traceability chain
+---------------------------
+BArtifact.requirements → TechnicalDesign → SourceCode → TestCase (Step 4)
 
 These dataclasses are the typed handoff objects that flow between sub-agents
 inside DevelopmentTeamAgent.orchestrate().  No agent should pass bare dicts
@@ -161,3 +166,53 @@ class TechnicalDesign:
     # DeveloperAgent embeds a "Design Reference" block when True.
     # TesterAgent enables design-compliance REDO checks when True.
     has_design_sections:    bool      = False
+
+
+# ---------------------------------------------------------------------------
+# SourceCode  (Step 3 stub)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SourceCode:
+    """
+    Output of SoftwareDeveloperAgent.implement().
+    Third position in the approved ontology traceability chain:
+
+        BArtifact.requirements → TechnicalDesign → SourceCode → TestCase
+
+    Immutable — produced once per implement() call, passed to TesterAgent
+    read-only.
+
+    Field notes
+    -----------
+    implementation
+        Raw text produced by the LLM.  When is_debug_analysis is True this is
+        a valid JSON string matching _DEBUG_SCHEMA (structured code analysis).
+        When False it is prose text.  Empty string only when has_fallback is
+        True (LLM unavailable or raised an exception).
+
+    specialist_block
+        NOT present — ArchitectAgent execution metadata must not appear in
+        developer output (Step 3 Correction 1).  The specialist_block from
+        TechnicalDesign is consumed by SoftwareDeveloperAgent during LLM call
+        construction but is not forwarded into SourceCode.
+
+    strategy_used
+        NOT present — orchestration routing metadata, not a developer artifact
+        field (Step 3 Correction 3).
+    """
+
+    # ── Core implementation artifact ────────────────────────────────────────
+    implementation:        str    # raw LLM text: code, debug JSON, or sprint plan
+
+    # ── Ontology traceability ────────────────────────────────────────────────
+    language:              str    # "en" | "tr"
+    task_type:             str    # "ontology" | "other"
+
+    # ── Execution flags — consumed by TesterAgent in Step 4 ─────────────────
+    is_debug_analysis:     bool   # True → implementation is structured JSON
+    workflow_mode:         bool   # True → agile workflow sprint task generation
+    codebase_context_used: bool   # True → non-empty codebase_context was provided
+
+    # ── Quality signal ───────────────────────────────────────────────────────
+    has_fallback:          bool   # True → LLM unavailable or raised exception
