@@ -25,6 +25,7 @@ services:
       LLM_MODEL: "${LLM_MODEL:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
+      USE_MODULAR_AGENTS: "${USE_MODULAR_AGENTS:-0}"
     volumes:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
