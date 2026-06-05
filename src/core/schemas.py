@@ -25,11 +25,17 @@ from typing import Any, Optional
 
 
 class AgentRole(str, Enum):
-    STUDENT       = "StudentAgent"
-    DEVELOPER     = "DeveloperAgent"
-    SCRUM_MASTER  = "ScrumMasterAgent"
-    PRODUCT_OWNER = "ProductOwnerAgent"
-    COMPOSER      = "ComposerAgent"
+    STUDENT          = "StudentAgent"
+    # Primary name: the current agent is a composite Development Team actor
+    # (BA + Architect + Developer + Tester). Use DEVELOPMENT_TEAM for new code.
+    DEVELOPMENT_TEAM = "DevelopmentTeamAgent"
+    # Deprecated alias kept for backward compatibility.
+    # All existing call sites that use AgentRole.DEVELOPER continue to work.
+    # New code should use AgentRole.DEVELOPMENT_TEAM.
+    DEVELOPER        = "DeveloperAgent"
+    SCRUM_MASTER     = "ScrumMasterAgent"
+    PRODUCT_OWNER    = "ProductOwnerAgent"
+    COMPOSER         = "ComposerAgent"
 
     # Allow comparison with legacy plain-string role identifiers
     # e.g.  AgentRole.STUDENT == "StudentAgent"  → True

@@ -8,7 +8,14 @@
 
 <http://cognitwin.org/developer> rdf:type owl:Ontology ;
     owl:imports <http://cognitwin.org/upper> ;
-    rdfs:comment "CogniTwin Developer Domain Ontology — yazılım geliştirici persona." .
+    rdfs:comment """CogniTwin Development Team Domain Ontology.
+    Formerly named 'Developer Domain Ontology'.
+    This ontology supports the DevelopmentTeamAgent (renamed from DeveloperAgent),
+    which currently acts as a composite Development Team role combining
+    BA, Architect, Developer, and Tester responsibilities.
+    Future work will introduce sub-role ontologies:
+    BusinessAnalystOntology, ArchitectOntology, SoftwareDeveloperOntology, TesterOntology.
+    Entity classes (Bug, UserStory, PullRequest, CodeReview, TechnicalDebt) remain valid.""" .
 
 #################################################################
 #    Object Properties

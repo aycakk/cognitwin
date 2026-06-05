@@ -1,8 +1,18 @@
-"""pipeline/developer_runner.py — developer pipeline path (Scrum team).
+"""pipeline/developer_runner.py — Development Team pipeline path (Scrum team).
 
-Part of the Scrum team domain.  The developer role is collaborative
-and role-based — it reads shared sprint/task state from SprintStateStore
-and uses injected codebase context, but does NOT use:
+This runner backs the DevelopmentTeamAgent (formerly DeveloperAgent).
+It currently represents the composite Development Team role — combining
+responsibilities that in a full Scrum team would belong to:
+  - Business Analyst  (_extract_out_of_scope, scope enforcement)
+  - Software Architect (specialist profiles, orchestrator)
+  - Software Developer (codebase query, workflow task generation)
+  - Tester / QA        (_validate_debug_result, _validate_prose_result, REDO loop)
+
+Future work will extract these into dedicated sub-agents:
+  BusinessAnalystAgent, ArchitectAgent, SoftwareDeveloperAgent, TesterAgent.
+
+The pipeline is role-based — it reads shared sprint/task state from
+SprintStateStore and uses injected codebase context, but does NOT use:
   - Personal footprint signals
   - Personal developer profile / DeveloperProfileStore
   - developer_id as a person identity key
@@ -17,6 +27,8 @@ Path note: this file lives at src/pipeline/, so Path(__file__).resolve()
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
 from pathlib import Path
 
@@ -26,7 +38,7 @@ def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
     """Provider-agnostic chat wrapper (LLM_PROVIDER env var selects backend)."""
     return _get_llm()(model=model, messages=messages, **kwargs)
 
-from src.agents.developer_orchestrator import DeveloperOrchestrator
+from src.agents.developer_orchestrator import DevelopmentTeamOrchestrator
 from src.core.schemas import AgentTask, AgentResponse, AgentRole, TaskStatus
 from src.gates.evaluator import evaluate_all_gates
 from src.pipeline.redo import run_redo_loop
@@ -40,6 +52,33 @@ from src.pipeline.shared import (
     _safe_chat,
     _sanitize_output,
 )
+
+# ---------------------------------------------------------------------------
+# Step 6 — Modular Development Team path (feature-flagged)
+#
+# USE_MODULAR_AGENTS defaults OFF.  Production behaviour is IDENTICAL to the
+# pre-Step-6 state when this variable is absent or set to any value other
+# than "1", "true", or "yes" (case-insensitive).
+#
+# To enable the modular path in a test or staging environment:
+#   export USE_MODULAR_AGENTS=1
+#
+# Rollback: unset USE_MODULAR_AGENTS (or set to "0") and restart the process.
+# ---------------------------------------------------------------------------
+USE_MODULAR_AGENTS: bool = (
+    os.getenv("USE_MODULAR_AGENTS", "0").strip().lower() in ("1", "true", "yes")
+)
+
+# Imported at module level so import errors surface at startup, not mid-request.
+# These modules are dormant until USE_MODULAR_AGENTS is True.
+from src.agents.development_team.development_team_agent import (  # noqa: E402
+    DevelopmentTeamAgent as _ModularDTA,
+)
+from src.agents.development_team.contracts import (               # noqa: E402
+    ValidationReport as _ValidationReport,
+)
+
+logger = logging.getLogger(__name__)
 
 # Shared sprint state.
 # Task lifecycle writes (start / complete / block) originate here.
@@ -810,6 +849,204 @@ def _format_debug_result(v: dict) -> str:
 #  DEVELOPER PIPELINE RUNNER
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ---------------------------------------------------------------------------
+# Step 6 helpers — only active when USE_MODULAR_AGENTS is True
+# ---------------------------------------------------------------------------
+
+def _convert_validation_report_to_agent_response(
+    task: AgentTask,
+    report: _ValidationReport,
+) -> AgentResponse:
+    """
+    Convert a ValidationReport (new modular path) to AgentResponse (production
+    contract).
+
+    Field mapping
+    -------------
+    report.final_draft              → draft  (fallback: "Bunu hafızamda bulamadım.")
+    report.status == "passed"       → TaskStatus.COMPLETED
+    report.status != "passed"       → TaskStatus.FAILED  (covers "failed",
+                                       "redo_limit_hit")
+    report.redo_log (tuple)         → redo_log (list)
+    AgentRole.DEVELOPER             → agent_role  (preserves old-path value)
+    "text_plan"                     → artifact_type (preserves old-path value)
+    task.task_id                    → task_id
+
+    Blindspot decoration is applied here (mirrors old-path Stage 4 emission).
+    TesterAgent.blindspot_fn applies only inside REDO revision messages — not
+    to ValidationReport.final_draft — so there is no double-application risk.
+    """
+    draft = (report.final_draft or "").strip() or "Bunu hafızamda bulamadım."
+
+    if BLINDSPOT_TRIGGERS.search(draft):
+        draft = build_blindspot_block(task.masked_input) + draft
+
+    status = (
+        TaskStatus.COMPLETED
+        if report.status == "passed"
+        else TaskStatus.FAILED
+    )
+
+    return AgentResponse(
+        task_id       = task.task_id,
+        agent_role    = AgentRole.DEVELOPER,
+        draft         = draft,
+        status        = status,
+        redo_log      = list(report.redo_log),
+        artifact_type = "text_plan",
+    )
+
+
+def _process_developer_message_v2(task: AgentTask) -> AgentResponse:
+    """
+    Modular Development Team path — coordinates BA → Architect →
+    SoftwareDeveloper → Tester via DevelopmentTeamAgent.orchestrate().
+
+    Step 6 status: ACTIVE only when USE_MODULAR_AGENTS=1.
+    Production wiring is gated by the USE_MODULAR_AGENTS flag in
+    _process_developer_message().
+
+    Infrastructure ownership (preserved from old path)
+    ---------------------------------------------------
+    - codebase_context  : built here via _build_codebase_context()
+    - sprint_context    : built here via _SPRINT_STATE.read_context_block()
+    - vector_context    : retrieved here via VECTOR_MEM.retrieve()
+    - workflow_context  : assembled inside BusinessAnalystAgent.analyze()
+                          from task.context["sm_output"] / ["po_output"]
+                          (BArtifact.workflow_context — TC-1 single-source rule)
+
+    Sub-agent ownership (unchanged from approved architecture)
+    ----------------------------------------------------------
+    - BA owns BArtifact
+    - Architect owns TechnicalDesign
+    - SoftwareDeveloper owns SourceCode
+    - Tester owns TestCase, TestResult, ValidationReport, REDO
+    """
+    user_text     = task.masked_input
+    task_ctx      = task.context or {}
+    workflow_step = task_ctx.get("workflow_step", "")
+    session_id    = task.session_id  # noqa: F841 — forwarded via task to orchestrate()
+
+    # Pre-dispatch: task lifecycle commands
+    # Skipped in workflow mode (same guard as old path).
+    if not workflow_step:
+        lifecycle_intent = _detect_task_lifecycle_intent(user_text)
+        if lifecycle_intent:
+            return AgentResponse(
+                task_id       = task.task_id,
+                agent_role    = AgentRole.DEVELOPER,
+                draft         = _handle_task_lifecycle(lifecycle_intent, user_text),
+                status        = TaskStatus.COMPLETED,
+                artifact_type = "text_plan",
+            )
+
+    # Infrastructure: vector memory retrieval
+    # Same namespace and k as old path.
+    vector_context, is_empty = VECTOR_MEM.retrieve(
+        user_text, k=VECTOR_TOP_K, namespace="developer"
+    )
+
+    # Infrastructure: codebase context
+    codebase_context = _build_codebase_context(user_text)
+
+    # Infrastructure: sprint context
+    # Skipped in workflow mode — same rule as old path (stale sprint state
+    # would override the SM plan injected via workflow_context).
+    if workflow_step == "developer":
+        sprint_context = ""
+    else:
+        sprint_context = _SPRINT_STATE.read_context_block()
+
+    # Infrastructure: acceptance criteria (from caller, e.g. sprint_loop)
+    acceptance_criteria: list[str] = list(task_ctx.get("acceptance_criteria") or [])
+
+    # Modular coordinator
+    # chat (not _safe_chat) is passed so run_redo_loop inside TesterAgent
+    # receives the same callable that the old REDO path uses.
+    agent = _ModularDTA(
+        chat_fn       = chat,
+        project_root  = Path(__file__).resolve().parents[2],
+        default_model = DEFAULT_MODEL,
+        blindspot_fn  = build_blindspot_block,
+    )
+
+    try:
+        report: _ValidationReport = agent.orchestrate(
+            task,
+            codebase_context    = codebase_context,
+            sprint_context      = sprint_context,
+            vector_context      = vector_context,
+            is_vector_empty     = is_empty,
+            acceptance_criteria = acceptance_criteria,
+            # AgentRole.DEVELOPER.value == "DeveloperAgent".
+            # Using .value (not str()) because in Python 3.11+ str() on an
+            # enum member returns "AgentRole.DEVELOPER", not the stored value.
+            # "DeveloperAgent" preserves the GATE_POLICY lookup used by the
+            # old path.
+            agent_role          = AgentRole.DEVELOPER.value,
+        )
+    except Exception:
+        logger.exception("_process_developer_message_v2: orchestrate() failed")
+        return AgentResponse(
+            task_id       = task.task_id,
+            agent_role    = AgentRole.DEVELOPER,
+            draft         = "Bir hata oluştu. Lütfen tekrar deneyin.",
+            status        = TaskStatus.FAILED,
+            artifact_type = "text_plan",
+        )
+
+    return _convert_validation_report_to_agent_response(task, report)
+
+
+def _requires_legacy_bypass(task: AgentTask) -> bool:
+    """
+    Return True when the request must be handled by the legacy path even
+    when USE_MODULAR_AGENTS is True.
+
+    Decision B1-C: execution-phase path
+        SoftwareDeveloperAgent.implement() raises ValueError for
+        is_execution_phase=True.  Route to legacy DevelopmentTeamOrchestrator
+        which calls generate_execution_plan().
+
+    Decision B2-C: rules-strategy path
+        SoftwareDeveloperAgent.implement() raises ValueError for
+        strategy=="rules".  Route to legacy orchestrator which calls
+        generate_restructured_prompt().  Detected from:
+          1. task.metadata["strategy"] == "rules" (explicit caller override)
+          2. Restructure keywords in task.masked_input (same list as
+             BA._extract_strategy_hint() / DevelopmentTeamOrchestrator._infer_strategy())
+    """
+    task_ctx = task.context or {}
+
+    # B1-C — execution-phase gate
+    if task_ctx.get("is_execution_phase"):
+        return True
+
+    # B2-C — rules-strategy gate
+    metadata = task.metadata or {}
+    if str(metadata.get("strategy", "")).lower() == "rules":
+        return True
+
+    # B2-C — keyword detection (mirrors BA._extract_strategy_hint)
+    _RESTRUCTURE_HINTS = (
+        "rewrite this prompt",
+        "restructure this",
+        "restructure prompt",
+        "turn into execution prompt",
+        "turn this into a prompt",
+        "execution prompt",
+        "zero-time prompt",
+        "yeniden yapilandir",
+        "prompt yapilandir",
+        "sifir zaman prompt",
+    )
+    lower_input = (task.masked_input or "").lower()
+    if any(hint in lower_input for hint in _RESTRUCTURE_HINTS):
+        return True
+
+    return False
+
+
 def _process_developer_message(task: AgentTask) -> AgentResponse:
     """
     Developer path (Scrum team): DeveloperOrchestrator → gates → REDO.
@@ -822,7 +1059,14 @@ def _process_developer_message(task: AgentTask) -> AgentResponse:
 
     Sprint state writes are the exclusive responsibility of
     ScrumMasterAgent via scrum_master_runner.  This path is read-only.
+
+    Step 6: when USE_MODULAR_AGENTS is True the new modular path runs
+    unless a legacy bypass condition is active (decisions B1-C, B2-C).
+    Default is False — behaviour is identical to pre-Step-6.
     """
+    if USE_MODULAR_AGENTS and not _requires_legacy_bypass(task):
+        return _process_developer_message_v2(task)
+
     user_text     = task.masked_input
     strategy      = task.metadata.get("strategy", "auto")
     session_id    = task.session_id
@@ -892,7 +1136,7 @@ def _process_developer_message(task: AgentTask) -> AgentResponse:
 
     combined_context = "\n\n".join(filter(None, [codebase_context, sprint_context, workflow_context]))
 
-    orchestrator = DeveloperOrchestrator(
+    orchestrator = DevelopmentTeamOrchestrator(
         chat_fn=_safe_chat,
         default_model=DEFAULT_MODEL,
     )

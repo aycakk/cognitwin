@@ -1,0 +1,204 @@
+@prefix dev:   <http://cognitwin.org/software_developer#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/software_developer#> .
+
+<http://cognitwin.org/software_developer> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/agile_core> ;
+    rdfs:comment "CogniTwin Software Developer Ontology — kaynak kod üretimi ve traceability zincirinde SprintTask → SourceCode halkası. Sprint referansı agile:Sprint kullanır (upper:Sprint değil)." .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+dev:hasRepository rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain upper:WorkItem ;
+    rdfs:range dev:CodeRepository ;
+    rdfs:comment "İş kaleminin ilgili olduğu kod deposu." .
+
+dev:resolvesBug rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:PullRequest ;
+    rdfs:range agile:Bug ;
+    rdfs:comment "PR'ın düzelttiği bug." .
+
+dev:reviewedBy rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:PullRequest ;
+    rdfs:range upper:Person ;
+    rdfs:comment "PR'ı code review yapan kişi." .
+
+dev:partOfSprint rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain upper:WorkItem ;
+    rdfs:range agile:Sprint ;
+    rdfs:comment "İş kaleminin dahil olduğu sprint. Range: agile:Sprint (upper:Sprint değil)." .
+
+dev:implementsTask rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf dev:taskImplementedBy ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range agile:SprintTask ;
+    rdfs:comment "Kaynak kodun hangi SprintTask'ı karşıladığını gösteren traceability bağlantısı. SprintTask → SourceCode." .
+
+dev:taskImplementedBy rdf:type owl:ObjectProperty ;
+    owl:inverseOf dev:implementsTask ;
+    rdfs:domain agile:SprintTask ;
+    rdfs:range dev:SourceCode ;
+    rdfs:comment "SprintTask'ı karşılayan SourceCode. dev:implementsTask'ın tersi." .
+
+dev:storedIn rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range dev:CodeRepository ;
+    rdfs:comment "Kaynak kodun bulunduğu repository." .
+
+dev:mergedVia rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range dev:PullRequest ;
+    rdfs:comment "Kaynak kodun ana dala dahil edildiği PR." .
+
+dev:onBranch rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:Commit ;
+    rdfs:range dev:Branch ;
+    rdfs:comment "Commit'in ait olduğu branch." .
+
+dev:hasBranch rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:CodeRepository ;
+    rdfs:range dev:Branch ;
+    rdfs:comment "Repository'nin içerdiği branch." .
+
+dev:containsCommit rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:Branch ;
+    rdfs:range dev:Commit ;
+    rdfs:comment "Branch'teki commit'ler." .
+
+dev:pullRequestFrom rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain dev:PullRequest ;
+    rdfs:range dev:Branch ;
+    rdfs:comment "PR'ın kaynak branch'i." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+dev:branchName rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:Branch ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Git branch adı." .
+
+dev:commitHash rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:Commit ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Commit'in SHA hash değeri." .
+
+dev:commitMessage rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:Commit ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Commit mesajı." .
+
+dev:committedAt rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:Commit ;
+    rdfs:range xsd:dateTime ;
+    rdfs:comment "Commit'in yapıldığı tarih ve saat." .
+
+dev:commitCount rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Bağlı commit sayısı." .
+
+dev:reviewStatus rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:PullRequest ;
+    rdfs:range xsd:string ;
+    rdfs:comment "PR durumu: Open | Approved | Merged | Closed." .
+
+dev:techStack rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:SoftwareProject ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Virgülle ayrılmış teknoloji listesi (örn. Python, FastAPI, React)." .
+
+dev:filePath rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Repository içindeki dosya yolu." .
+
+dev:language rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Kaynak kodun yazıldığı programlama dili." .
+
+dev:linesOfCode rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain dev:SourceCode ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "Kaynak kod satır sayısı (yorumlar hariç)." .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+dev:SoftwareProject rdf:type owl:Class ;
+    rdfs:subClassOf upper:Project ;
+    rdfs:comment "Yazılım geliştirme sürecini kapsayan proje." .
+
+dev:SourceCode rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "SprintTask'ı gerçekleştiren kaynak kod dosyası veya modülü. Traceability: SprintTask → SourceCode → TestCase." .
+
+dev:CodeRepository rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "Git veya benzeri versiyon kontrol deposu." .
+
+dev:Branch rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "Repository içindeki kod geliştirme dalı (feature branch, main, release vb.)." .
+
+dev:Commit rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "Bir veya daha fazla dosya değişikliğini paketleyen versiyon kontrol birimi." .
+
+dev:PullRequest rdf:type owl:Class ;
+    rdfs:subClassOf upper:Artifact ;
+    rdfs:comment "Bir branch'ten ana dala birleştirme talebi. Code review ile incelenir." .
+
+dev:CodeReview rdf:type owl:Class ;
+    rdfs:subClassOf upper:Activity ;
+    rdfs:comment "Bir PR'ın incelenmesi süreci." .
+
+dev:TechnicalDebt rdf:type owl:Class ;
+    rdfs:subClassOf upper:WorkItem ;
+    rdfs:comment "Kısayol alınarak biriken teknik kalite sorunu." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( dev:SourceCode dev:PullRequest dev:CodeRepository dev:Branch dev:Commit )
+] .
+
+###  CogniTwin Software Developer Ontology v2.0 (2026-06)
+###  Fix: dev:partOfSprint range agile:Sprint (NOT upper:Sprint)
+###  Added: Branch, Commit

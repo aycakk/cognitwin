@@ -1,0 +1,65 @@
+@prefix dt:    <http://cognitwin.org/development_team#> .
+@prefix test:  <http://cognitwin.org/tester#> .
+@prefix arch:  <http://cognitwin.org/software_architect#> .
+@prefix dev:   <http://cognitwin.org/software_developer#> .
+@prefix ba:    <http://cognitwin.org/business_analyst#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/development_team#> .
+
+<http://cognitwin.org/development_team> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/business_analyst> ;
+    owl:imports <http://cognitwin.org/software_architect> ;
+    owl:imports <http://cognitwin.org/software_developer> ;
+    owl:imports <http://cognitwin.org/tester> ;
+    rdfs:comment "CogniTwin Development Team Bridge Ontology — dört alt rol ontolojisini (BA, Architect, Developer, Tester) bir araya getirir. Sınıf veya ajan tanımı IÇERMEZ. Yalnızca çapraz-rol köprü özellikleri içerir." .
+
+
+#################################################################
+#    Object Properties — Cross-role bridge properties only
+#################################################################
+
+###  dt:handoffTo — Bir takım üyesinin çıktısını başka bir role teslim etmesi
+dt:handoffTo rdf:type owl:ObjectProperty ;
+             rdfs:subPropertyOf owl:topObjectProperty ;
+             rdfs:domain agile:TeamMember ;
+             rdfs:range agile:TeamMember ;
+             rdfs:comment "Bir rol, ürettiği çıktıyı (Requirement, TechnicalDesign, SourceCode, TestResult) başka bir role teslim eder. BA→Architect, Architect→Developer, Developer→Tester el değiştirme zincirini modeller." .
+
+###  dt:reviewedBy — Bir çıktının başka bir rol tarafından incelenmesi
+dt:reviewedBy rdf:type owl:ObjectProperty ;
+              rdfs:subPropertyOf owl:topObjectProperty ;
+              rdfs:domain upper:Artifact ;
+              rdfs:range agile:TeamMember ;
+              rdfs:comment "Bir çıktının incelendiği takım üyesi rolü (çapraz-rol kalite kontrolü)." .
+
+
+#################################################################
+#    Traceability chain documentation
+#    (rdfs:comment olarak — runtime değil, ontoloji meta-bilgisi)
+#
+#    Tam zincir:
+#    upper:Person
+#      -[ba:expressesNeed]-> ba:Need
+#      -[ba:refinedFrom⁻¹]-> ba:BusinessNeed
+#      -[ba:derivesRequirement]-> ba:Requirement
+#      -[ba:decomposedInto]-> agile:ProductBacklogItem
+#         (po:Epic | po:Feature | agile:UserStory)
+#      -[po:refinedToUserStory]-> agile:UserStory
+#      -[agile:hasAcceptanceCriteria]-> agile:AcceptanceCriteria
+#      -[arch:verifiesAcceptanceCriteria⁻¹]-> arch:TechnicalDesign
+#      -[arch:hasDesign⁻¹]-> agile:SprintTask
+#      -[dev:implementsTask⁻¹]-> dev:SourceCode
+#      -[test:tests⁻¹]-> test:TestCase
+#      -[test:verifiesCriteria]-> agile:AcceptanceCriteria  [closure]
+#      -[test:hasResult]-> test:TestResult
+#      -[test:summarizedIn]-> test:ValidationReport
+#      -[agile:contributesTo]-> agile:Increment
+#################################################################
+
+###  CogniTwin Development Team Bridge Ontology v2.0 (2026-06)
+###  NO classes. NO agent classes. NO runtime orchestration.
+###  Bridge only: dt:handoffTo, dt:reviewedBy

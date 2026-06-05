@@ -45,6 +45,29 @@ _HUMAN_TASK_REVIEW_MODE: bool = (
     os.getenv("HUMAN_TASK_REVIEW_MODE", "").strip().lower() in ("true", "1", "yes")
 )
 
+# Read-only modular-path flag — mirrors developer_runner.USE_MODULAR_AGENTS.
+# Read from env at module import time; restart required to reflect changes.
+_USE_MODULAR_AGENTS: bool = (
+    os.getenv("USE_MODULAR_AGENTS", "0").strip().lower() in ("1", "true", "yes")
+)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Config endpoint — read-only, no auth required (non-sensitive feature flag)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@cockpit_router.get("/api/config")
+async def get_config():
+    """Return read-only runtime configuration flags for the cockpit UI.
+
+    Currently exposes:
+      use_modular_agents — whether the modular DevelopmentTeam pipeline is
+                           active (USE_MODULAR_AGENTS env var).
+
+    No sensitive data is exposed.  No backend behaviour is changed.
+    """
+    return {"use_modular_agents": _USE_MODULAR_AGENTS}
+
 # Shared thread pool — keeps sprint runs off the main asyncio event loop
 _executor = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="cockpit-sprint")
 
