@@ -854,7 +854,7 @@ def run_agile_workflow(task: AgentTask) -> AgentResponse:
 
     # ── Composer Gate 2: SM → Developer ──────────────────────────────────────
     gate2 = _composer_gate(
-        "ScrumMasterAgent", sm_text, "DeveloperAgent", parent_session,
+        "ScrumMasterAgent", sm_text, "DevelopmentTeamAgent", parent_session,
     )
     if not gate2.ok:
         warnings.append(gate2.reason)
@@ -880,7 +880,7 @@ def run_agile_workflow(task: AgentTask) -> AgentResponse:
 
     # ── Composer Gate 3: Developer → PO final review ─────────────────────────
     gate3 = _composer_gate(
-        "DeveloperAgent", dev_text, "ProductOwnerAgent (final review)", parent_session,
+        "DevelopmentTeamAgent", dev_text, "ProductOwnerAgent (final review)", parent_session,
     )
     if not gate3.ok:
         warnings.append(gate3.reason)

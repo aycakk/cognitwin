@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CognitWin — Autonomous Scrum Cockpit</title>
+  <title>CognitWin — Autonomous Scrum Cockpit v2</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -106,35 +106,156 @@
     /* ── MAIN GRID ───────────────────────────────────────────────── */
     .cockpit { display: none; flex-direction: column; height: 100vh; }
     .cockpit.visible { display: flex; }
-    .cockpit-body { display: grid; grid-template-columns: 268px 1fr 340px;
-      flex: 1; overflow: hidden; }
+    .cockpit-body { display: grid; grid-template-columns: 240px 1fr 260px;
+      flex: 1; overflow: hidden; min-height: 0; }
 
-    /* ── AGENTS PANEL ────────────────────────────────────────────── */
-    .agents { border-right: 1px solid var(--border); overflow-y: auto;
-      padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    /* ── LEFT: LIFECYCLE SIDEBAR ─────────────────────────────────── */
+    .lc-sidebar { border-right: 1px solid var(--border); overflow-y: auto;
+      padding: 12px 10px; display: flex; flex-direction: column; gap: 0; background: var(--bg); }
+    .lc-sidebar::-webkit-scrollbar { width:5px; }
+    .lc-sidebar::-webkit-scrollbar-thumb { background:var(--bg-elev-3); border-radius:5px; }
+
+    .phase-band { margin-bottom: 2px; }
+    .phase-band + .phase-band { margin-top: 10px; }
+    .phase-head {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 9.5px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase;
+      padding: 5px 8px; border-radius: 6px; margin-bottom: 5px;
+    }
+    .ph-discovery { color: var(--sm);      background: rgba(93,184,255,.09); }
+    .ph-planning  { color: var(--po);      background: rgba(255,138,61,.09); }
+    .ph-exec      { color: var(--dev);     background: rgba(212,255,58,.09); }
+    .ph-close     { color: var(--text-dim);background: rgba(255,255,255,.04); }
+
+    .phase-steps { list-style: none; margin: 0; padding: 0 0 0 2px; }
+    .phase-step {
+      display: flex; align-items: center; gap: 8px;
+      padding: 4px 6px; border-radius: 6px; position: relative; transition: background .15s;
+    }
+    .phase-step:not(:last-child)::before {
+      content: ''; position: absolute; left: 14px; top: 22px;
+      width: 1px; height: 11px; background: var(--border);
+    }
+    .ps-ic {
+      width: 18px; height: 18px; border-radius: 50%; flex: none;
+      display: grid; place-items: center; font-size: 9px; font-weight: 800;
+      border: 1px solid var(--border); background: var(--bg-elev);
+      color: var(--text-faint); transition: all .25s;
+    }
+    .ps-lbl { font-size: 11px; color: var(--text-dim); line-height: 1.3; }
+
+    .phase-step.ps-done .ps-ic { background:var(--done); border-color:var(--done); color:#0c0e14; }
+    .phase-step.ps-done .ps-lbl { color:var(--text); }
+    .phase-step.ps-done:not(:last-child)::before { background:var(--done); }
+
+    .phase-step.ps-active { background: rgba(212,255,58,.05); }
+    .phase-step.ps-active .ps-ic {
+      background:var(--accent); border-color:var(--accent); color:#0c0e14;
+      box-shadow:0 0 0 3px rgba(212,255,58,.2); animation: glow-step 1.8s infinite;
+    }
+    .phase-step.ps-active .ps-lbl { color:var(--accent); font-weight:700; }
+    .phase-step.ps-active:not(:last-child)::before { background:rgba(212,255,58,.4); }
+
+    .phase-step.ps-review .ps-ic { background:rgba(255,138,61,.12); border-color:var(--po); color:var(--po); }
+    .phase-step.ps-review .ps-lbl { color:var(--po); font-weight:700; }
+
+    /* ── Evidence Panels ─────────────────────────────────────────── */
+    .phase-step { flex-wrap: wrap; cursor: default; }
+    .phase-step.has-evidence { cursor: pointer; }
+    .phase-step.has-evidence:hover { background: rgba(255,255,255,.03); }
+
+    .ps-expand {
+      margin-left: auto; font-size: 11px; color: var(--text-faint);
+      transition: transform .2s; flex: none; line-height: 1;
+      padding: 0 3px; user-select: none;
+    }
+    .phase-step.ev-open .ps-expand { transform: rotate(90deg); color: var(--accent); }
+
+    .ps-evidence {
+      display: none; width: 100%; margin-top: 6px;
+      padding: 8px 10px; border-radius: 6px;
+      background: var(--bg-elev-2); border: 1px solid var(--border);
+      font-size: 10.5px; line-height: 1.55;
+    }
+    .phase-step.ev-open .ps-evidence { display: block; }
+
+    .ev-label {
+      font-size: 9px; text-transform: uppercase; letter-spacing: .1em;
+      color: var(--text-faint); font-weight: 700; margin-bottom: 5px;
+    }
+    .ev-text { color: var(--text-dim); margin-bottom: 3px; }
+    .ev-item {
+      display: flex; align-items: baseline; gap: 6px;
+      padding: 4px 0; border-bottom: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+    .ev-item:last-child { border-bottom: 0; }
+    .ev-tag {
+      font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700;
+      padding: 1px 5px; border-radius: 3px; flex: none;
+      background: rgba(122,217,122,.1); color: var(--done);
+    }
+    .ev-tag.prio-high { background: rgba(255,93,93,.1); color: var(--danger); }
+    .ev-tag.prio-medium { background: rgba(255,138,61,.1); color: var(--po); }
+    .ev-tag.prio-low { background: rgba(93,184,255,.1); color: var(--sm); }
+    .ev-tag.id { background: rgba(72,82,120,.3); color: var(--text-dim); }
+    .ev-ac { font-size: 10px; color: var(--text-faint); margin-top: 2px; padding-left: 4px; border-left: 2px solid var(--border); }
+    .ev-pts { margin-left: auto; font-size: 9.5px; color: var(--text-faint); font-weight: 700; flex: none; }
+
+    @keyframes glow-step {
+      0%,100% { box-shadow:0 0 0 3px rgba(212,255,58,.2); }
+      50%      { box-shadow:0 0 0 6px rgba(212,255,58,.06); }
+    }
+
+    .sprint-marker {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 8.5px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase;
+      color: var(--text-faint); margin: 8px 0 7px; padding: 0 4px;
+    }
+    .sprint-marker::before, .sprint-marker::after {
+      content: ''; height: 1px; flex: 1;
+      background: repeating-linear-gradient(90deg, var(--border) 0 4px, transparent 4px 8px);
+    }
+    .sprint-marker.sm-start { color: var(--dev); }
+    .sprint-marker.sm-end   { color: var(--text-faint); }
+
+    /* Agent micro-badges in sidebar */
+    .sidebar-agents { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+    .sa-row { display: flex; align-items: center; gap: 7px; font-size: 10.5px; }
+    .sa-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .sa-dot.po  { background: var(--po);  }
+    .sa-dot.sm  { background: var(--sm);  }
+    .sa-dot.dev { background: var(--dev); }
+    .sa-name { color: var(--text-dim); font-weight: 600; min-width: 30px; }
+    .sa-badge { font-size: 9px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-faint); }
+    .sa-badge.thinking { color:var(--accent); border-color:rgba(212,255,58,.35); }
+    .sa-badge.working  { color:var(--po);    border-color:rgba(255,138,61,.35); }
+    .sa-badge.talking  { color:var(--sm);    border-color:rgba(93,184,255,.35); }
+    .sa-badge.done     { color:var(--done);  border-color:rgba(122,217,122,.35); }
+    .sa-thought { font-size: 10px; color: var(--text-faint); font-style: italic;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+
+    /* ── AGENTS PANEL (hidden, kept for JS compat) ───────────────── */
+    .agents { display: none; }
     .panel-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.18em;
       color: var(--text-faint); margin-bottom: 2px; }
     .agent-card { border: 1px solid var(--border); border-radius: 6px;
-      padding: 12px; background: var(--bg-elev); transition: all 0.35s;
-      position: relative; overflow: hidden; }
+      padding: 12px; background: var(--bg-elev); }
     .agent-card.po  { border-left: 3px solid var(--po);  }
     .agent-card.sm  { border-left: 3px solid var(--sm);  }
     .agent-card.dev { border-left: 3px solid var(--dev); }
     .agent-card.active { background: var(--bg-elev-2); border-color: var(--border-strong); }
-    .agent-card.active.po  { box-shadow: 0 0 0 1px rgba(255,138,61,.25), 0 4px 12px rgba(255,138,61,.08); }
-    .agent-card.active.sm  { box-shadow: 0 0 0 1px rgba(93,184,255,.25), 0 4px 12px rgba(93,184,255,.08); }
-    .agent-card.active.dev { box-shadow: 0 0 0 1px rgba(212,255,58,.25), 0 4px 12px rgba(212,255,58,.08); }
-    .agent-head { display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 8px; }
+    .agent-card.active.po  { box-shadow: 0 0 0 1px rgba(255,138,61,.25); }
+    .agent-card.active.sm  { box-shadow: 0 0 0 1px rgba(93,184,255,.25); }
+    .agent-card.active.dev { box-shadow: 0 0 0 1px rgba(212,255,58,.25); }
+    .agent-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
     .agent-name { font-family: 'Fraunces', serif; font-size: 14px; font-weight: 500; }
-    .agent-role { font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em;
-      color: var(--text-faint); }
+    .agent-role { font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-faint); }
     .agent-badge { font-size: 9px; padding: 2px 7px; border-radius: 8px;
-      text-transform: uppercase; letter-spacing: 0.08em; border: 1px solid var(--border);
-      color: var(--text-dim); }
+      text-transform: uppercase; letter-spacing: 0.08em; border: 1px solid var(--border); color: var(--text-dim); }
     .agent-badge.thinking { color: var(--accent); border-color: rgba(212,255,58,.35); }
     .agent-badge.working  { color: var(--po);    border-color: rgba(255,138,61,.35); }
-    .agent-badge.talking  { color: var(--sm);    border-color: rgba(93,184,255,.35);  }
+    .agent-badge.talking  { color: var(--sm);    border-color: rgba(93,184,255,.35); }
     .agent-badge.done     { color: var(--done);  border-color: rgba(122,217,122,.35); }
     .agent-thought { font-size: 11px; color: var(--text-dim); line-height: 1.45;
       min-height: 36px; font-style: italic; border-top: 1px dashed var(--border);
@@ -142,19 +263,163 @@
     .agent-thought::before { content: '› '; color: var(--text-faint); }
     .agent-thought.empty::before { content: ''; }
     .agent-thought.empty { color: var(--text-faint); font-style: normal; }
-    .agent-stats { display: flex; gap: 12px; margin-top: 8px; font-size: 10px;
-      color: var(--text-faint); }
+    .agent-stats { display: flex; gap: 12px; margin-top: 8px; font-size: 10px; color: var(--text-faint); }
     .agent-stats strong { color: var(--text-dim); }
+
+    /* ── RIGHT: METRICS PANEL ────────────────────────────────────── */
+    .cockpit-right { border-left: 1px solid var(--border); overflow-y: auto;
+      padding: 12px; display: flex; flex-direction: column; gap: 12px; background: var(--bg); }
+    .cockpit-right::-webkit-scrollbar { width:5px; }
+    .cockpit-right::-webkit-scrollbar-thumb { background:var(--bg-elev-3); border-radius:5px; }
+    .metric-card { background:var(--bg-elev); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+    .mc-head { padding:8px 11px; border-bottom:1px solid var(--border);
+      font-size:9.5px; text-transform:uppercase; letter-spacing:.12em; color:var(--text-faint); font-weight:700; }
+    .mc-body { padding:10px 11px; }
+    .health-seg { display:flex; gap:5px; }
+    .hseg { flex:1; text-align:center; font-size:9.5px; font-weight:700;
+      padding:6px 3px; border-radius:6px; color:var(--text-faint);
+      background:var(--bg-elev-2); border:1px solid transparent; transition:all .25s; }
+    .hseg.hs-on.healthy  { color:var(--done);   background:rgba(122,217,122,.1);  border-color:rgba(122,217,122,.3); }
+    .hseg.hs-on.at_risk  { color:var(--po);     background:rgba(255,138,61,.1);   border-color:rgba(255,138,61,.3); }
+    .hseg.hs-on.critical { color:var(--danger); background:rgba(255,93,93,.1);    border-color:rgba(255,93,93,.3); }
+    .metrics-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+    .metric-box { background:var(--bg); border:1px solid var(--border); border-radius:7px; padding:8px 9px; }
+    .metric-n { font-size:18px; font-weight:800; letter-spacing:-.5px; color:var(--text); }
+    .metric-l { font-size:10px; color:var(--text-faint); margin-top:1px; }
+    .risk-item { display:flex; align-items:flex-start; gap:6px; padding:5px 0;
+      border-bottom:1px dashed var(--border); font-size:11px; color:var(--text-dim); }
+    .risk-item:last-child { border-bottom:0; }
+    .risk-sev { font-size:8px; font-weight:800; letter-spacing:.3px;
+      padding:2px 5px; border-radius:4px; flex:none; margin-top:1px; text-transform:uppercase; }
+    .sev-h { color:var(--danger); background:rgba(255,93,93,.12); }
+    .sev-m { color:var(--po);     background:rgba(255,138,61,.12); }
+    .sev-l { color:var(--text-faint); background:var(--bg-elev-2); }
+
+    /* ── REVIEW MODE (Planning Preview) ─────────────────────────── */
+    .review-mode { display:none; flex-direction:column; gap:12px; padding:14px; overflow-y:auto; flex:1; }
+    .review-mode.visible { display:flex; }
+    .mode-banner { display:flex; align-items:center; gap:11px;
+      padding:11px 14px; border-radius:8px; border:1px solid; flex-shrink:0; }
+    .mb-icon { font-size:18px; flex:none; }
+    .mb-title { font-size:13.5px; font-weight:700; letter-spacing:-.1px; }
+    .mb-sub   { font-size:11px; margin-top:2px; }
+    .mode-banner.review { background:rgba(255,138,61,.06); border-color:rgba(255,138,61,.25); }
+    .mode-banner.review .mb-title { color:var(--po); }
+    .mode-banner.review .mb-sub   { color:rgba(255,138,61,.7); }
+    .mode-banner.active { background:rgba(122,217,122,.06); border-color:rgba(122,217,122,.25); }
+    .mode-banner.active .mb-title { color:var(--done); }
+    .mode-banner.active .mb-sub   { color:rgba(122,217,122,.7); }
+    .pv-card { background:var(--bg-elev); border:1px solid var(--border-strong); border-radius:8px; overflow:hidden; }
+    .pv-head { padding:9px 13px; border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between; }
+    .pv-head h4 { margin:0; font-size:12px; font-weight:700; }
+    .pv-badge { font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.4px;
+      padding:3px 7px; border-radius:999px;
+      color:var(--po); background:rgba(255,138,61,.1); border:1px solid rgba(255,138,61,.25); }
+    .pv-body { padding:11px 13px; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .pv-block { background:var(--bg); border:1px solid var(--border); border-radius:7px; padding:9px 11px; }
+    .pv-block.full { grid-column:1/-1; }
+    .pv-k { font-size:9px; text-transform:uppercase; letter-spacing:.1em;
+      color:var(--text-faint); font-weight:700; margin-bottom:5px; }
+    .pv-v { font-size:12px; color:var(--text); }
+    .pv-stats { display:flex; gap:7px; grid-column:1/-1; }
+    .pv-stat { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:7px; padding:7px 8px; text-align:center; }
+    .pv-stat .pvn { font-size:18px; font-weight:800; color:var(--text); }
+    .pv-stat .pvl { font-size:9.5px; color:var(--text-faint); margin-top:1px; }
+    .pv-backlog { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
+    .pv-item { display:flex; align-items:center; gap:7px; font-size:11px;
+      padding:5px 7px; background:var(--bg); border:1px solid var(--border); border-radius:5px; }
+    .pv-sid { font-family:'JetBrains Mono',monospace; font-size:9.5px; font-weight:700;
+      color:var(--done); background:rgba(122,217,122,.1); padding:2px 5px; border-radius:4px; }
+    .pv-pts { margin-left:auto; font-size:10px; color:var(--text-faint); font-weight:700; }
+    .review-actions { display:flex; gap:7px; align-items:center;
+      padding:10px 13px; border-top:1px solid var(--border); flex-shrink:0; }
+    .ra-btn { font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:600;
+      cursor:pointer; padding:7px 12px; border-radius:6px; border:1px solid var(--border);
+      background:var(--bg-elev); color:var(--text-dim); transition:all .15s;
+      display:inline-flex; align-items:center; gap:5px; }
+    .ra-btn:hover { color:var(--text); border-color:var(--border-strong); }
+    .ra-btn:disabled { opacity:.4; cursor:not-allowed; }
+    .ra-btn.approve { margin-left:auto; background:var(--done); color:#0c0e14;
+      border-color:transparent; font-weight:800; box-shadow:0 3px 10px rgba(122,217,122,.3); }
+    .ra-btn.approve:hover { filter:brightness(1.08); }
+    .approved-note { margin-left:auto; font-size:11px; font-weight:700; color:var(--done);
+      display:none; align-items:center; gap:6px; }
+
+    /* ── TERMINAL EVENT LOG (bottom) ─────────────────────────────── */
+    .cockpit-terminal { border-top:1px solid var(--border); flex-shrink:0; height:160px; display:flex; flex-direction:column; }
+    .term-bar { display:flex; align-items:center; gap:7px; padding:6px 13px;
+      background:var(--bg-elev); border-bottom:1px solid var(--border); flex-shrink:0; }
+    .tdot { width:9px; height:9px; border-radius:50%; }
+    .tdot.r{background:#ff5f57;} .tdot.y{background:#febc2e;} .tdot.g{background:#28c840;}
+    .term-title { font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-faint); margin-left:7px; }
+    .term-live { margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:9.5px; color:var(--done); display:flex; align-items:center; gap:5px; }
+    .term-body { flex:1; overflow-y:auto; padding:6px 13px; font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.85; background:#0c0e14; }
+    .log-line { display:flex; gap:9px; align-items:baseline; }
+    .log-ts  { color:#2a3448; flex:none; font-size:10px; }
+    .log-tag { font-weight:800; flex:none; width:62px; }
+    .log-tag.po    { color:var(--po);  }
+    .log-tag.sm    { color:var(--sm);  }
+    .log-tag.dev   { color:var(--dev); }
+    .log-tag.gate  { color:var(--done);}
+    .log-tag.system{ color:#fbbf24;    }
+    .log-msg { color:#8899aa; }
+    .term-body::-webkit-scrollbar { width:5px; }
+    .term-body::-webkit-scrollbar-thumb { background:var(--bg-elev-3); border-radius:5px; }
+
+    /* ── LIFECYCLE TRACKER ───────────────────────────────────────── */
+    .lifecycle {
+      display: flex; align-items: center; gap: 0;
+      padding: 0 18px; height: 32px; flex-shrink: 0;
+      border-bottom: 2px solid #ff5d5d;
+      background: rgba(255,93,93,0.08); overflow-x: auto; overflow-y: hidden;
+    }
+    .lifecycle::-webkit-scrollbar { display: none; }
+    .lc-step {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--text-faint); white-space: nowrap;
+      padding: 0 8px; height: 100%; position: relative;
+      transition: color 0.2s;
+    }
+    .lc-sep {
+      color: var(--text-faint); font-size: 10px; opacity: 0.4; flex-shrink: 0;
+    }
+    .lc-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--text-faint); flex-shrink: 0; transition: background 0.2s;
+    }
+    .lc-step.done   { color: var(--text-dim); }
+    .lc-step.done   .lc-dot { background: var(--done); }
+    .lc-step.active { color: var(--accent); font-weight: 600; }
+    .lc-step.active .lc-dot { background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(212,255,58,.2); animation: blink 1.6s infinite; }
+    .lc-step.locked { opacity: 0.35; }
+    .lc-divider {
+      width: 1px; height: 16px; background: var(--border-strong);
+      flex-shrink: 0; margin: 0 4px;
+    }
+    .lc-boundary {
+      display: flex; align-items: center; flex-shrink: 0;
+      margin: 0 6px;
+    }
+    .lc-boundary-label {
+      font-size: 8px; text-transform: uppercase; letter-spacing: 0.13em;
+      color: var(--accent); opacity: 0.75; white-space: nowrap;
+      border-left: 1px solid var(--border-strong);
+      border-right: 1px solid var(--border-strong);
+      padding: 0 7px; height: 100%; display: flex; align-items: center;
+    }
 
     /* ── CENTER ──────────────────────────────────────────────────── */
     .center { display: flex; flex-direction: column; overflow: hidden;
       border-right: 1px solid var(--border); }
-    .center-head { padding: 12px 18px; border-bottom: 1px solid var(--border);
+    .center-head { padding: 10px 18px 8px; border-bottom: 1px solid var(--border);
       background: var(--bg); }
-    .goal-text { font-family: 'Fraunces', serif; font-size: 16px; font-weight: 500;
+    .goal-text { font-family: 'Fraunces', serif; font-size: 15px; font-weight: 500;
       letter-spacing: -0.01em; }
-    .sprint-meta { font-size: 10px; color: var(--text-dim); margin-top: 2px;
-      text-transform: uppercase; letter-spacing: 0.09em; }
+    .sprint-meta { font-size: 10px; color: var(--text-dim); margin-top: 1px;
+      text-transform: uppercase; letter-spacing: 0.09em; display:none; }
     .sprint-meta .ph { color: var(--accent); }
     .complete-banner { padding: 10px 18px; background: linear-gradient(90deg,
       rgba(122,217,122,.07), transparent); border-bottom: 1px solid rgba(122,217,122,.25);
@@ -261,6 +526,7 @@
     .ev-dot.dev    { background: var(--dev);        }
     .ev-dot.gate   { background: var(--done);       }
     .ev-dot.system { background: var(--text-faint); }
+    .ev-dot.system.dod { background: var(--done); box-shadow: 0 0 0 1px rgba(122,217,122,.4); }
     .ev-dot.ceremony { background: var(--bg); border-color: var(--accent);
       box-shadow: 0 0 0 2px rgba(212,255,58,.18); }
     .ev-content { min-width: 0; }
@@ -880,69 +1146,265 @@
   <!-- Body -->
   <div class="cockpit-body">
 
-    <!-- ── LEFT: Agents ────────────────────────────────────────── -->
-    <div class="agents">
-      <div class="panel-label">Agents</div>
+    <!-- ── LEFT: Lifecycle Sidebar ───────────────────────────────── -->
+    <aside class="lc-sidebar">
 
-      <div class="agent-card po" id="card-po">
-        <div class="agent-head">
-          <div>
-            <div class="agent-name">Product Owner</div>
-            <div class="agent-role">PO Agent</div>
-          </div>
-          <div class="agent-badge idle" id="badge-po">idle</div>
+      <!-- Phase 1: Discovery -->
+      <div class="phase-band">
+        <div class="phase-head ph-discovery">🔍 Discovery</div>
+        <ul class="phase-steps">
+
+          <li class="phase-step" id="ps-goal" onclick="toggleEvidence('goal')">
+            <span class="ps-ic" id="psi-goal">1</span>
+            <span class="ps-lbl">Goal</span>
+            <span class="ps-expand" id="psx-goal"></span>
+            <div class="ps-evidence" id="pev-goal"></div>
+          </li>
+
+          <li class="phase-step" id="ps-po-analysis" onclick="toggleEvidence('po-analysis')">
+            <span class="ps-ic" id="psi-po-analysis">2</span>
+            <span class="ps-lbl">PO Analysis</span>
+            <span class="ps-expand" id="psx-po-analysis"></span>
+            <div class="ps-evidence" id="pev-po-analysis"></div>
+          </li>
+
+          <li class="phase-step" id="ps-epic" onclick="toggleEvidence('epic')">
+            <span class="ps-ic" id="psi-epic">3</span>
+            <span class="ps-lbl">Epic</span>
+            <span class="ps-expand" id="psx-epic"></span>
+            <div class="ps-evidence" id="pev-epic"></div>
+          </li>
+
+          <li class="phase-step" id="ps-story" onclick="toggleEvidence('story')">
+            <span class="ps-ic" id="psi-story">4</span>
+            <span class="ps-lbl">Story Generation</span>
+            <span class="ps-expand" id="psx-story"></span>
+            <div class="ps-evidence" id="pev-story"></div>
+          </li>
+
+          <li class="phase-step" id="ps-ac-pre" onclick="toggleEvidence('ac-pre')">
+            <span class="ps-ic" id="psi-ac-pre">5</span>
+            <span class="ps-lbl">Acceptance Criteria</span>
+            <span class="ps-expand" id="psx-ac-pre"></span>
+            <div class="ps-evidence" id="pev-ac-pre"></div>
+          </li>
+
+          <li class="phase-step" id="ps-priority" onclick="toggleEvidence('priority')">
+            <span class="ps-ic" id="psi-priority">6</span>
+            <span class="ps-lbl">Priority</span>
+            <span class="ps-expand" id="psx-priority"></span>
+            <div class="ps-evidence" id="pev-priority"></div>
+          </li>
+
+          <li class="phase-step" id="ps-backlog" onclick="toggleEvidence('backlog')">
+            <span class="ps-ic" id="psi-backlog">7</span>
+            <span class="ps-lbl">Product Backlog</span>
+            <span class="ps-expand" id="psx-backlog"></span>
+            <div class="ps-evidence" id="pev-backlog"></div>
+          </li>
+
+        </ul>
+      </div>
+
+      <!-- Phase 2: Sprint Planning -->
+      <div class="phase-band">
+        <div class="phase-head ph-planning">📋 Sprint Planning</div>
+        <ul class="phase-steps">
+          <li class="phase-step" id="ps-sprint-goal">   <span class="ps-ic" id="psi-sprint-goal">8</span><span class="ps-lbl">Sprint Goal</span></li>
+          <li class="phase-step" id="ps-sprint-backlog"><span class="ps-ic" id="psi-sprint-backlog">9</span><span class="ps-lbl">Sprint Backlog</span></li>
+          <li class="phase-step" id="ps-devstrat">      <span class="ps-ic" id="psi-devstrat">10</span><span class="ps-lbl">Dev Work Strategy</span></li>
+          <li class="phase-step ps-review" id="ps-human-review"><span class="ps-ic" id="psi-human-review">★</span><span class="ps-lbl">Human Review</span></li>
+        </ul>
+      </div>
+
+      <div class="sprint-marker sm-start">Sprint Starts</div>
+
+      <!-- Phase 3: Sprint Execution -->
+      <div class="phase-band">
+        <div class="phase-head ph-exec">▶ Sprint Execution</div>
+        <ul class="phase-steps">
+          <li class="phase-step" id="ps-execution"><span class="ps-ic" id="psi-execution">11</span><span class="ps-lbl">Developer Execution</span></li>
+          <li class="phase-step" id="ps-gates">    <span class="ps-ic" id="psi-gates">12</span><span class="ps-lbl">Gate Array (C1–C7)</span></li>
+          <li class="phase-step" id="ps-arc">      <span class="ps-ic" id="psi-arc">13</span><span class="ps-lbl">Artifact Readiness</span></li>
+          <li class="phase-step" id="ps-ac">       <span class="ps-ic" id="psi-ac">14</span><span class="ps-lbl">AC Validation</span></li>
+          <li class="phase-step" id="ps-po">       <span class="ps-ic" id="psi-po">15</span><span class="ps-lbl">PO Acceptance</span></li>
+          <li class="phase-step" id="ps-increment"><span class="ps-ic" id="psi-increment">16</span><span class="ps-lbl">Increment</span></li>
+        </ul>
+      </div>
+
+      <div class="sprint-marker sm-end">Sprint Ends</div>
+
+      <!-- Phase 4: Sprint Close -->
+      <div class="phase-band">
+        <div class="phase-head ph-close">■ Sprint Close</div>
+        <ul class="phase-steps">
+          <li class="phase-step" id="ps-review">       <span class="ps-ic" id="psi-review">17</span><span class="ps-lbl">Sprint Review</span></li>
+          <li class="phase-step" id="ps-backlog-fb">   <span class="ps-ic" id="psi-backlog-fb">18</span><span class="ps-lbl">Backlog Feedback</span></li>
+          <li class="phase-step" id="ps-retro">        <span class="ps-ic" id="psi-retro">19</span><span class="ps-lbl">Retrospective</span></li>
+          <li class="phase-step" id="ps-retro-actions"><span class="ps-ic" id="psi-retro-actions">20</span><span class="ps-lbl">Retro Actions</span></li>
+          <li class="phase-step" id="ps-memory">       <span class="ps-ic" id="psi-memory">21</span><span class="ps-lbl">Sprint Memory</span></li>
+          <li class="phase-step" id="ps-updated-backlog"><span class="ps-ic" id="psi-updated-backlog">22</span><span class="ps-lbl">Updated Backlog</span></li>
+        </ul>
+      </div>
+
+      <!-- Agent micro-status -->
+      <div class="sidebar-agents">
+        <div class="sa-row">
+          <span class="sa-dot po"></span>
+          <span class="sa-name">PO</span>
+          <span class="sa-badge" id="badge-po">idle</span>
+          <span class="sa-thought" id="thought-po-mini">—</span>
         </div>
-        <div class="agent-thought empty" id="thought-po">Waiting for product goal</div>
-        <div class="agent-stats">
-          <div><strong id="po-stories">0</strong> stories</div>
-          <div><strong id="po-done">0</strong> accepted</div>
+        <div class="sa-row">
+          <span class="sa-dot sm"></span>
+          <span class="sa-name">SM</span>
+          <span class="sa-badge" id="badge-sm">idle</span>
+          <span class="sa-thought" id="thought-sm-mini">—</span>
+        </div>
+        <div class="sa-row">
+          <span class="sa-dot dev"></span>
+          <span class="sa-name">DEV</span>
+          <span class="sa-badge" id="badge-dev">idle</span>
+          <span class="sa-thought" id="thought-dev-mini">—</span>
+        </div>
+        <div style="font-size:10px;color:var(--text-faint);margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">
+          <div>ID &nbsp;<span id="info-id" style="color:var(--text-dim)">—</span></div>
+          <div>Phase <span id="info-phase" style="color:var(--accent)">—</span></div>
         </div>
       </div>
 
-      <div class="agent-card sm" id="card-sm">
-        <div class="agent-head">
-          <div>
-            <div class="agent-name">Scrum Master</div>
-            <div class="agent-role">SM Agent</div>
-          </div>
-          <div class="agent-badge idle" id="badge-sm">idle</div>
+      <!-- Hidden agent cards (JS compatibility) -->
+      <div class="agents" style="display:none;">
+        <div class="agent-card po" id="card-po">
+          <div class="agent-head"><div><div class="agent-name">PO</div></div><div class="agent-badge idle" id="badge-po-hidden">idle</div></div>
+          <div class="agent-thought empty" id="thought-po">—</div>
+          <div class="agent-stats"><div><strong id="po-stories">0</strong> stories</div><div><strong id="po-done">0</strong> accepted</div></div>
         </div>
-        <div class="agent-thought empty" id="thought-sm">Awaiting backlog</div>
-        <div class="agent-stats">
-          <div><strong id="sm-events">0</strong> events</div>
+        <div class="agent-card sm" id="card-sm">
+          <div class="agent-head"><div><div class="agent-name">SM</div></div><div class="agent-badge idle" id="badge-sm-hidden">idle</div></div>
+          <div class="agent-thought empty" id="thought-sm">—</div>
+          <div class="agent-stats"><div><strong id="sm-events">0</strong> events</div></div>
         </div>
-      </div>
-
-      <div class="agent-card dev" id="card-dev">
-        <div class="agent-head">
-          <div>
-            <div class="agent-name">Developer</div>
-            <div class="agent-role">Dev Agent</div>
-          </div>
-          <div class="agent-badge idle" id="badge-dev">idle</div>
-        </div>
-        <div class="agent-thought empty" id="thought-dev">stack: html · css · js</div>
-        <div class="agent-stats">
-          <div><strong id="dev-done">0</strong> done</div>
-          <div><strong id="dev-files">0</strong> files</div>
+        <div class="agent-card dev" id="card-dev">
+          <div class="agent-head"><div><div class="agent-name">DEV</div></div><div class="agent-badge idle" id="badge-dev-hidden">idle</div></div>
+          <div class="agent-thought empty" id="thought-dev">—</div>
+          <div class="agent-stats"><div><strong id="dev-done">0</strong> done</div><div><strong id="dev-files">0</strong> files</div></div>
         </div>
       </div>
+    </aside>
 
-      <!-- Sprint info box -->
-      <div style="margin-top:auto;">
-        <div class="panel-label">Sprint</div>
-        <div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:6px;padding:10px;margin-top:6px;font-size:10.5px;color:var(--text-dim);line-height:1.6;">
-          <div><span style="color:var(--text-faint)">ID</span> &nbsp;<span id="info-id">—</span></div>
-          <div><span style="color:var(--text-faint)">Phase</span> <span id="info-phase" style="color:var(--accent)">—</span></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── CENTER: Board / Preview / Code ─────────────────────── -->
+    <!-- ── CENTER ────────────────────────────────────────────────── -->
     <div class="center">
       <div class="center-head">
         <div class="goal-text" id="goalDisplay">—</div>
         <div class="sprint-meta">Phase: <span class="ph" id="phaseDisplay">—</span></div>
+      </div>
+
+      <!-- ── REVIEW MODE: Planning Preview (shown during planning phase) ── -->
+      <div class="review-mode" id="reviewMode">
+        <div class="mode-banner review" id="modeBanner">
+          <span class="mb-icon">🔍</span>
+          <div>
+            <div class="mb-title" id="mbTitle">Sprint Planning Preview — Review Mode</div>
+            <div class="mb-sub" id="mbSub">The agent team is preparing the sprint plan. Review and approve to begin execution.</div>
+          </div>
+        </div>
+
+        <div class="pv-card">
+          <div class="pv-head">
+            <h4>Sprint Planning Preview</h4>
+            <span class="pv-badge">👁 CogniTwin Transparency Layer</span>
+          </div>
+          <div class="pv-body">
+            <div class="pv-block full">
+              <div class="pv-k">Sprint Goal</div>
+              <div class="pv-v" id="pvGoal">Analysing product goal…</div>
+            </div>
+            <div class="pv-stats">
+              <div class="pv-stat"><div class="pvn" id="pvStories">—</div><div class="pvl">Stories</div></div>
+              <div class="pv-stat"><div class="pvn" id="pvPoints">—</div><div class="pvl">Story Points</div></div>
+              <div class="pv-stat"><div class="pvn" id="pvHealth">—</div><div class="pvl">Health</div></div>
+              <div class="pv-stat"><div class="pvn" id="pvRisks">—</div><div class="pvl">Risks</div></div>
+            </div>
+            <div class="pv-block">
+              <div class="pv-k">Sprint Backlog</div>
+              <ul class="pv-backlog" id="pvBacklog">
+                <li class="pv-item" style="color:var(--text-faint);font-style:italic;">Waiting for PO agent…</li>
+              </ul>
+            </div>
+            <div class="pv-block">
+              <div class="pv-k">Developer Work Strategy</div>
+              <div class="pv-v" id="pvStrategy" style="font-size:11.5px;color:var(--text-dim);line-height:1.6;">
+                Developer selects work from Sprint Backlog (self-managed).<br>
+                SM identifies risks but does not assign tasks.
+              </div>
+            </div>
+            <div class="pv-block full" id="pvRisksBlock" style="display:none;">
+              <div class="pv-k">Risks Identified <span style="color:var(--sm);font-size:9px;font-weight:700;"> · Scrum Master</span></div>
+              <div id="pvRiskList" class="risk-list"></div>
+            </div>
+          </div>
+          <div class="review-actions">
+            <button class="ra-btn" id="btnEdit" onclick="pvEdit()">✏ Edit Plan</button>
+            <button class="ra-btn" id="btnRegen" onclick="pvRegen()">🔄 Regenerate</button>
+            <button class="ra-btn approve" id="btnApprove" onclick="approveSprintPlan()">✓ Approve Sprint Plan</button>
+            <span class="approved-note" id="approvedNote">✓ Plan approved — Sprint executing</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── ACTIVE SPRINT: shown after approval ─────────────────── -->
+      <div id="activeMode" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
+
+      <!-- Lifecycle tracker (hidden horizontal, JS compat) -->
+      <div class="lifecycle" id="lifecycleTracker" style="display:none;">
+        <!-- PRE-SPRINT ─────────────────────────────────── -->
+        <div class="lc-step" id="lc-goal"><div class="lc-dot"></div>Goal</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-po-analysis"><div class="lc-dot"></div>PO Analysis</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-epic"><div class="lc-dot"></div>Epic</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-story"><div class="lc-dot"></div>Story</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-ac-pre"><div class="lc-dot"></div>Acceptance Criteria</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-priority"><div class="lc-dot"></div>Priority</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-backlog"><div class="lc-dot"></div>Product Backlog</div>
+        <!-- ══ SPRINT PLANNING ══════════════════════════ -->
+        <div class="lc-boundary"><div class="lc-boundary-label">Sprint Planning</div></div>
+        <div class="lc-step" id="lc-sprint-goal"><div class="lc-dot"></div>Sprint Goal</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-sprint-backlog"><div class="lc-dot"></div>Sprint Backlog</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-devstrat"><div class="lc-dot"></div>Developer Work Strategy</div>
+        <!-- ══ SPRINT STARTS HERE ════════════════════════ -->
+        <div class="lc-boundary"><div class="lc-boundary-label">Sprint Starts Here</div></div>
+        <div class="lc-step" id="lc-execution"><div class="lc-dot"></div>Developer Execution</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-gates"><div class="lc-dot"></div>Gate Array (C1–C7)</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-arc"><div class="lc-dot"></div>Artifact Readiness Check</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-ac"><div class="lc-dot"></div>AC Validation</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-po"><div class="lc-dot"></div>PO Acceptance</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-increment"><div class="lc-dot"></div>Increment</div>
+        <!-- ══ SPRINT ENDS HERE ══════════════════════════ -->
+        <div class="lc-boundary"><div class="lc-boundary-label">Sprint Ends Here</div></div>
+        <div class="lc-step" id="lc-review"><div class="lc-dot"></div>Sprint Review</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-backlog-fb"><div class="lc-dot"></div>Backlog Feedback</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-retro"><div class="lc-dot"></div>Retrospective</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-retro-actions"><div class="lc-dot"></div>Retro Actions</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-memory"><div class="lc-dot"></div>Sprint Memory</div>
+        <div class="lc-sep">›</div>
+        <div class="lc-step" id="lc-updated-backlog"><div class="lc-dot"></div>Updated Product Backlog</div>
       </div>
 
       <div class="complete-banner" id="completeBanner">
@@ -1124,30 +1586,88 @@
           </div>
         </div>
 
-      </div>
-    </div>
+      </div><!-- center-body -->
+      </div><!-- #activeMode -->
+    </div><!-- .center -->
 
-    <!-- ── RIGHT: Event Stream ─────────────────────────────────── -->
-    <div class="stream">
-      <div class="stream-head">
-        <div class="stream-title">Event Stream</div>
-        <div class="stream-cnt" id="evCount">0 events</div>
-      </div>
-      <div class="stream-body" id="streamBody">
-        <div class="event">
-          <div class="ev-dot system"></div>
-          <div class="ev-content">
-            <div class="ev-meta">
-              <span class="ev-author system">system</span>
-              <span class="ev-time">--:--</span>
-            </div>
-            <div class="ev-text dim">Idle. Waiting for product goal.</div>
+    <!-- ── RIGHT: Metrics Panel ──────────────────────────────────── -->
+    <aside class="cockpit-right">
+
+      <div class="metric-card">
+        <div class="mc-head">Sprint Health</div>
+        <div class="mc-body">
+          <div class="health-seg" id="healthSeg">
+            <div class="hseg" id="hs-healthy">Healthy</div>
+            <div class="hseg" id="hs-at_risk">At Risk</div>
+            <div class="hseg" id="hs-critical">Critical</div>
           </div>
         </div>
       </div>
-    </div>
+
+      <div class="metric-card">
+        <div class="mc-head">Metrics</div>
+        <div class="mc-body">
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <div class="metric-n" id="mr-done">0</div>
+              <div class="metric-l">Done</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-n" id="mr-total">0</div>
+              <div class="metric-l">Total Stories</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-n" id="mr-blocked">0</div>
+              <div class="metric-l">Blocked</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-n" id="mr-conf">—</div>
+              <div class="metric-l">Confidence</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="mc-head">SM · Risks</div>
+        <div class="mc-body" id="smRisksBody">
+          <div style="font-size:11px;color:var(--text-faint);font-style:italic;">No risks flagged yet.</div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="mc-head">Sprint Info</div>
+        <div class="mc-body" style="font-size:11px;color:var(--text-dim);line-height:1.8;">
+          <div>Stories &nbsp;<strong id="po-stories">0</strong></div>
+          <div>Accepted &nbsp;<strong id="po-done">0</strong></div>
+          <div>Files &nbsp;<strong id="dev-files">0</strong></div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">
+            <span style="color:var(--text-faint)">Events</span> &nbsp;
+            <span id="evCount">0 events</span>
+          </div>
+        </div>
+      </div>
+
+    </aside>
 
   </div><!-- .cockpit-body -->
+
+  <!-- ── TERMINAL EVENT LOG (full width, bottom) ───────────────── -->
+  <div class="cockpit-terminal">
+    <div class="term-bar">
+      <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+      <span class="term-title">cognitwin://event-stream</span>
+      <span class="term-live"><span class="pulse live" id="pulse" style="width:7px;height:7px;border-radius:50%;background:var(--done);margin:0;"></span>LIVE</span>
+    </div>
+    <div class="term-body" id="streamBody">
+      <div class="log-line">
+        <span class="log-ts">--:--</span>
+        <span class="log-tag system">[SYSTEM]</span>
+        <span class="log-msg">Idle. Waiting for product goal.</span>
+      </div>
+    </div>
+  </div>
+
 </div><!-- .cockpit -->
 
 <!-- ── PROFILE PANEL ───────────────────────────────────────────────────── -->
@@ -2130,8 +2650,14 @@ async function openSprintFromDashboard(sprintId, goal) {
     if (cnt) cnt.textContent = '0';
   });
   document.getElementById('completeBanner').classList.remove('show');
-  document.getElementById('streamBody').innerHTML = `<div class="event"><div class="ev-dot system"></div><div class="ev-content"><div class="ev-meta"><span class="ev-author system">system</span><span class="ev-time">--:--</span></div><div class="ev-text dim">Loaded sprint ${esc(sprintId)}</div></div></div>`;
-  document.getElementById('evCount').textContent  = '0 events';
+  document.getElementById('streamBody').innerHTML = `<div class="log-line"><span class="log-ts">--:--</span><span class="log-tag system">[SYSTEM]</span><span class="log-msg">Loaded sprint ${esc(sprintId)}</span></div>`;
+  const evCnt2 = document.getElementById('evCount'); if (evCnt2) evCnt2.textContent = '0 events';
+  // Show review mode initially (planning phase)
+  state._planApproved = false;
+  const rmEl2 = document.getElementById('reviewMode');
+  const amEl2 = document.getElementById('activeMode');
+  if (rmEl2) rmEl2.classList.add('visible');
+  if (amEl2) amEl2.style.display = 'none';
   document.getElementById('goalDisplay').textContent = goal || sprintId;
   document.getElementById('info-id').textContent     = sprintId;
   showView('cockpit');
@@ -2199,6 +2725,10 @@ const state = {
   backlogSelection:       {},   // projectId → Set of item_id (lazy)
   pendingSprintSelection: null, // { projectId, itemIds }
   nextSprintNotes:        null,
+  _planApproved:  false,        // Review Mode → Active Sprint gate
+  _lastEvents:    [],
+  _smHealth:      '',           // SM sprint health (healthy/at_risk/critical)
+  goalText:       '',           // extracted goal text from events
 };
 
 // ── Navigation persistence ────────────────────────────────────────────────────
@@ -2300,6 +2830,7 @@ async function startSprint() {
     const data = await res.json();
     state.sprintId  = data.sprint_id;
     state.startTime = Date.now();
+    state._planApproved = false;
 
     document.getElementById('goalDisplay').textContent = goal;
     document.getElementById('info-id').textContent     = data.sprint_id;
@@ -2308,6 +2839,11 @@ async function startSprint() {
     const sug = document.getElementById('introSuggestBox');
     if (sug) sug.remove();
     state.pendingSprintSelection = null;
+    // Show review mode initially
+    const rmEl3 = document.getElementById('reviewMode');
+    const amEl3 = document.getElementById('activeMode');
+    if (rmEl3) { rmEl3.classList.add('visible'); const pvG = document.getElementById('pvGoal'); if (pvG) pvG.textContent = goal; }
+    if (amEl3) amEl3.style.display = 'none';
     showView('cockpit');
     setPulse('live');
     setSysLabel('RUNNING');
@@ -2438,11 +2974,77 @@ function renderBoard(data) {
   // Update agent stats from summary
   const s = data.summary || {};
   state.lastSummary = s;
-  document.getElementById('po-stories').textContent = (data.tasks || []).length;
-  document.getElementById('po-done').textContent    = s.done || 0;
-  document.getElementById('dev-done').textContent   = s.done || 0;
+  const totalTasks = (data.tasks || []).length;
+  const _set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  _set('po-stories', totalTasks);
+  _set('po-done',    s.done || 0);
+  _set('dev-done',   s.done || 0);
+
+  // Update right panel metrics
+  _set('mr-done',    s.done    || 0);
+  _set('mr-total',   totalTasks);
+  _set('mr-blocked', s.blocked || 0);
+  _set('mr-conf',    s.confidence != null ? s.confidence + '%' : '—');
+
+  // Review Mode ↔ Active Sprint switching
+  const phase = state.phase;
+  const reviewMode = document.getElementById('reviewMode');
+  const activeMode = document.getElementById('activeMode');
+
+  // ── Review Mode: stays visible until user explicitly clicks Approve ──
+  // Never auto-skip — even if sprint moved to executing, user must approve.
+  if (!state._planApproved && reviewMode && activeMode) {
+    reviewMode.classList.add('visible');
+    activeMode.style.display = 'none';
+
+    // Populate Sprint Goal
+    const goalText = data.sprint_goal || data.product_goal || data.goal || state.goalText || '—';
+    _set('pvGoal', goalText);
+
+    // Story count + points
+    const totalPts = (data.tasks || []).reduce((s, t) => s + (t.estimate || 0), 0);
+    _set('pvStories', totalTasks);
+    _set('pvPoints', totalPts || '—');
+
+    // Sprint backlog list
+    const pvBacklog = document.getElementById('pvBacklog');
+    if (pvBacklog && data.tasks && data.tasks.length) {
+      pvBacklog.innerHTML = data.tasks.map(t => {
+        const prioClass = (t.priority === 'high') ? 'prio-high' : (t.priority === 'medium') ? 'prio-medium' : 'prio-low';
+        const acCount = (t.acceptance_criteria || []).length;
+        return `<li class="pv-item">` +
+          `<span class="pv-sid">${esc(t.id)}</span>` +
+          `${esc(t.title || '')}` +
+          (acCount ? `<span style="font-size:9px;color:var(--done);margin-left:4px;">${acCount} AC</span>` : '') +
+          `<span class="ev-tag ${prioClass}" style="margin-left:auto;font-size:9px;">${(t.priority||'med').toUpperCase()}</span>` +
+          `<span class="pv-pts">${t.estimate || '?'}pts</span>` +
+          `</li>`;
+      }).join('');
+    }
+
+    // Sprint health from SM events
+    _set('pvHealth', state._smHealth || '—');
+
+    // Mode banner: update for current phase
+    const mbTitle = document.getElementById('mbTitle');
+    const mbSub   = document.getElementById('mbSub');
+    const banner  = document.getElementById('modeBanner');
+    if (phase === 'planning') {
+      if (mbTitle) mbTitle.textContent = 'Sprint Planning Preview — Review Mode';
+      if (mbSub)   mbSub.textContent   = 'The agent team is preparing the sprint plan. Review all artifacts below, then approve to begin execution.';
+    } else {
+      // Sprint is already executing — still show review for artifacts, approval unlocks board
+      if (mbTitle) mbTitle.textContent = 'Sprint Plan Ready — Awaiting Your Review';
+      if (mbSub)   mbSub.textContent   = 'Sprint execution is running. Review the plan below, then click Approve to see the live board.';
+      if (banner)  { banner.className = 'mode-banner active'; }
+    }
+  }
+
+  // Feed board data into evidence store
+  _ingestBoardForEvidence(data);
 
   deriveAgentStates(data);
+  updateLifecycle(state.phase, state._lastEvents || []);
 }
 
 function makeTaskCard(t) {
@@ -2459,6 +3061,8 @@ function makeTaskCard(t) {
   const srcBadge = src && src !== 'inferred'
     ? `<span class="src-badge" style="font-size:10px;padding:1px 5px;border-radius:3px;background:${src==='user_goal'?'#1a3a2a':'#2a2a3a'};color:${src==='user_goal'?'#5fd49a':'#9b8fd4'};margin-left:4px;">${src.replace('_',' ')}</span>`
     : '';
+  // DoD badge label: "pass" = Definition of Done met
+  const gateLabel = gate === 'pass' ? 'DoD ✓' : gate === 'fail' ? 'DoD ✗' : gate;
   let detailHtml = '';
   const details = Array.isArray(t.gate_detail) ? t.gate_detail : [];
   if (details.length) {
@@ -2478,7 +3082,7 @@ function makeTaskCard(t) {
     <div class="task-title">${esc(t.title)}</div>
     <div class="task-foot">
       <span class="prio ${prio}">${prio}</span>
-      <span class="gate-badge ${gate}">${gate}</span>
+      <span class="gate-badge ${gate}">${gateLabel}</span>
     </div>
     ${detailHtml}`;
   return div;
@@ -2487,6 +3091,145 @@ function makeTaskCard(t) {
 // ══════════════════════════════════════════════════════════════════════════════
 //  AGENT STATE DERIVATION
 // ══════════════════════════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════════════════════
+//  LIFECYCLE TRACKER
+// ══════════════════════════════════════════════════════════════════════════════
+const _LC_STEPS = [
+  'goal','po-analysis','epic','story','ac-pre','priority','backlog',
+  'sprint-goal','sprint-backlog','devstrat',
+  'execution','gates','arc','ac','po','increment',
+  'review','backlog-fb','retro','retro-actions','memory','updated-backlog',
+];
+
+function _lcSet(id, cls) {
+  // Horizontal tracker (hidden, JS compat)
+  const lc = document.getElementById('lc-' + id);
+  if (lc) lc.className = 'lc-step ' + (cls || '');
+
+  // Sidebar step
+  const ps = document.getElementById('ps-' + id);
+  if (!ps) return;
+  ps.classList.remove('ps-done', 'ps-active', 'ps-review');
+  if (cls === 'done')   ps.classList.add('ps-done');
+  if (cls === 'active') ps.classList.add('ps-active');
+  if (cls === 'review') ps.classList.add('ps-review');
+  // Icon: done → ✓, active → animated dot
+  const ic = ps.querySelector('.ps-ic');
+  if (ic) {
+    if (cls === 'done')   { ic.textContent = '✓'; }
+    else if (cls === 'active') { ic.textContent = ic.dataset.n || ic.textContent; }
+  }
+}
+
+// Map old lc- step IDs → new ps- step IDs
+function _lcMapId(id) {
+  const MAP = {
+    'goal':'goal','po-analysis':'po-analysis','epic':'epic','story':'story',
+    'ac-pre':'ac-pre','priority':'priority','backlog':'backlog',
+    'sprint-goal':'sprint-goal','sprint-backlog':'sprint-backlog','devstrat':'devstrat',
+    'execution':'execution','gates':'gates','arc':'arc','ac':'ac',
+    'po':'po','dod':'po', // DoD maps to PO step (no separate DoD step in sidebar)
+    'increment':'increment',
+    'review':'review','backlog-fb':'backlog-fb','retro':'retro',
+    'retro-actions':'retro-actions','memory':'memory','updated-backlog':'updated-backlog',
+  };
+  return MAP[id] || id;
+}
+
+function updateLifecycle(phase, events) {
+  const evMsgs = (events || []).map(e => (e.message || '').toLowerCase());
+  const has = (s) => evMsgs.some(m => m.includes(s));
+
+  const isPlanning  = phase === 'planning';
+  const isExecuting = phase === 'executing';
+  const isComplete  = ['complete','reviewed_partial','blocked','waiting_sprint_review'].includes(phase);
+  const isReview    = phase === 'waiting_sprint_review' || phase === 'reviewed_partial';
+
+  // Pre-sprint event signals
+  const hasGoal     = has('sprint started') || has('analyzing product goal');
+  const hasEpic     = has('epic') || has('decomposed into');
+  const hasStory    = has('user story') || has('stories generated') || has('backlog: [');
+  const hasAcPre    = has('acceptance criteria') && (isPlanning || isExecuting || isComplete);
+  const hasPriority = has(' pts') || has('priority');
+  const hasBacklog  = has('story/stories queued') || has('backlog:');
+
+  // Sprint Planning signals
+  const hasPlanningReview = has('scrum master reviewing backlog');
+  const hasSprintBacklog  = has('sprint backlog ready');
+  const hasDevStrat       = has('work strategy for');
+
+  // Execution signals
+  const hasExec    = has('developer starting work');
+  const hasGates   = has('artifact readiness') || has('gates passed') || has('all gates');
+  const arcReady   = has('artifact readiness: ready');
+  const arcFail    = has('artifact readiness: not ready');
+  const acPass     = has('acceptance criteria: passed');
+  const acFail     = has('acceptance criteria: failed');
+  const acSkip     = has('acceptance criteria: skipped');
+  const poAccept   = has('product owner agent accepted');
+  const poReject   = has('product owner agent rejected');
+  const dodDone    = has('definition of done achieved');
+  const dodFail    = has('definition of done not satisfied');
+  const incDone    = has('increment updated');
+
+  // Post-sprint signals
+  const hasFeedback     = has('carry-over') || has('returned to product backlog');
+  const hasRetro        = has('retro') || has('retrospective');
+  const hasRetroActions = has('seeded_backlog') || (hasRetro && has('saved'));
+  const hasMemory       = isComplete;
+
+  // ── PRE-SPRINT ──────────────────────────────────────────────────
+  // Sıralı ilerleme: her adım öncekinin event'ini bekler
+  const pre = isPlanning || isExecuting || isComplete; // sprint başladı
+
+  _lcSet('goal',        pre || hasGoal    ? (pre ? 'done' : 'active') : 'active');
+  _lcSet('po-analysis', pre || hasEpic    ? (pre ? 'done' : 'active') : (hasGoal ? 'active' : 'locked'));
+  _lcSet('epic',        pre || hasEpic    ? (pre ? 'done' : 'active') : (hasGoal ? 'active' : 'locked'));
+  _lcSet('story',       pre || hasStory   ? (pre ? 'done' : 'active') : (hasEpic ? 'active' : 'locked'));
+  _lcSet('ac-pre',      pre || hasAcPre   ? (pre ? 'done' : 'active') : (hasStory ? 'active' : 'locked'));
+  _lcSet('priority',    pre || hasPriority? (pre ? 'done' : 'active') : (hasAcPre ? 'active' : 'locked'));
+  _lcSet('backlog',     pre || hasBacklog ? (pre ? 'done' : 'active') : (hasPriority ? 'active' : 'locked'));
+
+  // ── SPRINT PLANNING ─────────────────────────────────────────────
+  if (pre) {
+    if (isExecuting || isComplete) {
+      ['sprint-goal','sprint-backlog','devstrat'].forEach(s => _lcSet(s, 'done'));
+    } else {
+      // isPlanning — SM adımlarını event'lerden takip et
+      _lcSet('sprint-goal',    hasPlanningReview ? 'done' : 'active');
+      _lcSet('sprint-backlog', hasSprintBacklog  ? 'done' : hasPlanningReview ? 'active' : 'locked');
+      _lcSet('devstrat',       hasDevStrat       ? 'done' : hasSprintBacklog  ? 'active' : 'locked');
+    }
+  } else {
+    ['sprint-goal','sprint-backlog','devstrat'].forEach(s => _lcSet(s, 'locked'));
+  }
+
+  // ── SPRINT EXECUTION ────────────────────────────────────────────
+  if (isExecuting || isComplete) {
+    const exDone = isComplete;
+    _lcSet('execution', hasExec  ? (exDone ? 'done' : 'active') : 'active');
+    _lcSet('gates',     hasGates ? (exDone ? 'done' : 'active') : (hasExec ? 'active' : 'locked'));
+    _lcSet('arc',       arcReady || arcFail ? (exDone ? 'done' : 'active') : (hasGates ? 'active' : 'locked'));
+    _lcSet('ac',        acPass || acFail || acSkip ? (exDone ? 'done' : 'active') : (arcReady ? 'active' : 'locked'));
+    _lcSet('po',        poAccept || poReject ? (exDone ? 'done' : 'active') : ((acPass || acSkip) ? 'active' : 'locked'));
+    _lcSet('increment', incDone ? 'done' : (poAccept ? 'active' : 'locked'));
+  } else {
+    ['execution','gates','arc','ac','po','increment'].forEach(s => _lcSet(s, 'locked'));
+  }
+
+  // ── POST-SPRINT ─────────────────────────────────────────────────
+  if (isComplete) {
+    _lcSet('review',         isReview     ? 'active' : (hasFeedback || hasRetro) ? 'done' : 'active');
+    _lcSet('backlog-fb',     hasFeedback  ? 'done'   : (isReview ? 'active' : 'locked'));
+    _lcSet('retro',          hasRetro     ? 'done'   : (hasFeedback ? 'active' : 'locked'));
+    _lcSet('retro-actions',  hasRetroActions ? 'done': (hasRetro ? 'active' : 'locked'));
+    _lcSet('memory',         hasRetro     ? 'done'   : (hasRetroActions ? 'active' : 'locked'));
+    _lcSet('updated-backlog',hasFeedback && hasRetroActions ? 'done' : (hasMemory ? 'active' : 'locked'));
+  } else {
+    ['review','backlog-fb','retro','retro-actions','memory','updated-backlog'].forEach(s => _lcSet(s, 'locked'));
+  }
+}
+
 function deriveAgentStates(board) {
   const phase = board.phase || 'planning';
   const done  = phase === 'complete' || phase === 'blocked';
@@ -2499,34 +3242,39 @@ function deriveAgentStates(board) {
   }
   if (phase === 'planning') {
     setAgent('po',  'thinking', 'Decomposing product goal into user stories…');
-    setAgent('sm',  'idle',     'Awaiting backlog');
-    setAgent('dev', 'idle',     'Awaiting sprint plan');
+    // SM transitions from idle → talking once sprint planning check starts
+    const smHasEvents = Object.values(state.boardTasks).length > 0 ||
+      document.getElementById('sm-events').textContent !== '0';
+    if (smHasEvents) {
+      setAgent('sm', 'talking', 'Reviewing Sprint Backlog readiness…');
+    } else {
+      setAgent('sm', 'idle', 'Awaiting backlog');
+    }
+    setAgent('dev', 'idle', 'Awaiting sprint plan');
   } else if (phase === 'executing') {
-    setAgent('po',  'idle',    'Backlog ready.');
-    setAgent('sm',  'working', 'Managing sprint, tracking blockers.');
+    setAgent('po',  'idle',    'Backlog ready — reviewing task outputs.');
+    setAgent('sm',  'working', 'Monitoring sprint health, tracking blockers.');
     setAgent('dev', 'working', 'Implementing sprint tasks…');
   }
 }
 
 function setAgent(role, stateKey, thought) {
-  const badge  = document.getElementById('badge-'  + role);
-  const thoughtEl = document.getElementById('thought-' + role);
-  const card   = document.getElementById('card-'   + role);
-
-  badge.className   = 'agent-badge ' + stateKey;
-  badge.textContent = stateKey;
-
-  const active = stateKey !== 'idle';
-  card.classList.toggle('active', active);
-
-  if (thought !== undefined) {
-    if (!thought) {
-      thoughtEl.classList.add('empty');
-    } else {
-      thoughtEl.classList.remove('empty');
-      thoughtEl.textContent = thought;
-    }
+  // Hidden agent cards (JS compat)
+  const badge    = document.getElementById('badge-'  + role);
+  const thoughtEl= document.getElementById('thought-'+ role);
+  const card     = document.getElementById('card-'   + role);
+  if (badge)    { badge.className = 'agent-badge ' + stateKey; badge.textContent = stateKey; }
+  if (card)     { card.classList.toggle('active', stateKey !== 'idle'); }
+  if (thoughtEl && thought !== undefined) {
+    if (!thought) { thoughtEl.classList.add('empty'); }
+    else { thoughtEl.classList.remove('empty'); thoughtEl.textContent = thought; }
   }
+
+  // Sidebar micro-badges
+  const saBadge   = document.getElementById('badge-'  + role);
+  const saThought = document.getElementById('thought-' + role + '-mini');
+  if (saBadge)   { saBadge.className = 'sa-badge ' + stateKey; saBadge.textContent = stateKey; }
+  if (saThought && thought) { saThought.textContent = thought; }
 }
 
 // Update agent thought from latest event per agent
@@ -2547,55 +3295,44 @@ function updateAgentThoughtsFromEvents(events) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  EVENT STREAM RENDER
+//  EVENT STREAM RENDER — Terminal Format
 // ══════════════════════════════════════════════════════════════════════════════
 function renderEvents(data) {
   const events = data.events || [];
   if (events.length === state.renderedEvents) return;
 
-  const body = document.getElementById('streamBody');
+  const body    = document.getElementById('streamBody');
   const newEvts = events.slice(state.renderedEvents);
   state.renderedEvents = events.length;
 
-  document.getElementById('evCount').textContent = events.length + ' event' + (events.length !== 1 ? 's' : '');
+  const evCnt = document.getElementById('evCount');
+  if (evCnt) evCnt.textContent = events.length + ' events';
+  state._lastEvents = events;
   updateAgentThoughtsFromEvents(events);
+  updateLifecycle(state.phase, events);
+  updatePlanningPreview(events);
 
   newEvts.forEach(ev => {
-    const el    = document.createElement('div');
-    el.className = 'event';
-    const isCeremony = ev.type === 'ceremony';
-    const dotClass   = isCeremony ? 'ev-dot ceremony' : `ev-dot ${ev.agent || 'system'}`;
-    const ts = formatTs(ev.ts);
+    // Feed event into evidence store
+    _ingestEventForEvidence(ev);
 
-    if (isCeremony) {
-      el.innerHTML = `
-        <div class="${dotClass}"></div>
-        <div class="ev-content">
-          <div class="ev-meta">
-            <span class="ev-author system">ceremony</span>
-            <span class="ev-time">${ts}</span>
-          </div>
-          <div class="ev-ceremony">
-            <div class="ev-ceremony-label">CEREMONY</div>
-            <div class="ev-ceremony-name">${esc(ev.message)}</div>
-          </div>
-        </div>`;
-    } else {
-      const authorLabel = { po: 'Product Owner Agent', sm: 'Scrum Master Agent',
-                            dev: 'Developer Agent', gate: 'Gate Validator',
-                            system: 'System' }[ev.agent] || ev.agent;
-      const isDim = ev.agent === 'system';
-      el.innerHTML = `
-        <div class="${dotClass}"></div>
-        <div class="ev-content">
-          <div class="ev-meta">
-            <span class="ev-author ${ev.agent || 'system'}">${esc(authorLabel)}</span>
-            <span class="ev-time">${ts}</span>
-          </div>
-          <div class="ev-text${isDim ? ' dim' : ''}">${esc(ev.message)}</div>
-        </div>`;
-    }
-    body.appendChild(el);
+    const msg  = ev.message || '';
+    const ts   = formatTs(ev.ts);
+    const agent= ev.agent || 'system';
+    const isCer= ev.type === 'ceremony';
+
+    const TAG_MAP = { po:'[PO]', sm:'[SM]', dev:'[DEV]', gate:'[GATE]', system:'[SYSTEM]' };
+    const tag = isCer ? '[CEREMONY]' : (TAG_MAP[agent] || '[SYSTEM]');
+    const cls = isCer ? 'system' : agent;
+
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML =
+      `<span class="log-ts">${ts}</span>` +
+      `<span class="log-tag ${cls}">${tag}</span>` +
+      `<span class="log-msg"></span>`;
+    line.querySelector('.log-msg').textContent = msg;
+    body.appendChild(line);
   });
 
   body.scrollTop = body.scrollHeight;
@@ -3178,6 +3915,16 @@ async function synthesizeReview() {
     );
     renderMergedNotes(data.merged_notes);
     renderNextSprintNotes(data.next_sprint_notes);
+
+    // Show requeue notification when carry-over items are automatically returned to backlog
+    const requeued = data.requeued_items || 0;
+    if (requeued > 0) {
+      const notif = document.createElement('div');
+      notif.style.cssText = 'margin-top:10px;padding:8px 12px;background:rgba(93,184,255,.08);border:1px solid rgba(93,184,255,.25);border-radius:5px;font-size:11px;color:#5db8ff;';
+      notif.textContent = `↩ ${requeued} carry-over item${requeued > 1 ? 's' : ''} automatically returned to Product Backlog.`;
+      const notesSection = document.querySelector('[data-section="next-sprint-notes"]');
+      if (notesSection) notesSection.appendChild(notif);
+    }
   } catch (err) {
     _showInlineErr('synthesizeError', err.endpoint || 'sprint-review/synthesize', err.status || 0, err.message || err);
   } finally {
@@ -3262,6 +4009,345 @@ async function saveRetro() {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
+//  DISCOVERY EVIDENCE STORE + PANELS
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Stores artifacts as they arrive from events + board data
+const _artifacts = {
+  goal:       '',           // sprint goal text
+  po_msgs:    [],           // PO analysis event messages
+  epics:      [],           // [{name, stories_count}]
+  stories:    [],           // [{id, title, priority, points, epic}]
+  ac:         {},           // story_id → [criteria_strings]
+  backlog:    [],           // same as stories but enriched
+};
+
+function _setEvidence(stepId, html) {
+  const panel = document.getElementById('pev-' + stepId);
+  const step  = document.getElementById('ps-' + stepId);
+  const expand= document.getElementById('psx-' + stepId);
+  if (!panel) return;
+  panel.innerHTML = html;
+  if (html && step) {
+    step.classList.add('has-evidence');
+    if (expand) expand.textContent = '›';
+  }
+}
+
+function toggleEvidence(stepId) {
+  const step = document.getElementById('ps-' + stepId);
+  if (!step || !step.classList.contains('has-evidence')) return;
+  step.classList.toggle('ev-open');
+}
+
+// ── Populate individual panels ──────────────────────────────────────
+
+function _populateGoal() {
+  if (!_artifacts.goal) return;
+  _setEvidence('goal',
+    `<div class="ev-label">Product Goal</div>` +
+    `<div class="ev-text">${esc(_artifacts.goal)}</div>`
+  );
+}
+
+function _populatePOAnalysis() {
+  if (!_artifacts.po_msgs.length) return;
+  const items = _artifacts.po_msgs.slice(0, 4).map(m =>
+    `<div class="ev-item"><span class="ev-tag">PO</span>${esc(m)}</div>`
+  ).join('');
+  _setEvidence('po-analysis',
+    `<div class="ev-label">PO Agent Activity</div>${items}`
+  );
+}
+
+function _populateEpics() {
+  if (!_artifacts.epics.length) return;
+  const items = _artifacts.epics.map(e =>
+    `<div class="ev-item"><span class="ev-tag">Epic</span>${esc(e)}</div>`
+  ).join('');
+  _setEvidence('epic',
+    `<div class="ev-label">${_artifacts.epics.length} Epic(s) Generated</div>${items}`
+  );
+}
+
+function _populateStories() {
+  if (!_artifacts.stories.length) return;
+  const items = _artifacts.stories.map(s => {
+    const prioClass = s.priority === 'high' ? 'prio-high' : s.priority === 'medium' ? 'prio-medium' : 'prio-low';
+    return `<div class="ev-item">` +
+      `<span class="ev-tag id">${esc(s.id)}</span>` +
+      `${esc(s.title)}` +
+      `<span class="ev-tag ${prioClass}" style="margin-left:auto">${esc(s.priority||'med')}</span>` +
+      `</div>`;
+  }).join('');
+  _setEvidence('story',
+    `<div class="ev-label">${_artifacts.stories.length} User Story/Stories</div>${items}`
+  );
+}
+
+function _populateAC() {
+  const storyIds = Object.keys(_artifacts.ac);
+  if (!storyIds.length) return;
+  const items = storyIds.slice(0, 5).map(sid => {
+    const criteria = _artifacts.ac[sid] || [];
+    const story = _artifacts.stories.find(s => s.id === sid);
+    const title = story ? story.title : sid;
+    const acLines = criteria.slice(0, 3).map(c =>
+      `<div class="ev-ac">• ${esc(c)}</div>`
+    ).join('');
+    return `<div class="ev-item" style="flex-direction:column;align-items:flex-start;gap:3px;">` +
+      `<span style="font-size:10.5px;color:var(--text);font-weight:600;">${esc(title.slice(0,50))}</span>` +
+      acLines +
+      `</div>`;
+  }).join('');
+  _setEvidence('ac-pre',
+    `<div class="ev-label">Acceptance Criteria</div>${items}`
+  );
+}
+
+function _populatePriority() {
+  if (!_artifacts.stories.length) return;
+  const sorted = [..._artifacts.stories].sort((a, b) => {
+    const order = {high:0, medium:1, low:2};
+    return (order[a.priority]||1) - (order[b.priority]||1);
+  });
+  const items = sorted.map(s => {
+    const prioClass = s.priority === 'high' ? 'prio-high' : s.priority === 'medium' ? 'prio-medium' : 'prio-low';
+    return `<div class="ev-item">` +
+      `<span class="ev-tag ${prioClass}">${(s.priority||'med').toUpperCase()}</span>` +
+      `${esc(s.title.slice(0,42))}` +
+      `<span class="ev-pts">${s.points||'?'}pts</span>` +
+      `</div>`;
+  }).join('');
+  _setEvidence('priority',
+    `<div class="ev-label">Priority Assignment</div>${items}`
+  );
+}
+
+function _populateBacklog() {
+  if (!_artifacts.backlog.length) return;
+  const items = _artifacts.backlog.map(s => {
+    const prioClass = s.priority === 'high' ? 'prio-high' : s.priority === 'medium' ? 'prio-medium' : 'prio-low';
+    return `<div class="ev-item">` +
+      `<span class="ev-tag id">${esc(s.id)}</span>` +
+      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.title)}</span>` +
+      `<span class="ev-tag ${prioClass}">${(s.priority||'med').slice(0,1).toUpperCase()}</span>` +
+      `<span class="ev-pts">${s.points||'?'}pts</span>` +
+      `</div>`;
+  }).join('');
+  const total = _artifacts.backlog.reduce((sum, s) => sum + (s.points||0), 0);
+  _setEvidence('backlog',
+    `<div class="ev-label">${_artifacts.backlog.length} Items · ${total} pts total</div>${items}`
+  );
+}
+
+// ── Ingest data from events ─────────────────────────────────────────
+
+function _ingestEventForEvidence(ev) {
+  const msg   = ev.message || '';
+  const agent = ev.agent   || '';
+
+  // Goal
+  if (!_artifacts.goal && (msg.toLowerCase().includes('sprint started') || msg.toLowerCase().includes('analyzing product goal'))) {
+    const goal = document.getElementById('goalDisplay');
+    if (goal && goal.textContent && goal.textContent !== '—') {
+      _artifacts.goal = goal.textContent;
+      _populateGoal();
+    }
+  }
+
+  // PO Analysis events
+  if (agent === 'po' && (
+    msg.includes('Analyzing') || msg.includes('Decomposing') ||
+    msg.includes('Decomposed') || msg.includes('generating user stories')
+  )) {
+    _artifacts.po_msgs.push(msg);
+    _populatePOAnalysis();
+  }
+
+  // Epic extraction from "Decomposed into N epic(s)"
+  const epicMatch = msg.match(/decomposed into (\d+) epic/i);
+  if (epicMatch && _artifacts.epics.length === 0) {
+    const n = parseInt(epicMatch[1]);
+    // Epics are named in later backlog items; store count for now
+    _artifacts._epicCount = n;
+    // Placeholder until story epics arrive
+    _populateEpics();
+  }
+
+  // Stories from "Backlog: [S-XXX] Title — PRIORITY | N pts"
+  const backlogMatch = msg.match(/Backlog:\s*\[([^\]]+)\]\s*(.+?)\s*—\s*(HIGH|MEDIUM|LOW|high|medium|low)\s*\|\s*(\d+)\s*pts?/i);
+  if (backlogMatch) {
+    const [, id, title, prio, pts] = backlogMatch;
+    const story = { id, title: title.trim(), priority: prio.toLowerCase(), points: parseInt(pts), epic: '' };
+    // avoid duplicates
+    if (!_artifacts.stories.find(s => s.id === id)) {
+      _artifacts.stories.push(story);
+      _artifacts.backlog = [..._artifacts.stories];
+      _populateStories();
+      _populatePriority();
+      _populateBacklog();
+    }
+  }
+}
+
+// ── Ingest from board data ─────────────────────────────────────────
+
+function _ingestBoardForEvidence(data) {
+  // Goal
+  const goalText = data.sprint_goal || data.product_goal || data.goal || '';
+  if (goalText && !_artifacts.goal) {
+    _artifacts.goal = goalText;
+    _populateGoal();
+  }
+
+  // Stories + AC from board tasks
+  const tasks = data.tasks || [];
+  if (tasks.length) {
+    tasks.forEach(t => {
+      const id    = t.id || '';
+      const title = t.title || '';
+      const prio  = (t.priority || 'medium').toLowerCase();
+      const pts   = t.estimate || t.story_points || 0;
+      const ac    = t.acceptance_criteria || [];
+
+      if (id && !_artifacts.stories.find(s => s.id === id)) {
+        _artifacts.stories.push({ id, title, priority: prio, points: pts });
+      }
+      if (id && ac.length) {
+        _artifacts.ac[id] = ac.map(c => typeof c === 'string' ? c : String(c));
+      }
+    });
+    _artifacts.backlog = [..._artifacts.stories];
+    _populateStories();
+    _populateAC();
+    _populatePriority();
+    _populateBacklog();
+
+    // Derive epics from task epic fields if available
+    const epicSet = new Set();
+    tasks.forEach(t => { if (t.epic) epicSet.add(t.epic); });
+    if (epicSet.size && !_artifacts.epics.length) {
+      _artifacts.epics = [...epicSet];
+      _populateEpics();
+    }
+  }
+}
+
+// ── Reset ───────────────────────────────────────────────────────────
+
+function _resetEvidence() {
+  _artifacts.goal = ''; _artifacts.po_msgs = []; _artifacts.epics = [];
+  _artifacts.stories = []; _artifacts.ac = {}; _artifacts.backlog = [];
+  _artifacts._epicCount = 0;
+  ['goal','po-analysis','epic','story','ac-pre','priority','backlog'].forEach(id => {
+    const panel = document.getElementById('pev-' + id);
+    const step  = document.getElementById('ps-' + id);
+    const expand= document.getElementById('psx-' + id);
+    if (panel)  { panel.innerHTML = ''; }
+    if (step)   { step.classList.remove('has-evidence','ev-open'); }
+    if (expand) { expand.textContent = ''; }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  REVIEW MODE CONTROLS
+// ══════════════════════════════════════════════════════════════════════════════
+
+function approveSprintPlan() {
+  state._planApproved = true;
+  const reviewMode = document.getElementById('reviewMode');
+  const activeMode = document.getElementById('activeMode');
+  if (reviewMode) reviewMode.classList.remove('visible');
+  if (activeMode) { activeMode.style.display = 'flex'; }
+  // Update mode banner if we're in executing
+  const btn = document.getElementById('btnApprove');
+  const note = document.getElementById('approvedNote');
+  if (btn)  { btn.style.display = 'none'; }
+  if (note) { note.style.display = 'inline-flex'; }
+  // Mark Human Review step as done
+  const hr = document.getElementById('ps-human-review');
+  if (hr) { hr.classList.remove('ps-review'); hr.classList.add('ps-done'); const ic = hr.querySelector('.ps-ic'); if (ic) ic.textContent = '✓'; }
+}
+
+function pvEdit() {
+  const pvCard = document.querySelector('.pv-card');
+  if (pvCard) { pvCard.style.boxShadow = '0 0 0 2px var(--po)'; setTimeout(() => pvCard.style.boxShadow = '', 800); }
+}
+
+function pvRegen() {
+  const pvGoal = document.getElementById('pvGoal');
+  if (pvGoal) pvGoal.style.opacity = '0.4';
+  setTimeout(() => { if (pvGoal) pvGoal.style.opacity = '1'; }, 400);
+}
+
+function updatePlanningPreview(events) {
+  const evMsgs = events.map(e => (e.message || '').toLowerCase());
+
+  // Sprint Goal from events
+  const analyzeEv = events.find(e => (e.message||'').toLowerCase().includes('analyzing product goal'));
+  if (analyzeEv) {
+    const goalText = (analyzeEv.message || '').replace(/analyzing product goal:\s*/i, '').trim();
+    if (goalText) { state.goalText = goalText; }
+  }
+
+  // Health from SM events
+  const healthMatch = evMsgs.slice().reverse().find(m => m.includes('health:'));
+  if (healthMatch) {
+    const h = healthMatch.match(/health:\s*(healthy|at_risk|critical)/i);
+    if (h) {
+      const hv = h[1].toLowerCase();
+      state._smHealth = hv.replace('_', ' ');
+      const pvHealth = document.getElementById('pvHealth');
+      if (pvHealth) pvHealth.textContent = state._smHealth;
+      // Right panel health
+      ['healthy','at_risk','critical'].forEach(k => {
+        const el = document.getElementById('hs-' + k);
+        if (el) { el.classList.toggle('hs-on', k === hv); el.classList.toggle(k, true); }
+      });
+    }
+  }
+
+  // SM Risks from events
+  const riskEvs = events.filter(e => (e.message||'').toLowerCase().includes('risk detected:'));
+  if (riskEvs.length) {
+    const pvRisksBlock = document.getElementById('pvRisksBlock');
+    const pvRiskList   = document.getElementById('pvRiskList');
+    const smRisksBody  = document.getElementById('smRisksBody');
+    const pvRisks      = document.getElementById('pvRisks');
+    if (pvRisksBlock) pvRisksBlock.style.display = '';
+    if (pvRisks)      pvRisks.textContent = riskEvs.length;
+    const riskHtml = riskEvs.map(e => {
+      const msg = (e.message || '').replace(/risk detected:\s*/i, '');
+      const sev = msg.includes('missing') ? 'sev-m' : msg.includes('empty') ? 'sev-h' : 'sev-l';
+      return `<div class="risk-item"><span class="risk-sev ${sev}">Risk</span>${esc(msg)}</div>`;
+    }).join('');
+    if (pvRiskList)  pvRiskList.innerHTML  = riskHtml;
+    if (smRisksBody) smRisksBody.innerHTML = riskHtml;
+  }
+
+  // Dev Work Strategy — from "Work Strategy for" events
+  const stratEvs = events.filter(e => (e.message||'').toLowerCase().includes('work strategy for'));
+  if (stratEvs.length) {
+    const pvStrategy = document.getElementById('pvStrategy');
+    if (pvStrategy) {
+      pvStrategy.innerHTML =
+        `<div style="margin-bottom:5px;">Developer <b>selects</b> work from Sprint Backlog (self-managed). SM does not assign tasks.</div>` +
+        stratEvs.slice(0,4).map(e =>
+          `<div class="ev-item"><span class="ev-tag">DEV</span>${esc((e.message||'').replace(/work strategy for\s*/i,''))}</div>`
+        ).join('');
+    }
+  }
+
+  // Sprint Backlog count from "Sprint Backlog ready" event
+  const backlogEv = events.find(e => (e.message||'').toLowerCase().includes('sprint backlog ready'));
+  if (backlogEv) {
+    const nMatch = (backlogEv.message||'').match(/(\d+)\s+story/i);
+    if (nMatch) { _set('pvStories', nMatch[1]); }
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
 //  COPY / RESET
 // ══════════════════════════════════════════════════════════════════════════════
 document.getElementById('copyBtn').onclick = () => {
@@ -3273,6 +4359,32 @@ document.getElementById('resetBtn').onclick = () => {
   if (state.polling) { clearInterval(state.polling); state.polling = null; }
   state.sprintId = null; state.renderedEvents = 0;
   state.files = []; state.activeFile = null; state.boardTasks = {};
+  state._lastEvents   = [];
+  state._planApproved = false;
+  state._smHealth     = '';
+  state.goalText      = '';
+  _resetEvidence();
+  _LC_STEPS.forEach(s => _lcSet(s, 'locked'));
+  _lcSet('goal', '');
+  // Reset review/active mode
+  const rmEl = document.getElementById('reviewMode');
+  const amEl = document.getElementById('activeMode');
+  if (rmEl) rmEl.classList.remove('visible');
+  if (amEl) amEl.style.display = 'none';
+  const btnApprove = document.getElementById('btnApprove');
+  const approvedNote = document.getElementById('approvedNote');
+  if (btnApprove)    { btnApprove.style.display = ''; btnApprove.disabled = false; }
+  if (approvedNote)  { approvedNote.style.display = 'none'; }
+  // Reset right panel
+  ['mr-done','mr-total','mr-blocked'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '0'; });
+  const mrConf = document.getElementById('mr-conf'); if (mrConf) mrConf.textContent = '—';
+  ['hs-healthy','hs-at_risk','hs-critical'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('hs-on'); });
+  // Reset sidebar phase steps
+  document.querySelectorAll('.phase-step').forEach(el => el.classList.remove('ps-done','ps-active'));
+  document.querySelectorAll('.ps-ic').forEach((ic, i) => { if (!ic.textContent.match(/[0-9★]/)) ic.textContent = i + 1; });
+  // Reset Human Review step
+  const hrStep = document.getElementById('ps-human-review');
+  if (hrStep) { hrStep.classList.remove('ps-done'); hrStep.classList.add('ps-review'); const ic = hrStep.querySelector('.ps-ic'); if (ic) ic.textContent = '★'; }
   // Reset UI then go back to the project (or projects list / login as fallback).
   const u = getCurrentUser();
   if (u) {
@@ -3285,14 +4397,12 @@ document.getElementById('resetBtn').onclick = () => {
   document.getElementById('startBtn').disabled    = false;
   document.getElementById('completeBanner').classList.remove('show');
   document.getElementById('streamBody').innerHTML = `
-    <div class="event">
-      <div class="ev-dot system"></div>
-      <div class="ev-content">
-        <div class="ev-meta"><span class="ev-author system">system</span><span class="ev-time">--:--</span></div>
-        <div class="ev-text dim">Idle. Waiting for product goal.</div>
-      </div>
+    <div class="log-line">
+      <span class="log-ts">--:--</span>
+      <span class="log-tag system">[SYSTEM]</span>
+      <span class="log-msg">Idle. Waiting for product goal.</span>
     </div>`;
-  document.getElementById('evCount').textContent  = '0 events';
+  const evCnt = document.getElementById('evCount'); if (evCnt) evCnt.textContent = '0 events';
   document.getElementById('previewFrame').src     = '';
   document.getElementById('previewFrame').style.display = 'none';
   document.getElementById('previewEmpty').style.display = '';

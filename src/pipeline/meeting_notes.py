@@ -129,7 +129,7 @@ class MeetingNotesManager:
 
         return self._build_note(
             event_type="daily_scrum",
-            participants=["ScrumMasterAgent", "DeveloperAgent"],
+            participants=["ScrumMasterAgent", "DevelopmentTeamAgent"],
             decisions=decisions,
             blockers=blockers_list,
             action_items=action_items,
@@ -169,7 +169,7 @@ class MeetingNotesManager:
 
         return self._build_note(
             event_type="sprint_review",
-            participants=["ProductOwnerAgent", "ScrumMasterAgent", "DeveloperAgent"],
+            participants=["ProductOwnerAgent", "ScrumMasterAgent", "DevelopmentTeamAgent"],
             decisions=decisions,
             blockers=[],
             action_items=action_items,
@@ -214,7 +214,7 @@ class MeetingNotesManager:
 
         note = self._build_note(
             event_type="sprint_retrospective",
-            participants=["ScrumMasterAgent", "DeveloperAgent"],
+            participants=["ScrumMasterAgent", "DevelopmentTeamAgent"],
             decisions=decisions,
             blockers=[],
             action_items=[{"owner": "ScrumMasterAgent", "action": a} for a in actions],

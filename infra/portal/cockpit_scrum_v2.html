@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CogniTwin · Scrum Cockpit v2</title>
+<style>
+  /* ============================================================
+     CogniTwin Scrum Cockpit v2 — Human-Supervised Agile Agent Cockpit
+     Self-contained prototype: pure HTML + CSS + vanilla JS
+     ============================================================ */
+
+  :root {
+    /* surfaces */
+    --bg:        #f4f5f7;
+    --bg-2:      #eef0f3;
+    --card:      #ffffff;
+    --line:      #e6e8ec;
+    --line-2:    #eceef1;
+
+    /* text */
+    --ink:       #14181f;
+    --ink-2:     #475063;
+    --ink-3:     #8a93a3;
+    --ink-4:     #aeb6c2;
+
+    /* accents */
+    --blue:      #2563eb;   /* PO + primary */
+    --blue-soft: #eaf1fe;
+    --purple:    #7c3aed;   /* SM */
+    --purple-soft:#f1ebfe;
+    --green:     #16a34a;   /* Developer / pass */
+    --green-soft:#e7f6ec;
+    --slate:     #475569;   /* System / gates */
+    --slate-soft:#eef1f5;
+    --teal:      #0d9488;   /* CogniTwin quality layer */
+    --teal-soft: #e3f5f2;
+    --amber:     #d97706;
+    --amber-soft:#fdf1e1;
+    --red:       #dc2626;
+    --red-soft:  #fdeaea;
+
+    --radius:    14px;
+    --radius-sm: 10px;
+    --shadow:    0 1px 2px rgba(20,24,31,.04), 0 4px 14px rgba(20,24,31,.06);
+    --shadow-lg: 0 10px 40px rgba(20,24,31,.12);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background:
+      radial-gradient(1200px 600px at 80% -10%, #eef3ff 0%, rgba(238,243,255,0) 60%),
+      var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  ::selection { background: #cfe0ff; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 18px;
+    padding: 14px 26px;
+    background: rgba(255,255,255,.82);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 50;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    display: grid; place-items: center; color: #fff; font-weight: 800;
+    box-shadow: 0 4px 12px rgba(37,99,235,.35); font-size: 15px;
+  }
+  .brand .t1 { font-weight: 700; letter-spacing: -.2px; }
+  .brand .t2 { font-size: 11.5px; color: var(--ink-3); margin-top: -2px; }
+  .topbar .spacer { flex: 1; }
+  .sprint-chip {
+    display: flex; align-items: center; gap: 9px;
+    background: var(--bg-2); border: 1px solid var(--line);
+    padding: 6px 12px; border-radius: 999px; font-size: 12.5px; color: var(--ink-2);
+    font-weight: 600;
+  }
+  .sprint-chip b { color: var(--ink); }
+
+  .mode-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: 700; padding: 7px 14px; border-radius: 999px;
+    border: 1px solid; transition: all .35s ease;
+  }
+  .mode-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .mode-pill.review {
+    color: var(--amber); background: var(--amber-soft); border-color: #f6dcb3;
+  }
+  .mode-pill.review .dot { background: var(--amber); animation: pulse 1.8s infinite; }
+  .mode-pill.active {
+    color: var(--green); background: var(--green-soft); border-color: #b9e6c6;
+  }
+  .mode-pill.active .dot { background: var(--green); animation: pulse 1.8s infinite; }
+
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 currentColor; opacity: 1; }
+    70%  { box-shadow: 0 0 0 6px transparent; opacity: .6; }
+    100% { box-shadow: 0 0 0 0 transparent; opacity: 1; }
+  }
+
+  /* avatars row */
+  .agents { display: flex; align-items: center; gap: 6px; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; font-weight: 800; color: #fff; border: 2px solid #fff;
+    box-shadow: var(--shadow);
+  }
+  .avatar.po  { background: var(--blue); }
+  .avatar.sm  { background: var(--purple); }
+  .avatar.dev { background: var(--green); }
+
+  /* ---------- Layout ---------- */
+  .wrap { padding: 22px 26px 30px; max-width: 1640px; margin: 0 auto; }
+  .grid {
+    display: grid;
+    grid-template-columns: 290px minmax(0, 1fr) 320px;
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* ---------- Cards ---------- */
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .card .hd {
+    display: flex; align-items: center; gap: 9px;
+    padding: 14px 16px 12px; border-bottom: 1px solid var(--line-2);
+  }
+  .card .hd h3 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: -.1px; }
+  .card .hd .sub { font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+  .card .bd { padding: 14px 16px; }
+  .card + .card { margin-top: 18px; }
+
+  .eyebrow {
+    font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase;
+    color: var(--ink-4);
+  }
+
+  /* ---------- LEFT: lifecycle ---------- */
+  .lifecycle { position: sticky; top: 78px; }
+  .phase-band {
+    margin: 0 0 4px;
+  }
+  .phase-band:not(:first-child) { margin-top: 16px; }
+  .phase-head {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 10.5px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase;
+    padding: 6px 10px; border-radius: 8px; margin-bottom: 8px;
+  }
+  .phase-head .pico { font-size: 12px; }
+  .phase-discovery { color: var(--blue);  background: var(--blue-soft); }
+  .phase-planning  { color: var(--purple);background: var(--purple-soft); }
+  .phase-exec      { color: var(--green); background: var(--green-soft); }
+  .phase-close     { color: var(--slate); background: var(--slate-soft); }
+
+  .sprint-marker {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--ink-3); margin: 14px 0 10px; position: relative;
+  }
+  .sprint-marker::before, .sprint-marker::after {
+    content: ""; height: 1px; flex: 1; background: repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 9px);
+  }
+  .sprint-marker.start { color: var(--green); }
+  .sprint-marker.end   { color: var(--slate); }
+
+  .steps { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+  .step {
+    display: flex; align-items: center; gap: 11px;
+    padding: 5px 6px; border-radius: 8px; position: relative;
+    transition: background .2s;
+  }
+  .step .ic {
+    width: 20px; height: 20px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-size: 11px; font-weight: 800;
+    border: 2px solid var(--line); background: #fff; color: var(--ink-4);
+    transition: all .3s;
+  }
+  .step .lbl { font-size: 12.5px; color: var(--ink-2); font-weight: 500; }
+  /* connector line */
+  .step:not(:last-child)::before {
+    content: ""; position: absolute; left: 15px; top: 24px; width: 2px; height: 14px;
+    background: var(--line);
+  }
+  .step.done .ic { background: var(--green); border-color: var(--green); color: #fff; }
+  .step.done .lbl { color: var(--ink); }
+  .step.done:not(:last-child)::before { background: var(--green); }
+  .step.current {
+    background: linear-gradient(90deg, var(--blue-soft), transparent);
+  }
+  .step.current .ic {
+    background: var(--blue); border-color: var(--blue); color: #fff;
+    box-shadow: 0 0 0 4px rgba(37,99,235,.18);
+    animation: glow 1.8s ease-in-out infinite;
+  }
+  .step.current .lbl { color: var(--blue); font-weight: 700; }
+  .step.review .ic { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+  .step.review .lbl { color: var(--amber); font-weight: 700; }
+  @keyframes glow {
+    0%,100% { box-shadow: 0 0 0 4px rgba(37,99,235,.18); }
+    50%     { box-shadow: 0 0 0 7px rgba(37,99,235,.08); }
+  }
+
+  /* ---------- CENTER ---------- */
+  .mode-banner {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 18px; border-radius: var(--radius);
+    border: 1px solid; margin-bottom: 18px; transition: all .4s ease;
+  }
+  .mode-banner .mb-ic {
+    width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+    font-size: 20px; flex: none;
+  }
+  .mode-banner .mb-title { font-weight: 800; font-size: 15px; letter-spacing: -.2px; }
+  .mode-banner .mb-sub { font-size: 12.5px; margin-top: 1px; }
+  .mode-banner.review {
+    background: linear-gradient(120deg, #fff8ee, #fffdf9);
+    border-color: #f6dcb3;
+  }
+  .mode-banner.review .mb-ic { background: var(--amber-soft); color: var(--amber); }
+  .mode-banner.review .mb-title { color: #92560a; }
+  .mode-banner.review .mb-sub { color: var(--amber); }
+  .mode-banner.active {
+    background: linear-gradient(120deg, #effaf2, #fbfffc);
+    border-color: #b9e6c6;
+  }
+  .mode-banner.active .mb-ic { background: var(--green-soft); color: var(--green); }
+  .mode-banner.active .mb-title { color: #0f7a37; }
+  .mode-banner.active .mb-sub { color: var(--green); }
+
+  /* sprint goal card */
+  .goal-card .bd { display: flex; flex-direction: column; gap: 12px; }
+  .goal-statement { font-size: 15.5px; font-weight: 600; letter-spacing: -.2px; line-height: 1.4; }
+  .goal-meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); }
+  .goal-meta b { color: var(--ink-2); }
+  .progress { height: 8px; background: var(--bg-2); border-radius: 999px; overflow: hidden; }
+  .progress > i { display: block; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue), #60a5fa); transition: width .6s; }
+
+  /* ===== PLANNING PREVIEW (transparency layer) ===== */
+  .preview-card {
+    border: 1.5px solid #f0d9ad;
+    background: linear-gradient(135deg, #fffdf8 0%, #ffffff 55%);
+    box-shadow: 0 8px 30px rgba(217,119,6,.10);
+  }
+  .preview-card .hd { border-bottom-color: #f6e6c8; }
+  .badge-transparency {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
+    color: var(--amber); background: var(--amber-soft); border: 1px solid #f3d59b;
+    padding: 4px 9px; border-radius: 999px;
+  }
+  .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .pv-block { background: #fcfcfd; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 13px; }
+  .pv-block .k { font-size: 10.5px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--ink-4); margin-bottom: 6px; }
+  .pv-goal { grid-column: 1 / -1; }
+  .pv-goal .v { font-size: 13.5px; font-weight: 600; }
+  .pv-stats { display: flex; gap: 8px; grid-column: 1 / -1; }
+  .pv-stat { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; text-align: center; }
+  .pv-stat .n { font-size: 20px; font-weight: 800; letter-spacing: -.5px; }
+  .pv-stat .l { font-size: 10.5px; color: var(--ink-3); margin-top: 1px; }
+
+  .backlog-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .backlog-list li {
+    display: flex; align-items: center; gap: 9px; font-size: 12.5px;
+    padding: 7px 9px; background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  }
+  .sid { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--slate);
+    background: var(--slate-soft); padding: 2px 6px; border-radius: 5px; }
+  .sid.sel { color: var(--green); background: var(--green-soft); }
+  .pts { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--ink-3); }
+
+  .strategy-list { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--ink-2); }
+  .strategy-list li { margin-bottom: 5px; }
+  .strategy-list li::marker { color: var(--green); }
+
+  .risk-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .risk-row:last-child { border-bottom: 0; }
+  .risk-sev { font-size: 9.5px; font-weight: 800; letter-spacing: .4px; padding: 2px 6px; border-radius: 5px; text-transform: uppercase; flex: none; margin-top: 1px; }
+  .sev-high { color: var(--red); background: var(--red-soft); }
+  .sev-med  { color: var(--amber); background: var(--amber-soft); }
+  .sev-low  { color: var(--ink-3); background: var(--bg-2); }
+  .risk-by { font-size: 10.5px; color: var(--purple); font-weight: 700; }
+
+  .review-actions {
+    display: flex; gap: 10px; align-items: center; margin-top: 16px;
+    padding-top: 16px; border-top: 1px solid #f6e6c8;
+  }
+  .btn {
+    font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    padding: 11px 18px; border-radius: 10px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink-2); transition: all .15s;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .btn:hover { background: var(--bg-2); }
+  .btn:active { transform: translateY(1px); }
+  .btn.ghost { }
+  .btn.primary {
+    margin-left: auto; color: #fff; border-color: transparent;
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    box-shadow: 0 6px 18px rgba(22,163,74,.32);
+    padding: 11px 22px;
+  }
+  .btn.primary:hover { filter: brightness(1.06); background: linear-gradient(135deg, #16a34a, #15803d); }
+  .approved-note { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--green); display: none; align-items: center; gap: 7px; }
+
+  /* ===== EXECUTION ZONE (locked until approval) ===== */
+  .exec-zone { position: relative; transition: opacity .5s, filter .5s; }
+  .exec-zone.locked { filter: grayscale(.85) blur(2px); opacity: .55; pointer-events: none; user-select: none; }
+  .lock-overlay {
+    position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; text-align: center;
+    background: rgba(244,245,247,.35); border-radius: var(--radius); backdrop-filter: blur(1px);
+  }
+  .lock-overlay.hidden { display: none; }
+  .lock-badge {
+    background: #fff; border: 1px solid var(--line); border-radius: 999px;
+    padding: 10px 18px; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+    box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 9px;
+  }
+  .lock-badge .lk { font-size: 16px; }
+  .lock-sub { font-size: 11.5px; color: var(--ink-3); background: rgba(255,255,255,.85); padding: 4px 12px; border-radius: 999px; }
+
+  .exec-title {
+    display: flex; align-items: center; gap: 9px; margin: 4px 0 14px;
+    font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--green);
+  }
+  .exec-title .bar { height: 2px; flex: 1; background: linear-gradient(90deg,var(--green),transparent); border-radius: 2px; }
+
+  /* story card */
+  .story-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge {
+    font-size: 10.5px; font-weight: 800; letter-spacing: .3px; padding: 4px 9px; border-radius: 7px;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .b-prio-high { color: var(--red); background: var(--red-soft); }
+  .b-prio-med { color: var(--amber); background: var(--amber-soft); }
+  .b-points { color: var(--slate); background: var(--slate-soft); }
+  .story-title { font-size: 15px; font-weight: 700; margin: 10px 0 0; letter-spacing: -.2px; }
+
+  /* acceptance criteria (gherkin) */
+  .gherkin { display: flex; flex-direction: column; gap: 8px; }
+  .gline { display: flex; gap: 11px; align-items: baseline; padding: 9px 11px; background: var(--slate-soft); border-radius: 9px; border-left: 3px solid var(--slate); }
+  .gkey { font-family: var(--mono); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; flex: none; width: 46px; }
+  .gline.g-given { border-left-color: var(--slate); }
+  .gline.g-given .gkey { color: var(--slate); }
+  .gline.g-when  { border-left-color: var(--blue); background: var(--blue-soft); }
+  .gline.g-when .gkey { color: var(--blue); }
+  .gline.g-then  { border-left-color: var(--green); background: var(--green-soft); }
+  .gline.g-then .gkey { color: var(--green); }
+  .gtext { font-size: 12.5px; color: var(--ink); }
+
+  /* developer activity */
+  .activity { list-style: none; margin: 0; padding: 0; }
+  .activity li { display: flex; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--line-2); }
+  .activity li:last-child { border-bottom: 0; }
+  .act-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: none; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+  .act-body .at { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .act-body .am { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+  .act-actor { font-size: 10px; font-weight: 800; color: var(--green); letter-spacing: .4px; }
+
+  /* gate array */
+  .gates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+  .gate {
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 10px; text-align: center;
+    background: #fcfcfd; transition: all .3s;
+  }
+  .gate .gn { font-family: var(--mono); font-size: 12px; font-weight: 800; color: var(--ink-2); }
+  .gate .gi { width: 18px; height: 18px; border-radius: 50%; margin: 7px auto 0; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: #fff; }
+  .gate.pass { border-color: #b9e6c6; background: var(--green-soft); }
+  .gate.pass .gn { color: var(--green); }
+  .gate.pass .gi { background: var(--green); }
+  .gate.fail { border-color: #f3c2c2; background: var(--red-soft); }
+  .gate.fail .gn { color: var(--red); }
+  .gate.fail .gi { background: var(--red); }
+  .gate.pending .gi { background: var(--ink-4); }
+  .gate.dev { box-shadow: inset 0 0 0 1.5px rgba(22,163,74,.25); }
+
+  /* two verification panels */
+  .verify-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .vpanel { border-radius: var(--radius); border: 1.5px solid; overflow: hidden; }
+  .vpanel .vhd { padding: 13px 15px 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .vpanel .vhd h4 { margin: 0; font-size: 13.5px; font-weight: 800; letter-spacing: -.2px; }
+  .vpanel .vbd { padding: 4px 15px 15px; }
+  .vbadge { font-size: 9.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
+
+  /* artifact readiness — teal CogniTwin Quality Layer */
+  .v-artifact { border-color: #b6e3dd; background: linear-gradient(160deg, #f3fbfa, #ffffff 60%); }
+  .v-artifact .vhd h4 { color: #0b7268; }
+  .v-artifact .vbadge { color: var(--teal); background: var(--teal-soft); border: 1px solid #aadfd8; }
+
+  /* definition of done — blue/green Scrum Commitment, important */
+  .v-dod { border-color: #b9d4f7; background: linear-gradient(160deg, #f3f8ff, #ffffff 60%); }
+  .v-dod .vhd h4 { color: #1d4ed8; }
+  .v-dod .vbadge { color: var(--blue); background: var(--blue-soft); border: 1px solid #b9d4f7; }
+
+  .check-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 12.5px; border-bottom: 1px solid rgba(0,0,0,.04); }
+  .check-row:last-child { border-bottom: 0; }
+  .cbox { width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 900; color: #fff; flex: none; background: var(--ink-4); transition: background .3s; }
+  .cbox.ok { background: var(--green); }
+  .check-row .ctext { color: var(--ink-2); font-weight: 500; }
+  .check-row.done .ctext { color: var(--ink); }
+
+  .dod-stamp {
+    margin-top: 12px; border-radius: 11px; text-align: center; padding: 16px;
+    background: linear-gradient(135deg, #16a34a, #15803d); color: #fff;
+    box-shadow: 0 10px 26px rgba(22,163,74,.4); display: none;
+    animation: stampIn .5s cubic-bezier(.2,.9,.3,1.4);
+  }
+  .dod-stamp.show { display: block; }
+  .dod-stamp .big { font-size: 28px; font-weight: 900; letter-spacing: 2px; }
+  .dod-stamp .small { font-size: 11.5px; opacity: .92; margin-top: 2px; letter-spacing: .3px; }
+  @keyframes stampIn { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .dod-pending { margin-top: 12px; text-align: center; font-size: 12px; color: var(--ink-3); padding: 12px; border: 1px dashed var(--line); border-radius: 10px; }
+  .dod-pending.hide { display: none; }
+
+  /* increment card */
+  .increment-card .bd { display: flex; align-items: center; gap: 14px; }
+  .inc-ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex: none; background: var(--bg-2); color: var(--ink-4); transition: all .4s; }
+  .inc-state .s1 { font-size: 14px; font-weight: 700; }
+  .inc-state .s2 { font-size: 12px; color: var(--ink-3); margin-top: 1px; }
+  .increment-card.ready { border-color: #b9e6c6; background: linear-gradient(120deg,#f3fcf6,#fff 60%); }
+  .increment-card.ready .inc-ic { background: var(--green); color: #fff; box-shadow: 0 6px 16px rgba(22,163,74,.35); }
+  .increment-card.ready .s1 { color: #0f7a37; }
+
+  /* ---------- RIGHT ---------- */
+  .right { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 18px; }
+  .health-seg { display: flex; gap: 6px; }
+  .health-seg .hseg {
+    flex: 1; text-align: center; font-size: 11px; font-weight: 800; padding: 9px 4px; border-radius: 9px;
+    color: var(--ink-4); background: var(--bg-2); border: 1px solid transparent; transition: all .3s;
+  }
+  .hseg.on.healthy  { color: var(--green);  background: var(--green-soft);  border-color: #b9e6c6; }
+  .hseg.on.risk     { color: var(--amber);  background: var(--amber-soft);  border-color: #f6dcb3; }
+  .hseg.on.critical { color: var(--red);    background: var(--red-soft);    border-color: #f3c2c2; }
+
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .metric { background: #fcfcfd; border: 1px solid var(--line); border-radius: 11px; padding: 12px; }
+  .metric .mn { font-size: 22px; font-weight: 800; letter-spacing: -.6px; }
+  .metric .ml { font-size: 10.5px; color: var(--ink-3); margin-top: 2px; }
+  .metric .delta { font-size: 10px; font-weight: 700; }
+  .delta.up { color: var(--green); }
+
+  .moscow { display: flex; flex-direction: column; gap: 8px; }
+  .mrow { display: flex; align-items: center; gap: 10px; }
+  .mtag { font-size: 11px; font-weight: 800; width: 58px; }
+  .mtag.must { color: var(--red); }
+  .mtag.should { color: var(--amber); }
+  .mtag.could { color: var(--blue); }
+  .mtag.wont { color: var(--ink-4); }
+  .mbar { flex: 1; height: 7px; background: var(--bg-2); border-radius: 999px; overflow: hidden; }
+  .mbar > i { display: block; height: 100%; border-radius: 999px; }
+  .mbar.must > i { background: var(--red); }
+  .mbar.should > i { background: var(--amber); }
+  .mbar.could > i { background: var(--blue); }
+  .mbar.wont > i { background: var(--ink-4); }
+  .mcount { font-size: 12px; font-weight: 800; width: 18px; text-align: right; color: var(--ink-2); }
+
+  /* ---------- EVENT LOG ---------- */
+  .logwrap { margin-top: 20px; }
+  .terminal {
+    background: #0f1420; border-radius: var(--radius); overflow: hidden;
+    box-shadow: var(--shadow-lg); border: 1px solid #1c2433;
+  }
+  .term-bar { display: flex; align-items: center; gap: 8px; padding: 11px 15px; background: #161d2c; border-bottom: 1px solid #232c3e; }
+  .tdot { width: 11px; height: 11px; border-radius: 50%; }
+  .tdot.r { background: #ff5f57; } .tdot.y { background: #febc2e; } .tdot.g { background: #28c840; }
+  .term-title { font-family: var(--mono); font-size: 11.5px; color: #8b97ad; margin-left: 8px; font-weight: 600; }
+  .term-live { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: #4ade80; display: flex; align-items: center; gap: 6px; }
+  .term-live .blink { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; animation: pulse 1.5s infinite; }
+  .term-body { font-family: var(--mono); font-size: 12px; padding: 14px 16px; max-height: 230px; overflow-y: auto; line-height: 1.9; }
+  .log-line { display: flex; gap: 12px; align-items: baseline; }
+  .log-ts { color: #5a667d; flex: none; }
+  .log-tag { font-weight: 800; flex: none; width: 70px; }
+  .log-tag.po  { color: #60a5fa; }
+  .log-tag.sm  { color: #c084fc; }
+  .log-tag.dev { color: #4ade80; }
+  .log-tag.gate { color: #94a3b8; }
+  .log-tag.system { color: #fbbf24; }
+  .log-msg { color: #cdd6e6; }
+  .term-body::-webkit-scrollbar { width: 9px; }
+  .term-body::-webkit-scrollbar-thumb { background: #2a3447; border-radius: 9px; }
+
+  /* legend */
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; font-size: 11.5px; color: var(--ink-3); }
+  .legend .li { display: flex; align-items: center; gap: 6px; }
+  .legend .sw { width: 10px; height: 10px; border-radius: 3px; }
+
+  @media (max-width: 1200px) {
+    .grid { grid-template-columns: 1fr; }
+    .lifecycle, .right { position: static; }
+    .verify-row, .preview-grid, .metrics { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">C</div>
+      <div>
+        <div class="t1">CogniTwin · Scrum Cockpit</div>
+        <div class="t2">Human-Supervised Agile Agent Cockpit · v2</div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="sprint-chip">🏁 <span>Sprint <b>14</b></span> · <span><b>Jun 2</b>–<b>Jun 13</b></span></div>
+    <div id="modePill" class="mode-pill review"><span class="dot"></span><span id="modePillText">Review Mode · Planning</span></div>
+    <div class="agents">
+      <div class="avatar po"  title="Product Owner Agent">PO</div>
+      <div class="avatar sm"  title="Scrum Master Agent">SM</div>
+      <div class="avatar dev" title="Developer Agent">DV</div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="grid">
+
+      <!-- ============ LEFT: LIFECYCLE ============ -->
+      <aside class="lifecycle">
+        <div class="card">
+          <div class="hd"><h3>Sprint Lifecycle</h3><span class="sub" style="margin-left:auto">end-to-end</span></div>
+          <div class="bd" style="padding:14px 14px 18px;">
+
+            <div class="phase-band">
+              <div class="phase-head phase-discovery"><span class="pico">🔍</span> Discovery</div>
+              <ul class="steps">
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Goal</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">PO Analysis</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Epic</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Story</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Acceptance Criteria</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Product Backlog</span></li>
+              </ul>
+            </div>
+
+            <div class="phase-band">
+              <div class="phase-head phase-planning"><span class="pico">📋</span> Sprint Planning</div>
+              <ul class="steps">
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Sprint Goal</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Sprint Backlog</span></li>
+                <li class="step done"><span class="ic">✓</span><span class="lbl">Developer Work Strategy</span></li>
+                <li id="stepReview" class="step current review"><span class="ic">★</span><span class="lbl">Human Review</span></li>
+              </ul>
+            </div>
+
+            <div class="sprint-marker start">Sprint Starts</div>
+
+            <div class="phase-band">
+              <div class="phase-head phase-exec"><span class="pico">▶</span> Sprint Execution</div>
+              <ul class="steps" id="execSteps">
+                <li class="step" data-k="exec"><span class="ic">7</span><span class="lbl">Developer Execution</span></li>
+                <li class="step" data-k="gate"><span class="ic">8</span><span class="lbl">Gate Validation</span></li>
+                <li class="step" data-k="artifact"><span class="ic">9</span><span class="lbl">Artifact Readiness</span></li>
+                <li class="step" data-k="ac"><span class="ic">10</span><span class="lbl">AC Validation</span></li>
+                <li class="step" data-k="po"><span class="ic">11</span><span class="lbl">PO Acceptance</span></li>
+                <li class="step" data-k="dod"><span class="ic">12</span><span class="lbl">Definition of Done</span></li>
+                <li class="step" data-k="inc"><span class="ic">13</span><span class="lbl">Increment</span></li>
+              </ul>
+            </div>
+
+            <div class="sprint-marker end">Sprint Ends</div>
+
+            <div class="phase-band">
+              <div class="phase-head phase-close"><span class="pico">■</span> Sprint Close</div>
+              <ul class="steps">
+                <li class="step" data-k="rev"><span class="ic">14</span><span class="lbl">Sprint Review</span></li>
+                <li class="step" data-k="retro"><span class="ic">15</span><span class="lbl">Retrospective</span></li>
+                <li class="step" data-k="mem"><span class="ic">16</span><span class="lbl">Sprint Memory</span></li>
+              </ul>
+            </div>
+
+          </div>
+        </div>
+      </aside>
+
+      <!-- ============ CENTER ============ -->
+      <main>
+
+        <!-- mode banner -->
+        <div id="modeBanner" class="mode-banner review">
+          <div class="mb-ic" id="mbIcon">🔍</div>
+          <div>
+            <div class="mb-title" id="mbTitle">Sprint Planning Preview — Review Mode</div>
+            <div class="mb-sub" id="mbSub">Inspect the plan below. The Active Sprint stays locked until you approve. This is a CogniTwin transparency layer, not a Scrum event.</div>
+          </div>
+        </div>
+
+        <!-- sprint goal -->
+        <div class="card goal-card">
+          <div class="hd"><h3>Current Sprint Goal</h3><span class="badge b-points" style="margin-left:auto">Sprint 14</span></div>
+          <div class="bd">
+            <div class="goal-statement">Ship a reliable Markdown note-taking core so users can create, edit, and persist notes offline without data loss.</div>
+            <div class="goal-meta">
+              <span><b>Owner:</b> Product Owner Agent</span>
+              <span><b>Committed:</b> 21 pts</span>
+              <span><b>Stories:</b> 5</span>
+              <span><b>Duration:</b> 10 days</span>
+            </div>
+            <div class="progress"><i id="goalBar" style="width:8%"></i></div>
+          </div>
+        </div>
+
+        <!-- ===== PLANNING PREVIEW (transparency layer) ===== -->
+        <div id="previewCard" class="card preview-card">
+          <div class="hd">
+            <h3>Sprint Planning Preview</h3>
+            <span class="badge-transparency" style="margin-left:auto">👁 CogniTwin Transparency Layer</span>
+          </div>
+          <div class="bd">
+            <div class="preview-grid">
+
+              <div class="pv-block pv-goal">
+                <div class="k">Sprint Goal</div>
+                <div class="v">Deliver the core offline note editor with autosave + Markdown rendering.</div>
+              </div>
+
+              <div class="pv-stats">
+                <div class="pv-stat"><div class="n" id="pvStoryCount">5</div><div class="l">Selected Stories</div></div>
+                <div class="pv-stat"><div class="n" id="pvPoints">21</div><div class="l">Story Points</div></div>
+                <div class="pv-stat"><div class="n" id="pvVelocity">23</div><div class="l">Est. Velocity</div></div>
+                <div class="pv-stat"><div class="n">2</div><div class="l">Risks</div></div>
+              </div>
+
+              <div class="pv-block">
+                <div class="k">Sprint Backlog · Selected Stories</div>
+                <ul class="backlog-list" id="pvBacklog">
+                  <li><span class="sid sel">STORY-1</span> Create &amp; save a note <span class="pts">5 pts</span></li>
+                  <li><span class="sid sel">STORY-2</span> Markdown live preview <span class="pts">5 pts</span></li>
+                  <li><span class="sid sel">STORY-3</span> Offline autosave <span class="pts">8 pts</span></li>
+                  <li><span class="sid sel">STORY-4</span> Note list &amp; search <span class="pts">3 pts</span></li>
+                </ul>
+              </div>
+
+              <div class="pv-block">
+                <div class="k">Developer Work Strategy</div>
+                <ul class="strategy-list">
+                  <li>Developer <b>selects</b> work from the Sprint Backlog (SM does not assign).</li>
+                  <li>Start with STORY-3 (offline autosave) — highest risk first.</li>
+                  <li>Vertical slices, each passing the full gate array (C1–C7).</li>
+                  <li>Validate against acceptance criteria before requesting PO acceptance.</li>
+                </ul>
+              </div>
+
+              <div class="pv-block" style="grid-column:1/-1;">
+                <div class="k">Risks Identified <span class="risk-by">· by Scrum Master</span></div>
+                <div class="risk-row"><span class="risk-sev sev-high">High</span><span>Offline sync conflict resolution is unproven — may exceed estimate.</span></div>
+                <div class="risk-row"><span class="risk-sev sev-med">Med</span><span>Markdown parser dependency adds bundle weight; watch C5 perf gate.</span></div>
+              </div>
+
+            </div>
+
+            <div class="review-actions">
+              <button class="btn ghost" id="btnEdit">✏️ Edit Plan</button>
+              <button class="btn ghost" id="btnRegen">🔄 Regenerate Plan</button>
+              <button class="btn primary" id="btnApprove">✓ Approve Sprint Plan</button>
+              <span class="approved-note" id="approvedNote">✓ Plan approved — Sprint is now active</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== EXECUTION ZONE (locked until approval) ===== -->
+        <div class="exec-zone locked" id="execZone" style="position:relative; margin-top:18px;">
+          <div class="lock-overlay" id="lockOverlay">
+            <div class="lock-badge"><span class="lk">🔒</span> Active Sprint is locked</div>
+            <div class="lock-sub">Approve the Sprint Plan above to begin Developer Execution</div>
+          </div>
+
+          <div class="exec-title"><span>▶ Active Sprint · Execution Mode</span><span class="bar"></span></div>
+
+          <!-- story -->
+          <div class="card">
+            <div class="hd"><h3>Current Story</h3><span class="sub" style="margin-left:auto">in progress</span></div>
+            <div class="bd">
+              <div class="story-head">
+                <span class="sid sel">STORY-3</span>
+                <span class="badge b-prio-high">⬤ High Priority</span>
+                <span class="badge b-points">8 Story Points</span>
+              </div>
+              <p class="story-title">Offline autosave so notes are never lost</p>
+            </div>
+          </div>
+
+          <!-- acceptance criteria -->
+          <div class="card">
+            <div class="hd"><h3>Acceptance Criteria</h3><span class="sub" style="margin-left:auto">Gherkin</span></div>
+            <div class="bd">
+              <div class="gherkin">
+                <div class="gline g-given"><span class="gkey">Given</span><span class="gtext">a user is editing a note while offline</span></div>
+                <div class="gline g-when"><span class="gkey">When</span><span class="gtext">they stop typing for 2 seconds or close the app</span></div>
+                <div class="gline g-then"><span class="gkey">Then</span><span class="gtext">the note is persisted locally and restored on next launch</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- developer activity -->
+          <div class="card">
+            <div class="hd"><div class="avatar dev" style="width:22px;height:22px;font-size:9px;">DV</div><h3>Developer Activity</h3><span class="sub" style="margin-left:auto">Developer Agent</span></div>
+            <div class="bd">
+              <ul class="activity" id="activityList">
+                <li><span class="act-dot"></span><div class="act-body"><div class="at">Selected STORY-3 from Sprint Backlog</div><div class="am"><span class="act-actor">DEV</span> · self-selected highest-risk item first</div></div></li>
+                <li><span class="act-dot"></span><div class="act-body"><div class="at">Generated implementation</div><div class="am"><span class="act-actor">DEV</span> · autosave debounce + IndexedDB persistence</div></div></li>
+                <li><span class="act-dot"></span><div class="act-body"><div class="at">Executed validation suite</div><div class="am"><span class="act-actor">DEV</span> · gate array + acceptance checks</div></div></li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- gate array -->
+          <div class="card">
+            <div class="hd"><h3>Gate Array</h3><span class="sub" style="margin-left:auto">quality gates C1–C7</span></div>
+            <div class="bd">
+              <div class="gates" id="gateArray">
+                <div class="gate pass"><div class="gn">C1</div><div class="gi">✓</div></div>
+                <div class="gate pass"><div class="gn">C2</div><div class="gi">✓</div></div>
+                <div class="gate pass dev"><div class="gn">C2_DEV</div><div class="gi">✓</div></div>
+                <div class="gate pass"><div class="gn">C3</div><div class="gi">✓</div></div>
+                <div class="gate pass"><div class="gn">C4</div><div class="gi">✓</div></div>
+                <div class="gate pass"><div class="gn">C5</div><div class="gi">✓</div></div>
+                <div class="gate pass"><div class="gn">C6</div><div class="gi">✓</div></div>
+                <div class="gate pass"><div class="gn">C7</div><div class="gi">✓</div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- two verification panels -->
+          <div class="verify-row">
+            <!-- artifact readiness -->
+            <div class="vpanel v-artifact">
+              <div class="vhd"><h4>Artifact Readiness Check</h4><span class="vbadge">CogniTwin Quality Layer</span></div>
+              <div class="vbd">
+                <div class="check-row done"><span class="cbox ok">✓</span><span class="ctext">Artifact Exists</span></div>
+                <div class="check-row done"><span class="cbox ok">✓</span><span class="ctext">Minimum Completeness</span></div>
+                <div class="check-row done"><span class="cbox ok">✓</span><span class="ctext">Critical Gates Passed</span></div>
+              </div>
+            </div>
+            <!-- definition of done -->
+            <div class="vpanel v-dod">
+              <div class="vhd"><h4>Definition of Done</h4><span class="vbadge">Scrum Commitment</span></div>
+              <div class="vbd">
+                <div class="check-row" id="dodGates"><span class="cbox">·</span><span class="ctext">Gates Passed</span></div>
+                <div class="check-row" id="dodAc"><span class="cbox">·</span><span class="ctext">Acceptance Criteria Passed</span></div>
+                <div class="check-row" id="dodPo"><span class="cbox">·</span><span class="ctext">Product Owner Accepted</span></div>
+                <div class="dod-stamp" id="dodStamp"><div class="big">DONE</div><div class="small">Definition of Done achieved</div></div>
+                <div class="dod-pending" id="dodPending">Awaiting all commitments…</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- increment -->
+          <div class="card increment-card" id="incrementCard" style="margin-top:18px;">
+            <div class="bd">
+              <div class="inc-ic" id="incIc">📦</div>
+              <div class="inc-state">
+                <div class="s1" id="incTitle">Increment — pending</div>
+                <div class="s2" id="incSub">Locked until Definition of Done is achieved</div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /exec-zone -->
+      </main>
+
+      <!-- ============ RIGHT ============ -->
+      <aside class="right">
+
+        <div class="card">
+          <div class="hd"><h3>Sprint Health</h3></div>
+          <div class="bd">
+            <div class="health-seg" id="healthSeg">
+              <div class="hseg healthy on">Healthy</div>
+              <div class="hseg risk">At Risk</div>
+              <div class="hseg critical">Critical</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hd"><h3>Metrics</h3></div>
+          <div class="bd">
+            <div class="metrics">
+              <div class="metric"><div class="mn" id="mStories">0<span style="font-size:13px;color:var(--ink-4)">/5</span></div><div class="ml">Stories Completed</div></div>
+              <div class="metric"><div class="mn" id="mAccept">—</div><div class="ml">Acceptance Rate</div></div>
+              <div class="metric"><div class="mn" id="mGate">—</div><div class="ml">Gate Pass Rate</div></div>
+              <div class="metric"><div class="mn">23 <span class="delta up">▲</span></div><div class="ml">Velocity (pts)</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hd"><div class="avatar sm" style="width:22px;height:22px;font-size:9px;">SM</div><h3>Risks</h3><span class="sub" style="margin-left:auto">Scrum Master</span></div>
+          <div class="bd">
+            <div class="risk-row"><span class="risk-sev sev-high">High</span><span>Offline sync conflict resolution unproven</span></div>
+            <div class="risk-row"><span class="risk-sev sev-med">Med</span><span>Markdown parser bundle weight (watch C5)</span></div>
+            <div class="risk-row"><span class="risk-sev sev-low">Low</span><span>Search indexing not yet benchmarked</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hd"><h3>Product Backlog</h3><span class="sub" style="margin-left:auto">MoSCoW</span></div>
+          <div class="bd">
+            <div class="moscow">
+              <div class="mrow"><span class="mtag must">Must</span><span class="mbar must"><i style="width:90%"></i></span><span class="mcount">9</span></div>
+              <div class="mrow"><span class="mtag should">Should</span><span class="mbar should"><i style="width:60%"></i></span><span class="mcount">6</span></div>
+              <div class="mrow"><span class="mtag could">Could</span><span class="mbar could"><i style="width:40%"></i></span><span class="mcount">4</span></div>
+              <div class="mrow"><span class="mtag wont">Won't</span><span class="mbar wont"><i style="width:20%"></i></span><span class="mcount">2</span></div>
+            </div>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+
+    <!-- ============ EVENT LOG ============ -->
+    <div class="logwrap">
+      <div class="terminal">
+        <div class="term-bar">
+          <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+          <span class="term-title">cognitwin://sprint-14/event-stream</span>
+          <span class="term-live"><span class="blink"></span>LIVE</span>
+        </div>
+        <div class="term-body" id="termBody"></div>
+      </div>
+      <div class="legend">
+        <span class="li"><span class="sw" style="background:var(--blue)"></span> PO · Product Owner</span>
+        <span class="li"><span class="sw" style="background:var(--purple)"></span> SM · Scrum Master</span>
+        <span class="li"><span class="sw" style="background:var(--green)"></span> DEV · Developer</span>
+        <span class="li"><span class="sw" style="background:var(--slate)"></span> GATE / SYSTEM</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------- state ----------------
+  var state = { mode: "review", dodTimer: null };
+
+  var el = function (id) { return document.getElementById(id); };
+
+  // ---------------- event log ----------------
+  var termBody = el("termBody");
+  function ts() {
+    var d = new Date();
+    function p(n){ return (n<10?"0":"")+n; }
+    return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+  }
+  function log(tag, msg) {
+    var cls = { PO:"po", SM:"sm", DEV:"dev", GATE:"gate", SYSTEM:"system" }[tag] || "system";
+    var line = document.createElement("div");
+    line.className = "log-line";
+    line.innerHTML =
+      '<span class="log-ts">' + ts() + '</span>' +
+      '<span class="log-tag ' + cls + '">[' + tag + ']</span>' +
+      '<span class="log-msg"></span>';
+    line.querySelector(".log-msg").textContent = msg;
+    termBody.appendChild(line);
+    termBody.scrollTop = termBody.scrollHeight;
+  }
+
+  // seed planning-phase events
+  var seed = [
+    ["PO", "Goal analysed → 1 epic, 5 user stories generated"],
+    ["PO", "Acceptance criteria attached, MoSCoW priorities set"],
+    ["PO", "Product Backlog published (21 backlog items)"],
+    ["SM", "Sprint Goal drafted for Sprint 14"],
+    ["SM", "Sprint Backlog assembled — 5 stories, 21 pts"],
+    ["SM", "Risks flagged: offline sync (High), parser weight (Med)"],
+    ["SYSTEM", "Sprint Planning Preview ready — awaiting Human Review"]
+  ];
+  seed.forEach(function (e) { log(e[0], e[1]); });
+
+  // ---------------- mock execution stream (after approval) ----------------
+  var execStream = [
+    { d: 400,  fn: function(){ log("DEV", "Selected STORY-3 from Sprint Backlog (self-selected)"); setLifecycle("exec"); } },
+    { d: 1100, fn: function(){ log("DEV", "Generated implementation — autosave + IndexedDB"); } },
+    { d: 1800, fn: function(){ log("GATE", "Gate array running C1–C7 + C2_DEV…"); setLifecycle("gate"); } },
+    { d: 2600, fn: function(){ log("GATE", "All gates PASSED (8/8)"); el("mGate").textContent = "100%"; } },
+    { d: 3200, fn: function(){ log("GATE", "Artifact Readiness READY · CogniTwin Quality Layer"); setLifecycle("artifact"); checkDod("gates"); } },
+    { d: 4000, fn: function(){ log("GATE", "Acceptance Criteria PASSED (Given/When/Then)"); setLifecycle("ac"); checkDod("ac"); } },
+    { d: 4800, fn: function(){ log("PO", "Reviewed increment → Accepted STORY-3"); setLifecycle("po"); checkDod("po"); } },
+    { d: 5600, fn: function(){ log("SYSTEM", "Definition of Done achieved"); setLifecycle("dod"); finishDod(); } },
+    { d: 6300, fn: function(){ log("SYSTEM", "Increment updated · STORY-3 shipped"); setLifecycle("inc"); markIncrement(); el("mStories").innerHTML = '1<span style="font-size:13px;color:var(--ink-4)">/5</span>'; el("mAccept").textContent="100%"; el("goalBar").style.width="22%"; } }
+  ];
+
+  // lifecycle stepper control
+  var order = ["exec","gate","artifact","ac","po","dod","inc"];
+  function setLifecycle(k) {
+    var idx = order.indexOf(k);
+    document.querySelectorAll('#execSteps .step').forEach(function (s) {
+      var sk = s.getAttribute("data-k");
+      var si = order.indexOf(sk);
+      s.classList.remove("current","done");
+      if (si < idx) s.classList.add("done");
+      else if (si === idx) s.classList.add("current");
+    });
+  }
+
+  // Definition of Done checks
+  var dod = { gates:false, ac:false, po:false };
+  function checkDod(which) {
+    dod[which] = true;
+    var map = { gates:"dodGates", ac:"dodAc", po:"dodPo" };
+    var row = el(map[which]);
+    row.classList.add("done");
+    var box = row.querySelector(".cbox");
+    box.classList.add("ok"); box.textContent = "✓";
+  }
+  function finishDod() {
+    el("dodPending").classList.add("hide");
+    el("dodStamp").classList.add("show");
+  }
+  function markIncrement() {
+    var c = el("incrementCard");
+    c.classList.add("ready");
+    el("incIc").textContent = "✅";
+    el("incTitle").textContent = "Increment Updated";
+    el("incSub").textContent = "STORY-3 merged into the product increment";
+  }
+
+  function runExecStream() {
+    execStream.forEach(function (e) { setTimeout(e.fn, e.d); });
+  }
+
+  // ---------------- mode transition ----------------
+  function enterActiveSprint() {
+    if (state.mode === "active") return;
+    state.mode = "active";
+
+    // unlock execution zone
+    el("execZone").classList.remove("locked");
+    el("lockOverlay").classList.add("hidden");
+
+    // mode pill
+    var pill = el("modePill");
+    pill.classList.remove("review"); pill.classList.add("active");
+    el("modePillText").textContent = "Execution Mode · Active Sprint";
+
+    // mode banner
+    var banner = el("modeBanner");
+    banner.classList.remove("review"); banner.classList.add("active");
+    el("mbIcon").textContent = "▶";
+    el("mbTitle").textContent = "Active Sprint — Execution Mode";
+    el("mbSub").textContent = "Plan approved by human supervisor. Developer Execution is now running through the gate array.";
+
+    // lifecycle: clear Human Review highlight, move on
+    var rev = el("stepReview");
+    rev.classList.remove("current","review"); rev.classList.add("done");
+    rev.querySelector(".ic").textContent = "✓";
+
+    // review actions
+    el("btnApprove").style.display = "none";
+    el("btnEdit").disabled = true; el("btnRegen").disabled = true;
+    el("btnEdit").style.opacity = ".5"; el("btnRegen").style.opacity = ".5";
+    el("approvedNote").style.display = "inline-flex";
+
+    // health
+    log("SM", "Human supervisor approved the Sprint Plan");
+    log("SYSTEM", "Transition: Review Mode → Execution Mode");
+
+    runExecStream();
+  }
+
+  // ---------------- button handlers ----------------
+  el("btnApprove").addEventListener("click", enterActiveSprint);
+
+  el("btnEdit").addEventListener("click", function () {
+    if (state.mode !== "review") return;
+    log("SM", "Plan opened for editing by human supervisor");
+    var card = el("previewCard");
+    card.style.transition = "box-shadow .3s";
+    card.style.boxShadow = "0 0 0 3px rgba(217,119,6,.35)";
+    setTimeout(function(){ card.style.boxShadow = ""; }, 700);
+  });
+
+  el("btnRegen").addEventListener("click", function () {
+    if (state.mode !== "review") return;
+    // shuffle a couple of mock values to feel real
+    var v = 20 + Math.floor(Math.random() * 6);
+    var vel = 22 + Math.floor(Math.random() * 4);
+    el("pvPoints").textContent = v;
+    el("pvVelocity").textContent = vel;
+    log("SM", "Plan regenerated — re-balanced to " + v + " pts (est. velocity " + vel + ")");
+    var card = el("previewCard");
+    card.style.transition = "opacity .25s";
+    card.style.opacity = ".4";
+    setTimeout(function(){ card.style.opacity = "1"; }, 280);
+  });
+
+})();
+</script>
+</body>
+</html>

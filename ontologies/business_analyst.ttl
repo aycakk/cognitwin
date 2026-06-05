@@ -1,0 +1,242 @@
+@prefix ba:    <http://cognitwin.org/business_analyst#> .
+@prefix agile: <http://cognitwin.org/agile_core#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/business_analyst#> .
+
+<http://cognitwin.org/business_analyst> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/agile_core> ;
+    rdfs:comment "CogniTwin Business Analyst Ontology — gereksinim mühendisliği kavramları. Import: agile_core ONLY. Stakeholder bağlantısı upper:Person üzerinden kurulur. Requirement → ProductBacklogItem traceability'si ba:decomposedInto ile sağlanır." .
+
+
+#################################################################
+#    Object Properties — Traceability: Person → Need → BusinessNeed → Requirement → ProductBacklogItem
+#################################################################
+
+ba:expressesNeed rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain upper:Person ;
+    rdfs:range ba:Need ;
+    rdfs:comment "Bir kişinin (paydaş) dile getirdiği ihtiyaç. Traceability zincirinin başlangıç bağlantısı." .
+
+ba:needExpressedBy rdf:type owl:ObjectProperty ;
+    owl:inverseOf ba:expressesNeed ;
+    rdfs:domain ba:Need ;
+    rdfs:range upper:Person ;
+    rdfs:comment "İhtiyacı ifade eden kişi (ba:expressesNeed'in tersi)." .
+
+ba:refinedFrom rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range ba:StakeholderNeed ;
+    rdfs:comment "BA'nın ham paydaş ihtiyacını analiz ederek oluşturduğu iş ihtiyacı. StakeholderNeed → BusinessNeed traceability bağlantısı." .
+
+ba:derivesRequirement rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range ba:Requirement ;
+    rdfs:comment "BA'nın iş ihtiyacından doğrulanabilir sistem gereksinimine dönüşüm bağlantısı." .
+
+ba:decomposedInto rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    owl:inverseOf ba:decomposedFrom ;
+    rdfs:domain ba:Requirement ;
+    rdfs:range agile:ProductBacklogItem ;
+    rdfs:comment "Gereksinimin ayrıştırıldığı ProductBacklogItem (Epic, Feature veya UserStory). BA → Agile traceability köprüsü. product_owner.ttl'yi import etmeden Epic/Feature'ı range olarak destekler." .
+
+ba:decomposedFrom rdf:type owl:ObjectProperty ;
+    owl:inverseOf ba:decomposedInto ;
+    rdfs:domain agile:ProductBacklogItem ;
+    rdfs:range ba:Requirement ;
+    rdfs:comment "ProductBacklogItem'ın türetildiği Requirement. ba:decomposedInto'nun tersi." .
+
+ba:documentedAs rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range ba:AnalysisArtifact ;
+    rdfs:comment "İş ihtiyacının belgelendiği analiz çıktısı." .
+
+ba:elicitedFrom rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range upper:Person ;
+    rdfs:comment "İş ihtiyacının elicite edildiği kişi." .
+
+ba:modelsProcess rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:ProcessModel ;
+    rdfs:range ba:BusinessNeed ;
+    rdfs:comment "Süreç modelinin ele aldığı iş ihtiyacı." .
+
+ba:describesActor rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:UseCase ;
+    rdfs:range upper:Person ;
+    rdfs:comment "UseCase'de yer alan birincil veya ikincil aktör." .
+
+ba:implementedBy rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:Requirement ;
+    rdfs:range ba:SolutionApproach ;
+    rdfs:comment "Gereksinimin karşılanması için önerilen çözüm yaklaşımı." .
+
+ba:tracedIn rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf owl:topObjectProperty ;
+    rdfs:domain ba:Requirement ;
+    rdfs:range ba:TraceabilityReport ;
+    rdfs:comment "Gereksinimin izlendiği traceability raporu." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+ba:needStatement rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:Need ;
+    rdfs:range xsd:string ;
+    rdfs:comment "İhtiyacın doğal dil ifadesi." .
+
+ba:businessNeedStatement rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range xsd:string ;
+    rdfs:comment "BA'nın netleştirdiği iş ihtiyacının standart format ifadesi." .
+
+ba:elicitationTechnique rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Kullanılan gereksinim toplama tekniği: interview, workshop, observation, survey." .
+
+ba:requirementText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:Requirement ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Gereksinimin standart formatla yazılmış metni (SHALL ifadesi)." .
+
+ba:requirementType rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:Requirement ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Gereksinim tipi: functional | non-functional | constraint | business_rule." .
+
+ba:priority rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:BusinessNeed ;
+    rdfs:range xsd:integer ;
+    rdfs:comment "BA'nın belirlediği iş önceliği: 1=Kritik, 2=Yüksek, 3=Orta, 4=Düşük." .
+
+ba:useCaseName rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:UseCase ;
+    rdfs:range xsd:string ;
+    rdfs:comment "UseCase'in kısa, fiil-temelli adı (örn. 'Sipariş Oluştur')." .
+
+ba:processDiagramType rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:ProcessModel ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Diyagram tipi: BPMN | UML_Activity | flowchart | swim_lane." .
+
+ba:ruleText rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:BusinessRule ;
+    rdfs:range xsd:string ;
+    rdfs:comment "İş kuralının metni." .
+
+ba:solutionDescription rdf:type owl:DatatypeProperty ;
+    rdfs:subPropertyOf owl:topDataProperty ;
+    rdfs:domain ba:SolutionApproach ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Önerilen çözüm yaklaşımının açıklaması." .
+
+
+#################################################################
+#    Classes — Need hierarchy
+#################################################################
+
+ba:Need rdf:type owl:Class ;
+    rdfs:comment "Bir kişi veya grubun ifade ettiği ihtiyacın soyut üst sınıfı. Traceability zincirinin başlangıç noktası." .
+
+ba:StakeholderNeed rdf:type owl:Class ;
+    rdfs:subClassOf ba:Need ;
+    rdfs:comment "Bir paydaşın ham, rafine edilmemiş ihtiyaç bildirimi. BA tarafından BusinessNeed'e dönüştürülür." .
+
+ba:BusinessNeed rdf:type owl:Class ;
+    rdfs:subClassOf ba:Need ;
+    rdfs:comment "BA'nın ham paydaş ihtiyaçlarını analiz ederek elde ettiği netleştirilmiş iş ihtiyacı. StakeholderNeed → BusinessNeed → Requirement zincirinin orta noktası." .
+
+
+#################################################################
+#    Classes — Requirement hierarchy
+#################################################################
+
+ba:Requirement rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "BusinessNeed'den türetilmiş, doğrulanabilir sistem gereksinimi. upper:Document'ın alt sınıfı. SoftwareSolution DEĞİLDİR." .
+
+ba:FunctionalRequirement rdf:type owl:Class ;
+    rdfs:subClassOf ba:Requirement ;
+    rdfs:comment "Sistemin yapması gereken davranışı tanımlayan gereksinim. 'Sistem X yapmalıdır' formatında." .
+
+ba:NonFunctionalRequirement rdf:type owl:Class ;
+    rdfs:subClassOf ba:Requirement ;
+    rdfs:comment "Sistemin nasıl çalışacağını tanımlayan kalite gereksinimi (performans, güvenlik, kullanılabilirlik vb.)." .
+
+
+#################################################################
+#    Classes — Analysis Artifacts
+#################################################################
+
+ba:AnalysisArtifact rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "İş analizinin ürettiği belge veya model çıktısı (soyut üst sınıf)." .
+
+ba:ProcessModel rdf:type owl:Class ;
+    rdfs:subClassOf ba:AnalysisArtifact ;
+    rdfs:comment "İş sürecini görselleştiren diyagram (BPMN, UML Activity, swim lane vb.)." .
+
+ba:UseCase rdf:type owl:Class ;
+    rdfs:subClassOf ba:AnalysisArtifact ;
+    rdfs:comment "Sistem ile aktör arasındaki etkileşimi tanımlayan kullanım senaryosu." .
+
+ba:GapAnalysis rdf:type owl:Class ;
+    rdfs:subClassOf ba:AnalysisArtifact ;
+    rdfs:comment "Mevcut durum (as-is) ile hedef durum (to-be) arasındaki farkı belgeleyen analiz." .
+
+ba:BusinessRule rdf:type owl:Class ;
+    rdfs:subClassOf ba:AnalysisArtifact ;
+    rdfs:comment "Sistemin uyması gereken işletme politikası veya kısıtı." .
+
+ba:SolutionApproach rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Bir gereksinimi karşılamak için önerilen teknik veya iş çözüm yaklaşımı." .
+
+ba:TraceabilityReport rdf:type owl:Class ;
+    rdfs:subClassOf upper:Document ;
+    rdfs:comment "Gereksinimlerin kaynaktan (Need) uygulamaya (ProductBacklogItem) kadar izlendiğini belgeleyen rapor." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( ba:StakeholderNeed ba:BusinessNeed )
+] .
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( ba:FunctionalRequirement ba:NonFunctionalRequirement )
+] .
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( ba:ProcessModel ba:UseCase ba:GapAnalysis )
+] .
+
+###  CogniTwin Business Analyst Ontology v2.0 (2026-06)
+###  Import: agile_core ONLY (no product_owner dependency)
+###  Traceability: upper:Person → ba:Need → ba:BusinessNeed → ba:Requirement → agile:ProductBacklogItem

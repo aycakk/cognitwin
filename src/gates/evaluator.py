@@ -25,6 +25,7 @@ from src.gates.c2_grounding import check_grounding as _check_c2
 from src.gates.c2_dev_grounding import check_dev_grounding as _check_c2_dev
 from src.gates.c3_ontology_compliance import check_ontology_compliance as _check_c3
 from src.gates.c3_agile_compliance import check_agile_compliance as _check_c3_agile
+from src.gates.c3_po_compliance import check_po_compliance as _check_c3_po
 from src.gates.c4_hallucination import check_hallucination as _check_c4
 from src.gates.c5_role_permission import check_role_permission as _check_c5
 from src.gates.c6_anti_sycophancy import check_anti_sycophancy as _check_c6
@@ -65,6 +66,7 @@ def gate_c2_memory_grounding(
     is_empty: bool,
     *,
     subintent: str = "",
+    schema_sections: "tuple[str, ...] | None" = None,
 ) -> tuple[bool, str]:
     """C2 — Draft must be grounded in the retrieved vector context.
 
@@ -79,17 +81,28 @@ def gate_c2_memory_grounding(
     memory is empty, returns a DEGRADED PASS — the word "DEGRADED" in
     the evidence string triggers the confidence-penalty logic in
     gate_result.py automatically.
+
+    When `schema_sections` is provided (ontology template path), a
+    DEGRADED PASS is issued only if memory is non-empty AND every
+    required section heading is present in the draft.  Missing sections
+    fall through to the normal lexical overlap check.
     """
     passed, reason, overlap_count = _check_c2(
         draft,
         vector_context,
         vector_empty=is_empty,
         subintent=subintent,
+        schema_sections=schema_sections,
     )
     if reason == "tutoring_pass":
         return True, (
             "C2 DEGRADED PASS — tutoring subintent with empty retrieval; "
             "answer generated from training knowledge."
+        )
+    if reason == "template_structure_pass":
+        return True, (
+            f"C2 DEGRADED PASS — ontology schema grounding: "
+            f"{overlap_count}/{overlap_count} required sections present."
         )
     if reason == "empty_pass":
         return True, "Vector memory empty; BlindSpot disclosure present."
@@ -187,6 +200,18 @@ def gate_c3_ontology_compliance(draft: str) -> tuple[bool, str]:
         f"Ontology violation: '{exam_lbl}' paired with '{bad_oc}', "
         f"expected '{expected}'."
     )
+
+
+def gate_c3_po_compliance(draft: str) -> tuple[bool, str]:
+    """C3_PO — Personal PO ontology terminology compliance gate.
+
+    Checks that the draft uses PO domain terms (MoSCoW, user story format,
+    acceptance criteria structure) correctly per po_ontology.ttl.
+    """
+    passed, reason, detail = _check_c3_po(draft)
+    if passed:
+        return True, "PO ontoloji terminolojisi uyumlu."
+    return False, detail or f"C3_PO ihlali: {reason}"
 
 
 def gate_c3_agile_compliance(agile_payload: dict | None) -> tuple[bool, str]:
@@ -310,6 +335,7 @@ def evaluate_all_gates(
     acceptance_criteria: list[str] | None = None,
     agile_payload: dict | None = None,
     subintent: str = "",
+    schema_sections: "tuple[str, ...] | None" = None,
 ) -> dict:
     """
     Execute the gate set defined in GATE_POLICY[agent_role] and return a
@@ -344,7 +370,11 @@ def evaluate_all_gates(
     _gate_dispatch: dict[str, tuple[bool, str]] = {}
 
     if "C2" in role_gates:
-        _gate_dispatch["C2"] = gate_c2_memory_grounding(draft, vector_context, is_empty, subintent=subintent)
+        _gate_dispatch["C2"] = gate_c2_memory_grounding(
+            draft, vector_context, is_empty,
+            subintent=subintent,
+            schema_sections=schema_sections,
+        )
     if "C2_DEV" in role_gates:
         ctx_empty = not codebase_context or not codebase_context.strip()
         _gate_dispatch["C2_DEV"] = gate_c2_dev_grounding(draft, codebase_context, ctx_empty)
@@ -352,6 +382,8 @@ def evaluate_all_gates(
         _gate_dispatch["C3"] = gate_c3_ontology_compliance(draft)
     if "C3_AGILE" in role_gates:
         _gate_dispatch["C3_AGILE"] = gate_c3_agile_compliance(agile_payload)
+    if "C3_PO" in role_gates:
+        _gate_dispatch["C3_PO"] = gate_c3_po_compliance(draft)
     if "C4" in role_gates:
         _gate_dispatch["C4"] = gate_c4_hallucination(draft)
     if "C5" in role_gates:
@@ -370,8 +402,10 @@ def evaluate_all_gates(
     gates.update(_gate_dispatch)
 
     structured = {k: {"pass": v[0], "evidence": v[1]} for k, v in gates.items()}
+    # C8 is surfaced as a separate Acceptance Criteria Validation step in sprint_loop.
+    # It is evaluated and included in the report but does NOT block the gate conjunction.
     return {
-        "conjunction": all(v[0] for v in gates.values()),
+        "conjunction": all(v[0] for k, v in gates.items() if k != "C8"),
         "gates": structured,
         "role": agent_role,
         "active_gates": list(gates.keys()),
@@ -393,6 +427,7 @@ def evaluate_all_gates_rich(
     acceptance_criteria: list[str] | None = None,
     agile_payload: dict | None = None,
     subintent: str = "",
+    schema_sections: "tuple[str, ...] | None" = None,
 ) -> dict:
     """
     Same as evaluate_all_gates() but attaches revision_hint and confidence_score
@@ -419,6 +454,7 @@ def evaluate_all_gates_rich(
         acceptance_criteria=acceptance_criteria,
         agile_payload=agile_payload,
         subintent=subintent,
+        schema_sections=schema_sections,
     )
 
     enriched: dict[str, dict] = {}

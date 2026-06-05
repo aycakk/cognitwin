@@ -12,9 +12,20 @@ StudentAgent.gate_c5 calls `.get(role, set())`, so adding the
 DeveloperAgent key is a no-op for any agent_role currently used by
 StudentAgent in production (it is only ever instantiated as
 "StudentAgent"). Behavior is preserved for all existing call sites.
+
+"DevelopmentTeamAgent" is the primary key for the composite Development Team
+role (formerly "DeveloperAgent"). The old key is kept as a backward-compatible
+alias so existing call sites do not break.
 """
 
 from __future__ import annotations
+
+# Shared permission set for the Development Team role.
+_DEV_TEAM_PERMISSIONS: set[str] = {
+    "read_own_courses", "read_exam_dates",
+    "read_assignment_deadlines", "read_all_student_grades",
+    "manage_courses", "manage_department",
+}
 
 # role identifier → set of permission tokens
 ONTOLOGY_AGENT_ROLES: dict[str, set[str]] = {
@@ -29,9 +40,10 @@ ONTOLOGY_AGENT_ROLES: dict[str, set[str]] = {
                               "manage_department"},
     "ResearcherAgent":       {"read_own_courses", "read_exam_dates",
                               "read_assignment_deadlines"},
-    "DeveloperAgent":        {"read_own_courses", "read_exam_dates",
-                              "read_assignment_deadlines", "read_all_student_grades",
-                              "manage_courses", "manage_department"},
+    # Primary name — composite Development Team role (BA + Architect + Dev + Tester).
+    "DevelopmentTeamAgent":  _DEV_TEAM_PERMISSIONS,
+    # Backward-compatible alias. New code should use "DevelopmentTeamAgent".
+    "DeveloperAgent":        _DEV_TEAM_PERMISSIONS,
     "ScrumMasterAgent":      {"manage_sprint", "read_team_progress",
                               "assign_tasks", "resolve_blockers",
                               "facilitate_ceremonies"},

@@ -86,8 +86,9 @@
       border-radius: 99px;
     }
 
-    .card.student .badge { background: #14532d; color: #4ade80; }
-    .card.agile   .badge { background: #1e3a5f; color: #60a5fa; }
+    .card.student  .badge { background: #14532d; color: #4ade80; }
+    .card.agile    .badge { background: #1e3a5f; color: #60a5fa; }
+    .card.personal .badge { background: #3b1f5f; color: #c084fc; }
 
     .card-title {
       font-size: 1.2rem;
@@ -127,8 +128,14 @@
     }
 
     .cta:hover { opacity: 0.88; }
-    .card.student .cta { background: #4ade80; }
-    .card.agile   .cta { background: #60a5fa; }
+    .card.student  .cta { background: #4ade80; }
+    .card.agile    .cta { background: #60a5fa; }
+    .card.personal .cta { background: #c084fc; }
+
+    .card.personal:hover {
+      border-color: #c084fc;
+      box-shadow: 0 16px 48px rgba(192, 132, 252, 0.12);
+    }
 
     /* ── Divider label between cards ─────────────────────────── */
     .or {
@@ -179,6 +186,26 @@
 
     <span class="or">or</span>
 
+    <!-- ── Personal PO Workspace ────────────────────── -->
+    <a class="card personal" id="po-card" href="#">
+      <span class="icon">🧭</span>
+      <span class="badge">Personal PO</span>
+      <span class="card-title">Personal PO Workspace</span>
+
+      <p class="desc">
+        Your personal product memory —<br />
+        roadmap, decisions, stories, feedback.
+      </p>
+
+      <p class="model-list">
+        <strong>Personal Product Owner Agent</strong>
+      </p>
+
+      <span class="cta">Open Personal PO →</span>
+    </a>
+
+    <span class="or">or</span>
+
     <!-- ── Agile Workspace ───────────────────────────── -->
     <a class="card agile" id="agile-card" href="#">
       <span class="icon">🚀</span>
@@ -209,7 +236,8 @@
     (function () {
       var host = window.location.hostname;
       document.getElementById('student-card').href = '/student_agent.html';
-      document.getElementById('agile-card').href   = '/cockpit.html';
+      document.getElementById('po-card').href       = '/personal_po_agent.html';
+      document.getElementById('agile-card').href    = '/cockpit.html';
     })();
   </script>
 

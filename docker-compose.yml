@@ -32,7 +32,6 @@ services:
       # LLM provider experiment layer — .env'den gelir, yoksa ollama default
       LLM_PROVIDER: "${LLM_PROVIDER:-ollama}"
       LLM_MODEL: "${LLM_MODEL:-}"
-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
       COGNITWIN_STUDENT_KEY: "${COGNITWIN_STUDENT_KEY:-cognitwin-student}"

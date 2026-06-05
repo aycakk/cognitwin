@@ -763,6 +763,70 @@ class ScrumMasterAgent:
 
         return "\n".join(lines)
 
+    # ─────────────────────────────────────────────────────────────────────────
+    #  Sprint Planning Check — called by sprint_loop during PHASE 2.5
+    # ─────────────────────────────────────────────────────────────────────────
+
+    def sprint_planning_check(self, story_ids: list, state_store) -> dict:
+        """Inspect backlog stories and return a readiness report.
+
+        SM ONLY READS — never edits stories, priorities, or AC.
+        Those remain Product Owner responsibilities.
+
+        Returns
+        -------
+        dict with keys:
+          ready            list[str]  — story IDs that look ready
+          needs_refinement list[str]  — story IDs missing AC
+          risks            list[str]  — risk labels detected
+          health_baseline  str        — healthy | at_risk | critical
+        """
+        ready: list[str] = []
+        needs_refinement: list[str] = []
+        risks: list[str] = []
+        seen_titles: set[str] = set()
+
+        for sid in story_ids:
+            story = state_store.get_story(sid)
+            if story is None:
+                continue
+
+            title = (story.get("title") or "").strip()
+            ac    = story.get("acceptance_criteria") or []
+
+            if not title:
+                risks.append(f"empty_story_title:{sid}")
+                needs_refinement.append(sid)
+                continue
+
+            title_lower = title.lower()
+            if title_lower in seen_titles:
+                risks.append(f"duplicate_story:{sid}")
+            seen_titles.add(title_lower)
+
+            if not ac:
+                risks.append(f"missing_acceptance_criteria:{sid}")
+                needs_refinement.append(sid)
+            else:
+                ready.append(sid)
+
+        total = len(story_ids)
+        nr    = len(needs_refinement)
+
+        if total == 0 or nr == 0:
+            health_baseline = "healthy"
+        elif nr / total <= 0.4:
+            health_baseline = "at_risk"
+        else:
+            health_baseline = "critical"
+
+        return {
+            "ready":            ready,
+            "needs_refinement": needs_refinement,
+            "risks":            risks,
+            "health_baseline":  health_baseline,
+        }
+
     def _handle_promote_story(self, query: str, state: dict) -> str:
         """Promote a backlog story into the sprint as a task.
 

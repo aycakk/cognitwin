@@ -153,6 +153,126 @@ def _sparql(query: str) -> list[dict]:
 
 
 # =============================================================================
+#  Personal PO graph — pm_ontology.ttl + po_ontology.ttl
+# =============================================================================
+
+_PO_GRAPH: Optional[object] = None
+_PO_GRAPH_TRIED: bool = False
+
+
+def _get_po_graph():
+    """Load and cache the Personal PO rdflib Graph (pm_ontology + po_ontology)."""
+    global _PO_GRAPH, _PO_GRAPH_TRIED
+    if _PO_GRAPH_TRIED:
+        return _PO_GRAPH
+    _PO_GRAPH_TRIED = True
+
+    onto_dir = Path(__file__).resolve().parents[2] / "ontologies"
+    po_files = ("pm_ontology.ttl", "po_ontology.ttl")
+
+    try:
+        from rdflib import Graph
+        g = Graph()
+        loaded = False
+        for fname in po_files:
+            p = onto_dir / fname
+            if p.exists():
+                g.parse(str(p), format="turtle")
+                loaded = True
+                logger.debug("[PO-ONTOLOGY] Loaded: %s", p)
+            else:
+                logger.warning("[PO-ONTOLOGY] File not found: %s", p)
+        _PO_GRAPH = g if loaded else None
+    except Exception as exc:
+        logger.warning("[PO-ONTOLOGY] Load failed: %s", exc)
+        _PO_GRAPH = None
+
+    return _PO_GRAPH
+
+
+def _sparql_po(query: str) -> list[dict]:
+    """Execute a SPARQL SELECT against the PO ontology graph."""
+    g = _get_po_graph()
+    if g is None:
+        return []
+    qres = g.query(query)
+    return [{str(v): str(row[v]) for v in qres.vars} for row in qres]
+
+
+def build_po_ontology_context() -> str:
+    """
+    Build a formatted ontology context block for the Personal PO LLM path.
+
+    Queries po_ontology.ttl for:
+      1. MoSCoW priority individuals
+      2. Roadmap tier individuals
+      3. Core PO class definitions (UserStory, Epic, AcceptanceCriteria…)
+
+    The result is injected into the PO LLM prompt so the model reasons
+    using the ontology vocabulary.
+    """
+    if _get_po_graph() is None:
+        return "[PO-ONTOLOGY: unavailable]"
+
+    lines = ["=== ÜRÜN SAHİBİ ONTOLOJİ BAĞLAMI ==="]
+
+    # ── 1. MoSCoW Priorities ─────────────────────────────────────────────────
+    moscow_rows = _sparql_po("""
+        PREFIX po:   <http://cognitwin.org/po#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?label ?comment WHERE {
+            ?ind rdf:type po:MoSCoWPriority .
+            ?ind po:moscowLabel ?label .
+            OPTIONAL { ?ind rdfs:comment ?comment . }
+        }
+        ORDER BY ?label
+    """)
+    if moscow_rows:
+        lines.append("  [MoSCoW ÖNCELİKLENDİRME]")
+        for r in moscow_rows:
+            lines.append(f"  • {r.get('label','?')}: {r.get('comment','')}")
+
+    # ── 2. Roadmap Tiers ─────────────────────────────────────────────────────
+    tier_rows = _sparql_po("""
+        PREFIX po:   <http://cognitwin.org/po#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?label ?comment WHERE {
+            ?ind rdf:type po:RoadmapTier .
+            ?ind po:tierLabel ?label .
+            OPTIONAL { ?ind rdfs:comment ?comment . }
+        }
+        ORDER BY ?label
+    """)
+    if tier_rows:
+        lines.append("  [ROADMAP KATMANLARI]")
+        for r in tier_rows:
+            lines.append(f"  • {r.get('label','?')}: {r.get('comment','')}")
+
+    # ── 3. Core class definitions ─────────────────────────────────────────────
+    class_rows = _sparql_po("""
+        PREFIX po:   <http://cognitwin.org/po#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?comment WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(STRSTARTS(STR(?cls), "http://cognitwin.org/po#"))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/po#") AS ?name)
+            OPTIONAL { ?cls rdfs:comment ?comment . }
+        }
+        ORDER BY ?name
+    """)
+    if class_rows:
+        lines.append("  [TEMEL PO KAVRAMLARI]")
+        for r in class_rows:
+            name    = r.get("name", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {name}: {comment}")
+
+    lines.append("=== END PO ONTOLOGY CONTEXT ===")
+    return "\n".join(lines)
+
+
+# =============================================================================
 #  Scrum Master graph — separate singleton for agile.ttl + scrum_master.ttl
 #
 #  Kept isolated from the student-path graph so:

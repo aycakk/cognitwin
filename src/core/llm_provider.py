@@ -4,11 +4,13 @@ Switch provider via env var:
     LLM_PROVIDER=ollama        (default — no change to existing behaviour)
     LLM_PROVIDER=openai        (requires: pip install openai; OPENAI_API_KEY set)
     LLM_PROVIDER=anthropic     (requires: pip install anthropic; ANTHROPIC_API_KEY set)
+    LLM_PROVIDER=gemini        (requires: pip install google-generativeai; GOOGLE_API_KEY set)
 
 Override model per provider:
-    LLM_MODEL=gpt-4o-mini      (OpenAI)
-    LLM_MODEL=claude-haiku-4-5 (Anthropic)
-    LLM_MODEL=llama3.2         (Ollama — default unchanged)
+    LLM_MODEL=gpt-4o-mini        (OpenAI)
+    LLM_MODEL=claude-haiku-4-5   (Anthropic)
+    LLM_MODEL=llama3.2           (Ollama — default unchanged)
+    LLM_MODEL=gemini-1.5-flash   (Gemini — default)
 
 Design notes:
 - get_chat_fn() returns a callable with the SAME interface as ollama.chat:
@@ -73,19 +75,84 @@ def _anthropic_chat(model: str, messages: list, **kwargs):
             system_content = m["content"]
         else:
             turns.append(m)
-    resp = client.messages.create(
-        model=model or "claude-haiku-4-5",
-        max_tokens=1024,
-        system=system_content,
+    opts = kwargs.get("options", {})
+    effective_model = model or "claude-opus-4-8"
+    max_tokens = opts.get("num_predict", 4096)
+
+    create_kwargs: dict = dict(
+        model=effective_model,
+        max_tokens=max_tokens,
         messages=turns,
     )
-    return _SimpleResponse(resp.content[0].text if resp.content else "")
+    if system_content:
+        create_kwargs["system"] = system_content
+
+    # Enable adaptive thinking for Opus models (non-blocking for other models)
+    if "opus" in effective_model:
+        create_kwargs["thinking"] = {"type": "adaptive"}
+
+    resp = client.messages.create(**create_kwargs)
+
+    # Extract text from response (skip thinking blocks)
+    text = ""
+    for block in resp.content:
+        if getattr(block, "type", "") == "text":
+            text = block.text
+            break
+    return _SimpleResponse(text)
+
+
+def _gemini_chat(model: str, messages: list, **kwargs):
+    from google import genai  # noqa: PLC0415
+    from google.genai import types  # noqa: PLC0415
+
+    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    if not api_key:
+        raise RuntimeError("GOOGLE_API_KEY env var is not set.")
+
+    client = genai.Client(api_key=api_key)
+
+    # Split system prompt from conversation turns
+    system_content = ""
+    turns: list = []
+    for m in messages:
+        if m["role"] == "system":
+            system_content = m["content"]
+        else:
+            turns.append(m)
+
+    opts = kwargs.get("options", {})
+
+    # Convert OpenAI-style messages to Gemini Content objects
+    # Gemini roles: "user" | "model"  (not "assistant")
+    contents = []
+    for m in turns:
+        role = "model" if m["role"] == "assistant" else "user"
+        contents.append(types.Content(
+            role=role,
+            parts=[types.Part(text=m["content"])],
+        ))
+
+    config = types.GenerateContentConfig(
+        temperature=opts.get("temperature", 0.15),
+        max_output_tokens=opts.get("num_predict", 1024),
+        system_instruction=system_content or None,
+    )
+
+    effective_model = model or "gemini-2.0-flash"
+    resp = client.models.generate_content(
+        model=effective_model,
+        contents=contents,
+        config=config,
+    )
+    return _SimpleResponse(resp.text or "")
 
 
 _PROVIDERS: dict = {
     "ollama":    _ollama_chat,
     "openai":    _openai_chat,
     "anthropic": _anthropic_chat,
+    "gemini":    _gemini_chat,
 }
 
 

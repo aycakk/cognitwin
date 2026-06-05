@@ -18,10 +18,11 @@ os.environ["CHROMA_TELEMETRY"] = "False"
 # existing ChromaDB data on disk is found without migration.
 # ---------------------------------------------------------------------------
 NAMESPACE_MAP: dict[str, str] = {
-    "academic":        "academic_memory",        # student path — original collection name
-    "developer":       "developer_memory",       # developer path — isolated from student data
-    "agile":           "agile_memory",           # future scrum/agile documents
-    "persona_student": "persona_student_memory", # per-student personal footprints (user_hash filtered)
+    "academic":               "academic_memory",               # student path — original collection name
+    "developer":              "developer_memory",              # developer path — isolated from student data
+    "agile":                  "agile_memory",                  # future scrum/agile documents
+    "persona_student":        "persona_student_memory",        # per-student personal footprints (user_hash filtered)
+    "persona_product_owner":  "persona_product_owner_memory",  # Personal PO Agent footprints (user_hash filtered)
 }
 
 # ---------------------------------------------------------------------------
@@ -35,7 +36,7 @@ NAMESPACE_MAP: dict[str, str] = {
 # Ollama service (already running inside Docker) and pass them explicitly to
 # both .add() and .query() so ChromaDB never touches its default embedder.
 # ---------------------------------------------------------------------------
-_OLLAMA_NAMESPACES: frozenset[str] = frozenset({"persona_student"})
+_OLLAMA_NAMESPACES: frozenset[str] = frozenset({"persona_student", "persona_product_owner"})
 
 # Ollama host is injected via the OLLAMA_HOST env var in docker-compose.yml.
 # Falls back to localhost for local development.
@@ -251,7 +252,7 @@ class ChromaManager:
                 kwargs["query_texts"] = [question]
 
             results = collection.query(**kwargs)
-            docs = results.get("documents", [[]])[0] or []
+            docs = [d for d in (results.get("documents", [[]])[0] or []) if d is not None]
             if include_distances:
                 dists = results.get("distances", [[]])[0] or []
                 # Pad with 1.0 if ChromaDB omits distances for any reason

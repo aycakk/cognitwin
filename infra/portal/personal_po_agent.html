@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CogniTwin — Personal PO Agent</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-page:   #0b0d14;
+      --bg-panel:  #13161f;
+      --bg-card:   #1a1d29;
+      --bg-card-2: #1e2130;
+      --border:    #222637;
+      --border-hi: #3b3f56;
+      --accent:    #c084fc;   /* purple — PO brand */
+      --accent-2:  #a855f7;
+      --text:      #e5e7f0;
+      --muted:     #94a3b8;
+      --faint:     #64748b;
+      --ok:        #4ade80;
+      --warn:      #facc15;
+      --bad:       #f87171;
+    }
+
+    html, body { background: var(--bg-page); color: var(--text); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── App shell ───────────────────────────────────────────── */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 240px 1fr 320px;
+      gap: 1.25rem;
+      min-height: 100vh;
+      padding: 1.25rem;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────────── */
+    .sidebar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      position: sticky;
+      top: 1.25rem;
+      align-self: start;
+      max-height: calc(100vh - 2.5rem);
+      overflow-y: auto;
+    }
+
+    .brand {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      padding: 0.25rem 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0.5rem;
+    }
+    .brand-sub { font-size: 0.7rem; color: var(--faint); font-weight: 400; display: block; }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: 9px;
+      font-size: 0.875rem;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+    }
+    .nav-item:hover   { background: var(--bg-card); color: var(--text); }
+    .nav-item.active  { background: var(--bg-card-2); color: var(--accent); }
+    .nav-icon { font-size: 1rem; width: 1.25rem; text-align: center; }
+
+    /* Status chips */
+    .status-chips {
+      margin-top: auto;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .chip {
+      font-size: 0.7rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--bg-card);
+    }
+    .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+    .chip-dot.ok   { background: var(--ok); }
+    .chip-dot.warn { background: var(--warn); }
+    .chip-dot.bad  { background: var(--bad); }
+
+    /* ── Main column ─────────────────────────────────────────── */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* ── Section ─────────────────────────────────────────────── */
+    .section { display: none; }
+    .section.active { display: flex; flex-direction: column; gap: 1rem; }
+
+    /* ── Task cards ──────────────────────────────────────────── */
+    .task-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+
+    .task-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem 1rem;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .task-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 8px 32px rgba(192, 132, 252, 0.1);
+      transform: translateY(-3px);
+    }
+    .task-card.selected { border-color: var(--accent); background: #1f1535; }
+
+    .task-icon  { font-size: 1.75rem; }
+    .task-title { font-weight: 700; font-size: 0.95rem; }
+    .task-desc  { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+    .task-example {
+      font-size: 0.72rem;
+      color: var(--faint);
+      font-style: italic;
+      margin-top: 0.25rem;
+    }
+    .task-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 10px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0 5px;
+      margin-left: auto;
+      align-self: flex-start;
+      display: none;
+    }
+    .task-badge.visible { display: inline-flex; }
+    .task-card-top { display: flex; align-items: flex-start; gap: 0.5rem; }
+
+    /* ── Save button + category picker ───────────────────────── */
+    .msg-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin-top: 0.6rem;
+    }
+    .msg-save-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.7rem;
+      font-size: 0.72rem;
+      background: none;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+      align-self: flex-start;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .msg-save-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .msg-save-btn.saved { border-color: #22c55e; color: #22c55e; cursor: default; }
+    .category-picker {
+      display: none;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      padding: 0.5rem 0.6rem;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      align-items: center;
+    }
+    .category-picker.open { display: flex; }
+    .category-picker-label {
+      font-size: 0.68rem;
+      color: var(--faint);
+      width: 100%;
+      margin-bottom: 0.1rem;
+    }
+    .cat-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.2rem 0.55rem;
+      font-size: 0.72rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s, background 0.12s;
+    }
+    .cat-btn:hover { border-color: var(--accent); color: var(--accent); background: #1f1535; }
+
+    /* ── Artifact board (full-page section) ──────────────────── */
+    .board-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    .board-icon { font-size: 1.6rem; }
+    .board-title { font-weight: 800; font-size: 1.15rem; }
+    .board-back {
+      margin-left: auto;
+      background: none;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 0.3rem 0.8rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .board-back:hover { border-color: var(--accent); color: var(--accent); }
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+    .artifact-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .artifact-card:hover { border-color: var(--border-hi); box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
+    .artifact-title {
+      font-weight: 700;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+    .artifact-date { font-size: 0.65rem; color: var(--faint); margin-left: auto; white-space: nowrap; }
+    .artifact-content {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.6;
+      white-space: pre-wrap;
+      max-height: 140px;
+      overflow-y: auto;
+      border-top: 1px solid var(--border);
+      padding-top: 0.4rem;
+    }
+    .artifact-actions { display: flex; gap: 0.4rem; margin-top: 0.25rem; }
+    .artifact-del {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--faint);
+      border-radius: 5px;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.65rem;
+      cursor: pointer;
+    }
+    .artifact-del:hover { border-color: #ef4444; color: #ef4444; }
+    .artifact-chat-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--faint);
+      border-radius: 5px;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.65rem;
+      cursor: pointer;
+    }
+    .artifact-chat-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .artifact-empty {
+      color: var(--faint);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 3rem 1rem;
+      grid-column: 1 / -1;
+    }
+    .artifact-empty .empty-cta {
+      display: inline-block;
+      margin-top: 0.75rem;
+      padding: 0.4rem 1rem;
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .artifact-empty .empty-cta:hover { background: #1f1535; }
+    .board-loading { color: var(--faint); font-size: 0.82rem; padding: 2rem; text-align: center; }
+
+    /* ── Workspace / chat area ───────────────────────────────── */
+    .workspace {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .workspace-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .workspace-mode-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--accent);
+      padding: 0.2rem 0.7rem;
+      background: #2a1145;
+      border-radius: 6px;
+    }
+
+    .chat-history {
+      flex: 1;
+      min-height: 280px;
+      max-height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0.25rem 0;
+    }
+
+    .message {
+      max-width: 88%;
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+    .message.user {
+      align-self: flex-end;
+      background: #2a1145;
+      border: 1px solid var(--accent-2);
+      color: var(--text);
+    }
+    .message.agent {
+      align-self: flex-start;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .message.system {
+      align-self: center;
+      background: none;
+      border: none;
+      color: var(--faint);
+      font-size: 0.78rem;
+      font-style: italic;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    textarea {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 0.875rem;
+      padding: 0.7rem 1rem;
+      resize: none;
+      min-height: 64px;
+      outline: none;
+      font-family: inherit;
+      transition: border-color 0.15s;
+    }
+    textarea:focus { border-color: var(--accent); }
+
+    .send-btn {
+      background: var(--accent);
+      color: #0f0717;
+      border: none;
+      border-radius: 10px;
+      padding: 0 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+    .send-btn:hover   { opacity: 0.88; }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Note quick-add ──────────────────────────────────────── */
+    .note-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .note-panel h3 { font-size: 0.9rem; font-weight: 700; color: var(--accent); }
+
+    .form-row { display: flex; gap: 0.75rem; align-items: flex-start; }
+
+    input[type="text"] {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.875rem;
+      padding: 0.55rem 0.8rem;
+      outline: none;
+      font-family: inherit;
+      flex: 1;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    select {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      padding: 0.55rem 0.8rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .save-btn {
+      background: var(--accent);
+      color: #0f0717;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.82rem;
+      transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+    .save-btn:hover { opacity: 0.88; }
+
+    /* ── Right panel (evidence) ───────────────────────────────── */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      position: sticky;
+      top: 1.25rem;
+      align-self: start;
+      max-height: calc(100vh - 2.5rem);
+      overflow-y: auto;
+    }
+
+    .evidence-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .panel-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--faint);
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Gate items */
+    .gate-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .gate-item:last-child { border-bottom: none; }
+    .gate-code {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.15rem 0.45rem;
+      border-radius: 5px;
+      min-width: 32px;
+      text-align: center;
+    }
+    .gate-code.ok   { background: #14532d; color: var(--ok); }
+    .gate-code.fail { background: #450a0a; color: var(--bad); }
+
+    .gate-info { flex: 1; }
+    .gate-label { color: var(--muted); }
+    .gate-evidence { color: var(--faint); font-size: 0.72rem; margin-top: 0.1rem; }
+
+    /* Source items */
+    .source-item {
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .source-item:last-child { border-bottom: none; }
+    .source-rank { color: var(--accent); font-weight: 700; font-size: 0.7rem; }
+    .source-snippet { color: var(--muted); margin-top: 0.2rem; line-height: 1.5; }
+
+    /* Persona items */
+    .persona-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.35rem 0;
+      font-size: 0.78rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .persona-row:last-child { border-bottom: none; }
+    .persona-key   { color: var(--faint); }
+    .persona-value { color: var(--accent); font-weight: 600; font-size: 0.72rem; }
+
+    /* Product output */
+    .output-section { margin-bottom: 0.75rem; }
+    .output-label { font-size: 0.7rem; font-weight: 700; color: var(--faint); text-transform: uppercase; margin-bottom: 0.3rem; }
+    .output-tag {
+      display: inline-block;
+      background: #2a1145;
+      color: var(--accent);
+      font-size: 0.7rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+      margin: 0.15rem 0.15rem 0 0;
+    }
+    .output-step {
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding: 0.2rem 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+    .output-step::before { content: "→"; color: var(--accent); flex-shrink: 0; }
+
+    /* Empty state */
+    .empty-state {
+      color: var(--faint);
+      font-size: 0.78rem;
+      text-align: center;
+      padding: 1rem 0;
+      font-style: italic;
+    }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border-hi);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+
+    /* ── Project selector ───────────────────────────────────── */
+    .proj-section-label {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--faint);
+      padding: 0.5rem 0.75rem 0.2rem;
+    }
+
+    .proj-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+      transition: background 0.12s, color 0.12s;
+    }
+    .proj-item:hover { background: var(--bg-card); color: var(--text); }
+    .proj-item.active {
+      background: rgba(168, 85, 247, 0.12);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .proj-item .proj-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--faint); flex-shrink: 0;
+    }
+    .proj-item.active .proj-dot { background: var(--accent); }
+
+    .proj-add-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      color: var(--faint);
+      cursor: pointer;
+      border: 1px dashed var(--border);
+      background: none;
+      width: 100%;
+      text-align: left;
+      margin-top: 0.25rem;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .proj-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .proj-new-row {
+      display: none;
+      gap: 0.4rem;
+      padding: 0.3rem 0.25rem 0.1rem;
+    }
+    .proj-new-row.open { display: flex; }
+    .proj-new-row input {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-size: 0.78rem;
+      padding: 0.35rem 0.6rem;
+      outline: none;
+    }
+    .proj-new-row input:focus { border-color: var(--accent); }
+    .proj-new-row button {
+      background: var(--accent);
+      color: #0f0717;
+      border: none;
+      border-radius: 7px;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Active project banner in workspace header */
+    .proj-badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 0.15rem 0.55rem;
+      border-radius: 5px;
+      background: rgba(168, 85, 247, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(168, 85, 247, 0.25);
+      display: none;
+    }
+    .proj-badge.visible { display: inline-block; }
+
+    @media (max-width: 1024px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar, .right-col { position: static; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ── Sidebar ──────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      🧭 Personal PO
+      <span class="brand-sub">CogniTwin Product Owner Agent</span>
+    </div>
+
+    <button class="nav-item active" onclick="showSection('chat')" id="nav-chat">
+      <span class="nav-icon">💬</span> Chat
+    </button>
+    <button class="nav-item" onclick="showSection('notes')" id="nav-notes">
+      <span class="nav-icon">📝</span> Add Note
+    </button>
+    <button class="nav-item" onclick="showSection('evidence')" id="nav-evidence">
+      <span class="nav-icon">🔍</span> Evidence
+    </button>
+
+    <div style="height: 1px; background: var(--border); margin: 0.5rem 0;"></div>
+
+    <!-- ── Project Selector ─────────────────────────────────────── -->
+    <div class="proj-section-label">Proje</div>
+
+    <!-- "All Notes" option (no project filter) -->
+    <button class="proj-item active" id="proj-all" onclick="selectProject(null, 'Tüm Notlar')">
+      <span class="proj-dot"></span> Tüm Notlar
+    </button>
+
+    <!-- Dynamic project list -->
+    <div id="project-list"></div>
+
+    <!-- Add new project -->
+    <button class="proj-add-btn" onclick="toggleNewProjectInput()">＋ Yeni Proje</button>
+    <div class="proj-new-row" id="new-proj-row">
+      <input type="text" id="new-proj-input" placeholder="Proje adı…"
+             onkeydown="if(event.key==='Enter') createProject()" />
+      <button onclick="createProject()">Ekle</button>
+    </div>
+
+    <div style="height: 1px; background: var(--border); margin: 0.5rem 0;"></div>
+
+    <!-- Mode selector -->
+    <div style="padding: 0.25rem 0.5rem; font-size: 0.72rem; color: var(--faint); text-transform: uppercase; font-weight: 700;">Workspace Mode</div>
+    <button class="nav-item" onclick="setMode('ask')"         id="mode-ask">      <span class="nav-icon">💡</span> General</button>
+    <button class="nav-item" onclick="setMode('roadmap')"     id="mode-roadmap">  <span class="nav-icon">🗺️</span> Roadmap</button>
+    <button class="nav-item" onclick="setMode('story')"       id="mode-story">    <span class="nav-icon">📖</span> Story</button>
+    <button class="nav-item" onclick="setMode('decision')"    id="mode-decision"> <span class="nav-icon">⚖️</span> Decision</button>
+    <button class="nav-item" onclick="setMode('stakeholder')" id="mode-stakeholder"><span class="nav-icon">📧</span> Stakeholder</button>
+    <button class="nav-item" onclick="setMode('backlog')"     id="mode-backlog">  <span class="nav-icon">📋</span> Backlog</button>
+
+    <div class="status-chips">
+      <div class="chip"><div class="chip-dot" id="dot-memory"></div><span id="lbl-memory">Memory</span></div>
+      <div class="chip"><div class="chip-dot" id="dot-llm"></div><span id="lbl-llm">LLM</span></div>
+      <div class="chip"><div class="chip-dot" id="dot-gates"></div><span id="lbl-gates">Gates</span></div>
+    </div>
+  </aside>
+
+  <!-- ── Main column ───────────────────────────────────────────── -->
+  <main class="main-col">
+
+    <!-- Chat section -->
+    <div class="section active" id="section-chat">
+
+      <!-- Category boards — click opens the board page for that category -->
+      <div class="task-grid" id="task-grid">
+        <div class="task-card" id="card-roadmap" onclick="openBoard('roadmap')">
+          <div class="task-card-top">
+            <div class="task-icon">🗺️</div>
+            <span class="task-badge" id="badge-roadmap">0</span>
+          </div>
+          <div class="task-title">Roadmap Planning</div>
+          <div class="task-desc">Yol haritası kararları ve milestone notları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
+        </div>
+        <div class="task-card" id="card-story" onclick="openBoard('story')">
+          <div class="task-card-top">
+            <div class="task-icon">📖</div>
+            <span class="task-badge" id="badge-story">0</span>
+          </div>
+          <div class="task-title">Story Refinement</div>
+          <div class="task-desc">User story'ler ve kabul kriterleri.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
+        </div>
+        <div class="task-card" id="card-decision" onclick="openBoard('decision')">
+          <div class="task-card-top">
+            <div class="task-icon">⚖️</div>
+            <span class="task-badge" id="badge-decision">0</span>
+          </div>
+          <div class="task-title">Decision Log</div>
+          <div class="task-desc">Ürün kararları ve tradeoff notları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
+        </div>
+        <div class="task-card" id="card-stakeholder" onclick="openBoard('stakeholder')">
+          <div class="task-card-top">
+            <div class="task-icon">📧</div>
+            <span class="task-badge" id="badge-stakeholder">0</span>
+          </div>
+          <div class="task-title">Stakeholder Comms</div>
+          <div class="task-desc">Paydaş iletişimi ve toplantı çıktıları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
+        </div>
+        <div class="task-card" id="card-backlog" onclick="openBoard('backlog')">
+          <div class="task-card-top">
+            <div class="task-icon">📋</div>
+            <span class="task-badge" id="badge-backlog">0</span>
+          </div>
+          <div class="task-title">Backlog Grooming</div>
+          <div class="task-desc">Önceliklendirme ve sprint notları.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Panoyu aç</div>
+        </div>
+        <div class="task-card" onclick="showSection('chat'); setMode('ask');" style="opacity:0.75;">
+          <div class="task-card-top">
+            <div class="task-icon">💡</div>
+          </div>
+          <div class="task-title">Serbest Chat</div>
+          <div class="task-desc">Genel ürün soruları ve bellek araması.</div>
+          <div class="task-example" style="color:var(--accent);font-style:normal;">→ Chat'e git</div>
+        </div>
+      </div>
+
+      <!-- Chat workspace -->
+      <div class="workspace">
+        <div class="workspace-header">
+          <span style="font-weight:700; font-size:0.95rem;">💬 PO Chat</span>
+          <span class="workspace-mode-label" id="mode-badge">Genel</span>
+          <span class="proj-badge" id="proj-header-badge"></span>
+          <button onclick="clearChat()" style="margin-left:auto; background:none; border:1px solid var(--border); color:var(--muted); border-radius:6px; padding:0.25rem 0.6rem; font-size:0.72rem; cursor:pointer;">Temizle</button>
+        </div>
+
+        <div class="chat-history" id="chat-history">
+          <div class="message system">Merhaba! Ürün hafızanızdan bilgi almak veya not eklemek için bir mod seçin ya da direkt yazın.</div>
+        </div>
+
+        <div class="input-row">
+          <textarea id="input-msg" placeholder="Sorunuzu yazın… (Shift+Enter yeni satır, Enter gönder)" rows="2"></textarea>
+          <button class="send-btn" id="send-btn" onclick="sendMessage()">Gönder ↑</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Board section — shows artifacts for a selected category -->
+    <div class="section" id="section-board">
+      <div class="board-header">
+        <span class="board-icon" id="board-icon">🗺️</span>
+        <span class="board-title" id="board-title">Pano</span>
+        <button class="board-back" onclick="showSection('chat')">← Geri</button>
+      </div>
+      <div class="board-grid" id="board-grid">
+        <div class="board-loading">Yükleniyor…</div>
+      </div>
+    </div>
+
+    <!-- Notes section -->
+    <div class="section" id="section-notes">
+      <div class="note-panel">
+        <h3>📝 Ürün Notu Ekle</h3>
+        <p style="font-size:0.78rem; color:var(--muted);">
+          Notunuz kişisel ürün hafızanıza eklenir ve sonraki sorularınızda kullanılır.
+          <span id="note-proj-info" style="color:var(--accent);"></span>
+        </p>
+
+        <div>
+          <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">Başlık</label>
+          <input type="text" id="note-title" placeholder="Karar başlığı, roadmap maddesi…" />
+        </div>
+
+        <div>
+          <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">Tür</label>
+          <select id="note-type">
+            <option value="product_notes">Ürün Notu</option>
+            <option value="decision">Karar</option>
+            <option value="requirement">Gereksinim</option>
+            <option value="stakeholder_note">Paydaş Notu</option>
+            <option value="feedback">Geri Bildirim</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="font-size:0.75rem; color:var(--faint); display:block; margin-bottom:0.3rem;">İçerik</label>
+          <textarea id="note-body" style="min-height:120px; width:100%;" placeholder="Not içeriğini buraya yazın…"></textarea>
+        </div>
+
+        <div class="form-row">
+          <button class="save-btn" onclick="saveNote()">💾 Hafızaya Kaydet</button>
+          <span id="note-status" style="font-size:0.78rem; color:var(--faint); align-self:center;"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Evidence section (desktop fallback) -->
+    <div class="section" id="section-evidence">
+      <div class="evidence-panel" id="evidence-main-panel">
+        <div class="panel-title">Son Yanıt — Detaylı Kanıt</div>
+        <div class="empty-state" id="evidence-empty">Henüz bir soru sorulmadı.</div>
+        <div id="evidence-detail" style="display:none;">
+          <div style="margin-bottom:0.75rem;">
+            <div class="output-label">Yanıt Özeti</div>
+            <div id="ev-answer-summary" style="font-size:0.82rem; color:var(--muted); line-height:1.6;"></div>
+          </div>
+          <div style="margin-bottom:0.75rem;">
+            <div class="output-label">Kaynaklar</div>
+            <div id="ev-sources"></div>
+          </div>
+          <div>
+            <div class="output-label">Gate Sonuçları</div>
+            <div id="ev-gates"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── Right column (always visible on desktop) ──────────────── -->
+  <aside class="right-col">
+
+    <!-- Product output -->
+    <div class="evidence-panel" id="panel-output">
+      <div class="panel-title">Ürün Çıktısı</div>
+      <div class="empty-state" id="output-empty">Yanıt bekliyor…</div>
+      <div id="output-content" style="display:none;">
+        <div class="output-section">
+          <div class="output-label" id="out-intent-label">—</div>
+        </div>
+        <div class="output-section">
+          <div class="output-label">Odak Konular</div>
+          <div id="out-topics"></div>
+        </div>
+        <div class="output-section">
+          <div class="output-label">Sonraki Adımlar</div>
+          <div id="out-steps"></div>
+        </div>
+        <div class="output-section" id="risk-section" style="display:none;">
+          <div class="output-label">⚠ Riskler</div>
+          <div id="out-risks"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Persona -->
+    <div class="evidence-panel">
+      <div class="panel-title">PO Persona Profili</div>
+      <div class="empty-state" id="persona-empty">Profil henüz çıkarılmadı.</div>
+      <div id="persona-content" style="display:none;">
+        <div class="persona-row"><span class="persona-key">Karar stili</span><span class="persona-value" id="p-decision">—</span></div>
+        <div class="persona-row"><span class="persona-key">Planlama</span><span class="persona-value" id="p-planning">—</span></div>
+        <div class="persona-row"><span class="persona-key">İletişim</span><span class="persona-value" id="p-communication">—</span></div>
+        <div class="persona-row"><span class="persona-key">Risk iştahı</span><span class="persona-value" id="p-risk">—</span></div>
+      </div>
+    </div>
+
+    <!-- Sources -->
+    <div class="evidence-panel">
+      <div class="panel-title">Ürün Hafızası Kaynakları</div>
+      <div class="empty-state" id="sources-empty">Kaynak yok.</div>
+      <div id="sources-content"></div>
+    </div>
+
+    <!-- Gates -->
+    <div class="evidence-panel">
+      <div class="panel-title">Gate Sonuçları</div>
+      <div class="empty-state" id="gates-empty">Gate değerlendirmesi bekleniyor.</div>
+      <div id="gates-content"></div>
+    </div>
+
+    <!-- Why -->
+    <div class="evidence-panel" id="why-panel" style="display:none;">
+      <div class="panel-title">Neden Bu Yanıt?</div>
+      <div id="why-text" style="font-size:0.78rem; color:var(--muted); line-height:1.6;"></div>
+    </div>
+
+  </aside>
+
+</div>
+
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────────────────────────────────
+const STATE = {
+  mode:        'ask',
+  intent:      'product_qa',
+  userId:      null,
+  loading:     false,
+  projectId:   null,   // active project slug, e.g. "focusflow"
+  projectName: null,   // display name, e.g. "FocusFlow"
+};
+
+const MODE_LABELS = {
+  ask: 'Genel', roadmap: 'Roadmap', story: 'Story',
+  decision: 'Karar', stakeholder: 'Paydaş', backlog: 'Backlog',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Init
+// ─────────────────────────────────────────────────────────────────────────────
+(function init() {
+  // Restore persisted userId from localStorage
+  STATE.userId = localStorage.getItem('po_user_id') || null;
+
+  // Restore last-used project from localStorage
+  const savedProjId   = localStorage.getItem('po_project_id');
+  const savedProjName = localStorage.getItem('po_project_name');
+  if (savedProjId) {
+    STATE.projectId   = savedProjId;
+    STATE.projectName = savedProjName || savedProjId;
+  }
+
+  // Keyboard shortcut: Enter to send, Shift+Enter for newline
+  document.getElementById('input-msg').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Apply persisted project to UI badges immediately (before API responds)
+  _updateProjectBadge();
+  _updateNoteProjInfo();
+
+  // Load subsystem status
+  loadStatus();
+
+  // Load project list from API (will also re-highlight active project)
+  loadProjects();
+
+  // Load artifact counts for card badges
+  loadArtifactCounts();
+})();
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Navigation
+// ─────────────────────────────────────────────────────────────────────────────
+function showSection(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById('section-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item[id^="nav-"]').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('nav-' + name);
+  if (btn) btn.classList.add('active');
+}
+
+function setMode(mode) {
+  STATE.mode = mode;
+  document.getElementById('mode-badge').textContent = MODE_LABELS[mode] || mode;
+  document.querySelectorAll('.nav-item[id^="mode-"]').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('mode-' + mode);
+  if (btn) btn.classList.add('active');
+  // Also show chat section
+  showSection('chat');
+  // Update textarea placeholder
+  const placeholders = {
+    ask:         'Genel ürün sorusu sorun…',
+    roadmap:     '"Q3 roadmap hedeflerimi özetle"',
+    story:       '"Bu user story\'yi böl ve AC tanımla"',
+    decision:    '"Ödeme altyapısı kararımızı getir"',
+    stakeholder: '"Paydaşa sprint özetini e-posta olarak yaz"',
+    backlog:     '"Sonraki sprint için öncelikli maddeleri listele"',
+  };
+  document.getElementById('input-msg').placeholder = placeholders[mode] || 'Sorunuzu yazın…';
+}
+
+function selectTask(intent, mode) {
+  document.querySelectorAll('.task-card').forEach(c => c.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  setMode(mode);
+  STATE.intent = intent;
+  showSection('chat');
+  document.getElementById('input-msg').focus();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Project management
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function loadProjects() {
+  try {
+    const url = STATE.userId
+      ? `/api/po/projects?user_id=${encodeURIComponent(STATE.userId)}`
+      : '/api/po/projects';
+    const r = await fetch(url);
+    if (!r.ok) return;
+    const d = await r.json();
+    renderProjectList(d.projects || []);
+  } catch (e) { /* silent */ }
+}
+
+function renderProjectList(projects) {
+  const container = document.getElementById('project-list');
+  container.innerHTML = '';
+
+  projects.forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = 'proj-item' + (STATE.projectId === p.id ? ' active' : '');
+    btn.id = 'proj-' + p.id;
+    btn.innerHTML = `<span class="proj-dot"></span> ${esc(p.name)}`;
+    btn.onclick = () => selectProject(p.id, p.name);
+    container.appendChild(btn);
+  });
+
+  // Re-apply active state from STATE (including "All Notes" button)
+  _highlightActiveProject();
+}
+
+function selectProject(projectId, projectName) {
+  STATE.projectId   = projectId;
+  STATE.projectName = projectName;
+
+  // Persist
+  if (projectId) {
+    localStorage.setItem('po_project_id',   projectId);
+    localStorage.setItem('po_project_name', projectName);
+  } else {
+    localStorage.removeItem('po_project_id');
+    localStorage.removeItem('po_project_name');
+  }
+
+  _highlightActiveProject();
+  _updateProjectBadge();
+  _updateNoteProjInfo();
+
+  // Show a system message in chat
+  const label = projectName || 'Tüm Notlar';
+  appendMessage('system', `📂 Aktif proje: ${label}`);
+}
+
+function _highlightActiveProject() {
+  // All-notes button
+  const allBtn = document.getElementById('proj-all');
+  if (allBtn) {
+    allBtn.classList.toggle('active', !STATE.projectId);
+  }
+  // Individual project buttons
+  document.querySelectorAll('#project-list .proj-item').forEach(btn => {
+    const pid = btn.id.replace('proj-', '');
+    btn.classList.toggle('active', pid === STATE.projectId);
+  });
+}
+
+function _updateProjectBadge() {
+  const badge = document.getElementById('proj-header-badge');
+  if (!badge) return;
+  if (STATE.projectId) {
+    badge.textContent  = '📂 ' + (STATE.projectName || STATE.projectId);
+    badge.classList.add('visible');
+  } else {
+    badge.classList.remove('visible');
+  }
+}
+
+function _updateNoteProjInfo() {
+  const el = document.getElementById('note-proj-info');
+  if (!el) return;
+  el.textContent = STATE.projectId
+    ? ` — Proje: ${STATE.projectName || STATE.projectId}`
+    : '';
+}
+
+function toggleNewProjectInput() {
+  const row = document.getElementById('new-proj-row');
+  const isOpen = row.classList.toggle('open');
+  if (isOpen) document.getElementById('new-proj-input').focus();
+}
+
+async function createProject() {
+  const input = document.getElementById('new-proj-input');
+  const name  = input.value.trim();
+  if (!name) return;
+
+  try {
+    const body = { id: name, name };
+    const qs   = STATE.userId ? `?user_id=${encodeURIComponent(STATE.userId)}` : '';
+    const r    = await fetch(`/api/po/projects${qs}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      input.value = '';
+      document.getElementById('new-proj-row').classList.remove('open');
+      // Refresh list and auto-select new project
+      await loadProjects();
+      selectProject(d.id, d.name);
+    }
+  } catch (e) { /* silent */ }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Status
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/po/agent/status');
+    if (!r.ok) return;
+    const d = await r.json();
+
+    setChip('dot-memory', 'lbl-memory', d.personal_memory?.available, 'Hafıza');
+    setChip('dot-llm',    'lbl-llm',    d.llm?.available,             'LLM');
+    setChip('dot-gates',  'lbl-gates',  d.gates?.available,           'Gates');
+  } catch(e) {
+    ['dot-memory','dot-llm','dot-gates'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.className = 'chip-dot warn'; }
+    });
+  }
+}
+
+function setChip(dotId, lblId, ok, label) {
+  const dot = document.getElementById(dotId);
+  const lbl = document.getElementById(lblId);
+  if (dot) dot.className = 'chip-dot ' + (ok ? 'ok' : 'bad');
+  if (lbl) lbl.textContent = label + (ok ? '' : ' ✗');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Chat
+// ─────────────────────────────────────────────────────────────────────────────
+function clearChat() {
+  document.getElementById('chat-history').innerHTML =
+    '<div class="message system">Sohbet temizlendi.</div>';
+}
+
+function appendMessage(role, text) {
+  const el = document.createElement('div');
+  el.className = 'message ' + role;
+  el.textContent = text;
+  const hist = document.getElementById('chat-history');
+  hist.appendChild(el);
+  hist.scrollTop = hist.scrollHeight;
+  return el;
+}
+
+async function sendMessage() {
+  if (STATE.loading) return;
+  const input = document.getElementById('input-msg');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  input.value = '';
+  appendMessage('user', msg);
+
+  STATE.loading = true;
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>';
+
+  const loadingEl = appendMessage('agent', '⏳ Ürün hafızası taranıyor…');
+
+  try {
+    const body = { message: msg, mode: STATE.mode };
+    if (STATE.userId)   body.user_id    = STATE.userId;
+    if (STATE.projectId) body.project_id = STATE.projectId;
+
+    const r = await fetch('/api/po/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({ detail: r.statusText }));
+      loadingEl.textContent = '❌ Hata: ' + (err.detail || r.statusText);
+      return;
+    }
+
+    const data = await r.json();
+    const answer = data.answer || '(boş yanıt)';
+    loadingEl.textContent = answer;
+
+    // Add save area under the response
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'msg-save-btn';
+    saveBtn.innerHTML = '💾 Panoya kaydet';
+    actions.appendChild(saveBtn);
+
+    const picker = document.createElement('div');
+    picker.className = 'category-picker';
+    picker.innerHTML = `<div class="category-picker-label">Hangi panoya kaydet?</div>
+      ${[['roadmap','🗺️','Roadmap'],['story','📖','Story'],['decision','⚖️','Karar'],['stakeholder','📧','Paydaş'],['backlog','📋','Backlog']]
+        .map(([cat,icon,label]) => `<button class="cat-btn" data-cat="${cat}">${icon} ${label}</button>`).join('')}`;
+    actions.appendChild(picker);
+
+    saveBtn.onclick = () => {
+      const isOpen = picker.classList.contains('open');
+      picker.classList.toggle('open', !isOpen);
+      saveBtn.innerHTML = isOpen ? '💾 Panoya kaydet' : '✕ İptal';
+    };
+
+    picker.querySelectorAll('.cat-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const category = btn.dataset.cat;
+        btn.disabled = true;
+        btn.innerHTML = '⏳';
+        await saveArtifact(msg, answer, category, saveBtn, picker);
+      };
+    });
+
+    loadingEl.parentElement.appendChild(actions);
+
+    // Update right-panel
+    renderOutput(data);
+    renderSources(data.sources || []);
+    renderGates(data.gates || []);
+    renderPersona(data.persona || {});
+    renderWhy(data.why || '');
+
+    // Update evidence section too
+    updateEvidenceSection(data);
+
+  } catch(e) {
+    loadingEl.textContent = '❌ Bağlantı hatası: ' + e.message;
+  } finally {
+    STATE.loading = false;
+    btn.disabled = false;
+    btn.innerHTML = 'Gönder ↑';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Artifact — Save
+// ─────────────────────────────────────────────────────────────────────────────
+const CATEGORY_ICONS = {
+  roadmap: '🗺️', story: '📖', decision: '⚖️', stakeholder: '📧', backlog: '📋'
+};
+const CATEGORY_LABELS = {
+  roadmap: 'Roadmap', story: 'Story', decision: 'Decision', stakeholder: 'Stakeholder', backlog: 'Backlog'
+};
+
+async function saveArtifact(question, answer, category, saveBtn, picker) {
+  const title = question.length > 80 ? question.slice(0, 77) + '…' : question;
+
+  try {
+    const body = { title, content: answer, category };
+    if (STATE.projectId) body.project_id = STATE.projectId;
+    if (STATE.userId)    body.user_id    = STATE.userId;
+
+    const r = await fetch('/api/po/artifacts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    if (!r.ok) throw new Error(await r.text());
+
+    // Collapse picker, show success on save button
+    picker.classList.remove('open');
+    saveBtn.className = 'msg-save-btn saved';
+    saveBtn.innerHTML = `✓ ${CATEGORY_ICONS[category]} ${CATEGORY_LABELS[category]} panosuna kaydedildi`;
+    saveBtn.onclick = () => openBoard(category);
+
+    loadArtifactCounts();
+  } catch(e) {
+    picker.classList.remove('open');
+    saveBtn.disabled = false;
+    saveBtn.innerHTML = '💾 Panoya kaydet (tekrar dene)';
+    saveBtn.onclick = () => picker.classList.add('open');
+    console.error('Artifact save error:', e);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Artifact — Badge counts
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadArtifactCounts() {
+  const categories = ['roadmap', 'story', 'decision', 'stakeholder', 'backlog'];
+  for (const cat of categories) {
+    try {
+      let url = `/api/po/artifacts?category=${cat}`;
+      if (STATE.projectId) url += `&project_id=${encodeURIComponent(STATE.projectId)}`;
+      if (STATE.userId)    url += `&user_id=${encodeURIComponent(STATE.userId)}`;
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      const data = await r.json();
+      const count = data.total || 0;
+      const badge = document.getElementById('badge-' + cat);
+      if (badge) {
+        badge.textContent = count;
+        badge.classList.toggle('visible', count > 0);
+      }
+    } catch(_) {}
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Artifact — Board (full page)
+// ─────────────────────────────────────────────────────────────────────────────
+let _currentBoardCategory = null;
+
+async function openBoard(category) {
+  _currentBoardCategory = category;
+  document.getElementById('board-icon').textContent  = CATEGORY_ICONS[category] || '📋';
+  document.getElementById('board-title').textContent = (CATEGORY_LABELS[category] || category) + ' Panosu';
+  document.getElementById('board-grid').innerHTML    = '<div class="board-loading">Yükleniyor…</div>';
+
+  showSection('board');
+  await _renderBoard(category);
+}
+
+async function _renderBoard(category) {
+  const grid = document.getElementById('board-grid');
+  try {
+    let url = `/api/po/artifacts?category=${category}`;
+    if (STATE.projectId) url += `&project_id=${encodeURIComponent(STATE.projectId)}`;
+    if (STATE.userId)    url += `&user_id=${encodeURIComponent(STATE.userId)}`;
+    const r    = await fetch(url);
+    const data = await r.json();
+    const items = data.artifacts || [];
+
+    if (!items.length) {
+      grid.innerHTML = `
+        <div class="artifact-empty">
+          <div>Bu kategoride henüz kayıtlı çıktı yok.</div>
+          <div class="empty-cta" onclick="showSection('chat'); setMode('${category}');">
+            💬 Chat'te soru sor → beğen → 💾 Kaydet
+          </div>
+        </div>`;
+      return;
+    }
+
+    grid.innerHTML = '';
+    items.forEach(item => {
+      const date = item.timestamp
+        ? new Date(item.timestamp).toLocaleDateString('tr-TR', {day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'})
+        : '';
+      const card = document.createElement('div');
+      card.className = 'artifact-card';
+      card.id = 'artifact-' + item.id;
+      card.innerHTML = `
+        <div class="artifact-title">
+          ${esc(item.title)}
+          <span class="artifact-date">${date}</span>
+        </div>
+        <div class="artifact-content">${esc(item.content)}</div>
+        <div class="artifact-actions">
+          <button class="artifact-chat-btn" onclick="continueInChat(${JSON.stringify(esc(item.content))})">💬 Chat'te devam et</button>
+          <button class="artifact-del" onclick="deleteArtifact('${esc(item.id)}', '${category}')">🗑 Sil</button>
+        </div>`;
+      grid.appendChild(card);
+    });
+  } catch(e) {
+    grid.innerHTML = `<div class="board-loading">Hata: ${e.message}</div>`;
+  }
+}
+
+function continueInChat(content) {
+  showSection('chat');
+  document.getElementById('input-msg').value = content.slice(0, 200);
+  document.getElementById('input-msg').focus();
+}
+
+async function deleteArtifact(id, category) {
+  const card = document.getElementById('artifact-' + id);
+  if (card) card.style.opacity = '0.4';
+  try {
+    await fetch(`/api/po/artifacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (card) card.remove();
+    loadArtifactCounts();
+    const grid = document.getElementById('board-grid');
+    if (grid && !grid.querySelector('.artifact-card')) {
+      grid.innerHTML = `<div class="artifact-empty"><div>Bu kategoride kayıtlı çıktı kalmadı.</div>
+        <div class="empty-cta" onclick="showSection('chat'); setMode('${category}');">💬 Chat'e git</div></div>`;
+    }
+  } catch(e) {
+    if (card) card.style.opacity = '1';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Render helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function renderOutput(data) {
+  const po = data.product_output || {};
+  document.getElementById('output-empty').style.display = 'none';
+  document.getElementById('output-content').style.display = 'block';
+
+  document.getElementById('out-intent-label').textContent = po.intent_label || data.intent || '—';
+
+  // Topics
+  const topicsEl = document.getElementById('out-topics');
+  topicsEl.innerHTML = '';
+  (po.focus_topics || []).forEach(t => {
+    const span = document.createElement('span');
+    span.className = 'output-tag';
+    span.textContent = t;
+    topicsEl.appendChild(span);
+  });
+  if (!topicsEl.children.length) topicsEl.innerHTML = '<span style="color:var(--faint);font-size:0.72rem;">—</span>';
+
+  // Steps
+  const stepsEl = document.getElementById('out-steps');
+  stepsEl.innerHTML = '';
+  (po.next_steps || []).forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'output-step';
+    div.textContent = s;
+    stepsEl.appendChild(div);
+  });
+  if (!stepsEl.children.length) stepsEl.innerHTML = '<span style="color:var(--faint);font-size:0.72rem;">—</span>';
+
+  // Risks
+  const risks = po.risks || [];
+  const riskSection = document.getElementById('risk-section');
+  if (risks.length > 0) {
+    riskSection.style.display = 'block';
+    const risksEl = document.getElementById('out-risks');
+    risksEl.innerHTML = '';
+    risks.forEach(r => {
+      const div = document.createElement('div');
+      div.style.cssText = 'font-size:0.78rem;color:var(--warn);padding:0.2rem 0;';
+      div.textContent = '⚠ ' + r;
+      risksEl.appendChild(div);
+    });
+  } else {
+    riskSection.style.display = 'none';
+  }
+}
+
+function renderSources(sources) {
+  const el = document.getElementById('sources-content');
+  const empty = document.getElementById('sources-empty');
+  el.innerHTML = '';
+  if (!sources.length) {
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  sources.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'source-item';
+    div.innerHTML = `<div class="source-rank">#${s.rank} — ${s.type || 'product_memory'}</div>
+                     <div class="source-snippet">${esc(s.snippet)}</div>`;
+    el.appendChild(div);
+  });
+}
+
+function renderGates(gates) {
+  const el = document.getElementById('gates-content');
+  const empty = document.getElementById('gates-empty');
+  el.innerHTML = '';
+  if (!gates.length) {
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  gates.forEach(g => {
+    const div = document.createElement('div');
+    div.className = 'gate-item';
+    div.innerHTML = `
+      <span class="gate-code ${g.passed ? 'ok' : 'fail'}">${g.code}</span>
+      <div class="gate-info">
+        <div class="gate-label">${g.label}</div>
+        <div class="gate-evidence">${esc(g.evidence || '')}</div>
+        ${g.warning ? `<div style="color:var(--warn);font-size:0.7rem;margin-top:0.15rem;">⚠ ${esc(g.warning)}</div>` : ''}
+      </div>`;
+    el.appendChild(div);
+  });
+}
+
+function renderPersona(persona) {
+  const content = document.getElementById('persona-content');
+  const empty   = document.getElementById('persona-empty');
+  if (!persona || !Object.keys(persona).length) {
+    content.style.display = 'none';
+    empty.style.display   = 'block';
+    return;
+  }
+  content.style.display = 'block';
+  empty.style.display   = 'none';
+  setText('p-decision',      persona.decision_style      || '—');
+  setText('p-planning',      persona.planning_horizon    || '—');
+  setText('p-communication', persona.communication_style || '—');
+  setText('p-risk',          persona.risk_appetite       || '—');
+}
+
+function renderWhy(why) {
+  const panel = document.getElementById('why-panel');
+  const text  = document.getElementById('why-text');
+  if (!why) { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+  text.textContent = why;
+}
+
+function updateEvidenceSection(data) {
+  const empty  = document.getElementById('evidence-empty');
+  const detail = document.getElementById('evidence-detail');
+  empty.style.display  = 'none';
+  detail.style.display = 'block';
+
+  // Answer summary
+  const ans = data.answer || '';
+  document.getElementById('ev-answer-summary').textContent = ans.length > 300 ? ans.slice(0, 300) + '…' : ans;
+
+  // Sources
+  const srcEl = document.getElementById('ev-sources');
+  srcEl.innerHTML = '';
+  (data.sources || []).forEach(s => {
+    const d = document.createElement('div');
+    d.className = 'source-item';
+    d.innerHTML = `<div class="source-rank">#${s.rank}</div><div class="source-snippet">${esc(s.snippet)}</div>`;
+    srcEl.appendChild(d);
+  });
+
+  // Gates
+  const gEl = document.getElementById('ev-gates');
+  gEl.innerHTML = '';
+  (data.gates || []).forEach(g => {
+    const d = document.createElement('div');
+    d.className = 'gate-item';
+    d.innerHTML = `<span class="gate-code ${g.passed?'ok':'fail'}">${g.code}</span>
+                   <div class="gate-info"><div class="gate-label">${g.label}</div>
+                   <div class="gate-evidence">${esc(g.evidence||'')}</div></div>`;
+    gEl.appendChild(d);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Note saving
+// ─────────────────────────────────────────────────────────────────────────────
+async function saveNote() {
+  const title = document.getElementById('note-title').value.trim();
+  const body  = document.getElementById('note-body').value.trim();
+  const type  = document.getElementById('note-type').value;
+  const status = document.getElementById('note-status');
+
+  if (!title || !body) {
+    status.textContent = '⚠ Başlık ve içerik gerekli.';
+    status.style.color = 'var(--warn)';
+    return;
+  }
+
+  status.textContent = 'Kaydediliyor…';
+  status.style.color = 'var(--faint)';
+
+  try {
+    const payload = { title, body, footprint_type: type };
+    if (STATE.projectId) {
+      payload.project_id   = STATE.projectId;
+      payload.project_name = STATE.projectName || STATE.projectId;
+    }
+
+    const r = await fetch('/api/po/agent/note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      const projLabel = d.project_name ? ` (${d.project_name})` : '';
+      status.textContent = `✓ ${d.stored} chunk hafızaya eklendi${projLabel}.`;
+      status.style.color = 'var(--ok)';
+      document.getElementById('note-title').value = '';
+      document.getElementById('note-body').value = '';
+    } else {
+      status.textContent = '❌ ' + (d.detail || 'Hata');
+      status.style.color = 'var(--bad)';
+    }
+  } catch(e) {
+    status.textContent = '❌ Bağlantı hatası.';
+    status.style.color = 'var(--bad)';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Utilities
+// ─────────────────────────────────────────────────────────────────────────────
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function esc(str) {
+  return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+
+</body>
+</html>

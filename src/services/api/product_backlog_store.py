@@ -289,3 +289,31 @@ def mark_in_sprint(project_id: str, item_ids: list[str], sprint_id: str) -> int:
         if count:
             _save(project_id, data)
     return count
+
+
+def requeue_items(project_id: str, item_ids: list[str]) -> int:
+    """Reset carry-over items from 'in_sprint' back to 'new'.
+
+    Called automatically after Sprint Review synthesis so that items that
+    were committed but not completed appear in the backlog for the next sprint.
+    Returns the number of items actually updated.
+    """
+    if not item_ids:
+        return 0
+    updated = 0
+    with _lock:
+        data = _load(project_id)
+        ids_set = set(item_ids)
+        for it in data["items"]:
+            if it.get("item_id") in ids_set and it.get("status") == "in_sprint":
+                it["status"]              = "new"
+                it["committed_in_sprint"] = None
+                it["updated_at"]          = _now()
+                updated += 1
+        if updated:
+            _save(project_id, data)
+    logger.info(
+        "product_backlog_store: requeued %d/%d carry-over items for project=%s",
+        updated, len(item_ids), project_id,
+    )
+    return updated

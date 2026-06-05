@@ -1,8 +1,18 @@
-"""pipeline/developer_runner.py — developer pipeline path (Scrum team).
+"""pipeline/developer_runner.py — Development Team pipeline path (Scrum team).
 
-Part of the Scrum team domain.  The developer role is collaborative
-and role-based — it reads shared sprint/task state from SprintStateStore
-and uses injected codebase context, but does NOT use:
+This runner backs the DevelopmentTeamAgent (formerly DeveloperAgent).
+It currently represents the composite Development Team role — combining
+responsibilities that in a full Scrum team would belong to:
+  - Business Analyst  (_extract_out_of_scope, scope enforcement)
+  - Software Architect (specialist profiles, orchestrator)
+  - Software Developer (codebase query, workflow task generation)
+  - Tester / QA        (_validate_debug_result, _validate_prose_result, REDO loop)
+
+Future work will extract these into dedicated sub-agents:
+  BusinessAnalystAgent, ArchitectAgent, SoftwareDeveloperAgent, TesterAgent.
+
+The pipeline is role-based — it reads shared sprint/task state from
+SprintStateStore and uses injected codebase context, but does NOT use:
   - Personal footprint signals
   - Personal developer profile / DeveloperProfileStore
   - developer_id as a person identity key
@@ -20,9 +30,13 @@ import json
 import re
 from pathlib import Path
 
-from ollama import chat
+from src.core.llm_provider import get_chat_fn as _get_llm
 
-from src.agents.developer_orchestrator import DeveloperOrchestrator
+def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
+    """Provider-agnostic chat wrapper (LLM_PROVIDER env var selects backend)."""
+    return _get_llm()(model=model, messages=messages, **kwargs)
+
+from src.agents.developer_orchestrator import DevelopmentTeamOrchestrator
 from src.core.schemas import AgentTask, AgentResponse, AgentRole, TaskStatus
 from src.gates.evaluator import evaluate_all_gates
 from src.pipeline.redo import run_redo_loop
@@ -888,7 +902,7 @@ def _process_developer_message(task: AgentTask) -> AgentResponse:
 
     combined_context = "\n\n".join(filter(None, [codebase_context, sprint_context, workflow_context]))
 
-    orchestrator = DeveloperOrchestrator(
+    orchestrator = DevelopmentTeamOrchestrator(
         chat_fn=_safe_chat,
         default_model=DEFAULT_MODEL,
     )

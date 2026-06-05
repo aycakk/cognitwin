@@ -15,7 +15,12 @@ import logging
 import os
 import re
 
-from ollama import chat
+from src.core.llm_provider import get_chat_fn as _get_chat_fn
+
+# Provider-agnostic chat callable — selected by LLM_PROVIDER env var.
+# Falls back to ollama if provider is not configured.
+def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
+    return _get_chat_fn()(model=model, messages=messages, **kwargs)
 
 logger = logging.getLogger(__name__)
 

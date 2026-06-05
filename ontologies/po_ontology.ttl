@@ -1,0 +1,240 @@
+@prefix :      <http://cognitwin.org/po#> .
+@prefix pm:    <http://cognitwin.org/pm#> .
+@prefix upper: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@base <http://cognitwin.org/po#> .
+
+<http://cognitwin.org/po> rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/pm> ;
+    rdfs:comment "CogniTwin Personal Product Owner Ontology — PO persona için ürün yönetimi kavramları." .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+###  hasPriority — İş kaleminin MoSCoW önceliği
+:hasPriority rdf:type owl:ObjectProperty ;
+             rdfs:subPropertyOf owl:topObjectProperty ;
+             rdfs:domain upper:WorkItem ;
+             rdfs:range :MoSCoWPriority ;
+             rdfs:comment "İş kaleminin MoSCoW çerçevesine göre öncelik seviyesi." .
+
+###  hasAcceptanceCriteria — User story kabul kriterleri
+:hasAcceptanceCriteria rdf:type owl:ObjectProperty ;
+                       rdfs:subPropertyOf owl:topObjectProperty ;
+                       rdfs:domain :UserStory ;
+                       rdfs:range :AcceptanceCriteria ;
+                       rdfs:comment "User story'nin tamamlandığını doğrulayan kabul kriterleri." .
+
+###  belongsToEpic — Story'nin ait olduğu epic
+:belongsToEpic rdf:type owl:ObjectProperty ;
+               rdfs:subPropertyOf owl:topObjectProperty ;
+               rdfs:domain :UserStory ;
+               rdfs:range :Epic ;
+               rdfs:comment "User story'nin gruplandığı üst seviye epic." .
+
+###  hasRoadmapTier — Roadmap'teki konumlanma katmanı
+:hasRoadmapTier rdf:type owl:ObjectProperty ;
+                rdfs:subPropertyOf owl:topObjectProperty ;
+                rdfs:domain upper:WorkItem ;
+                rdfs:range :RoadmapTier ;
+                rdfs:comment "Özelliğin roadmap'te hangi zaman katmanında olduğu." .
+
+###  decidedBy — Kararı alan rol
+:decidedBy rdf:type owl:ObjectProperty ;
+           rdfs:subPropertyOf owl:topObjectProperty ;
+           rdfs:domain :ProductDecision ;
+           rdfs:range upper:Person ;
+           rdfs:comment "Ürün kararını veren veya onaylayan kişi." .
+
+###  affectsStakeholder — Kararın etkilediği paydaş
+:affectsStakeholder rdf:type owl:ObjectProperty ;
+                    rdfs:subPropertyOf owl:topObjectProperty ;
+                    rdfs:domain :ProductDecision ;
+                    rdfs:range upper:Person ;
+                    rdfs:comment "Bu karardan etkilenen paydaş." .
+
+###  refinedFrom — Story'nin türetildiği kaynak
+:refinedFrom rdf:type owl:ObjectProperty ;
+             rdfs:subPropertyOf owl:topObjectProperty ;
+             rdfs:domain :UserStory ;
+             rdfs:range :Epic ;
+             rdfs:comment "Story'nin bölündüğü veya rafine edildiği üst epic." .
+
+
+#################################################################
+#    Data Properties
+#################################################################
+
+###  storyPoints — Story puan tahmini
+:storyPoints rdf:type owl:DatatypeProperty ;
+             rdfs:subPropertyOf owl:topDataProperty ;
+             rdfs:domain :UserStory ;
+             rdfs:range xsd:integer ;
+             rdfs:comment "User story için Fibonacci-tabanlı efor tahmini (1, 2, 3, 5, 8, 13…)." .
+
+###  moscowLabel — MoSCoW öncelik etiketi
+:moscowLabel rdf:type owl:DatatypeProperty ;
+             rdfs:subPropertyOf owl:topDataProperty ;
+             rdfs:domain :MoSCoWPriority ;
+             rdfs:range xsd:string ;
+             rdfs:comment "MoSCoW öncelik etiketi: Must, Should, Could, Won't." .
+
+###  decisionRationale — Karar gerekçesi
+:decisionRationale rdf:type owl:DatatypeProperty ;
+                   rdfs:subPropertyOf owl:topDataProperty ;
+                   rdfs:domain :ProductDecision ;
+                   rdfs:range xsd:string ;
+                   rdfs:comment "Ürün kararının alınma gerekçesi ve bağlamı." .
+
+###  tierLabel — Roadmap katman adı
+:tierLabel rdf:type owl:DatatypeProperty ;
+           rdfs:subPropertyOf owl:topDataProperty ;
+           rdfs:domain :RoadmapTier ;
+           rdfs:range xsd:string ;
+           rdfs:comment "Roadmap katmanının adı: Now, Next, Later veya Vision, Strategy, Execution." .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+###  UserStory — Kullanıcı ihtiyacını tanımlayan iş kalemi
+:UserStory rdf:type owl:Class ;
+           rdfs:subClassOf upper:WorkItem ;
+           rdfs:comment "Kullanıcı perspektifinden yazılmış iş kalemi. Format: 'Bir [rol] olarak, [hedef] yapabilmek istiyorum, böylece [fayda] sağlarım.'" .
+
+###  Epic — Birden fazla user story'yi kapsayan büyük özellik
+:Epic rdf:type owl:Class ;
+      rdfs:subClassOf upper:WorkItem ;
+      rdfs:comment "Birden fazla sprint'e yayılabilen büyük özellik grubu. User story'lere bölünür." .
+
+###  Spike — Araştırma veya keşif görevi
+:Spike rdf:type owl:Class ;
+       rdfs:subClassOf upper:WorkItem ;
+       rdfs:comment "Teknik belirsizliği gidermek veya seçenek araştırmak için ayrılan zaman kutusu." .
+
+###  AcceptanceCriteria — Kabul kriterleri
+:AcceptanceCriteria rdf:type owl:Class ;
+                    rdfs:subClassOf upper:Document ;
+                    rdfs:comment "User story'nin tamamlandığını kanıtlayan somut, test edilebilir koşullar. Given-When-Then veya madde listesi formatında." .
+
+###  ProductBacklog — Ürün iş listesi
+:ProductBacklog rdf:type owl:Class ;
+                rdfs:subClassOf upper:Document ;
+                rdfs:comment "Ürün için sıralanmış tüm iş kalemlerinin (epic, story, spike, bug) listesi. PO tarafından yönetilir." .
+
+###  MoSCoWPriority — MoSCoW önceliklendirme çerçevesi
+:MoSCoWPriority rdf:type owl:Class ;
+                rdfs:comment "Ürün özelliklerini Must/Should/Could/Won't kategorilerine ayıran önceliklendirme çerçevesi." .
+
+###  RoadmapTier — Roadmap zaman katmanı
+:RoadmapTier rdf:type owl:Class ;
+             rdfs:comment "Özelliğin roadmap'te planlandığı zaman dilimi. Now/Next/Later veya Vision/Strategy/Execution." .
+
+###  ProductDecision — Ürün kararı
+:ProductDecision rdf:type owl:Class ;
+                 rdfs:subClassOf upper:Document ;
+                 rdfs:comment "Ürün yönüne etki eden, gerekçelendirilmiş ve tarihli karar kaydı. Tradeoff analizi içerir." .
+
+###  DefinitionOfDone — Tamamlanma tanımı
+:DefinitionOfDone rdf:type owl:Class ;
+                  rdfs:subClassOf upper:Document ;
+                  rdfs:comment "İş kaleminin 'bitti' sayılması için karşılanması gereken kriterlerin takım sözleşmesi." .
+
+###  StakeholderType — Paydaş tipi
+:StakeholderType rdf:type owl:Class ;
+                 rdfs:comment "Projedeki farklı paydaş rolleri: kullanıcı, sponsor, şampiyon, etkilenen taraf." .
+
+
+#################################################################
+#    Named Individuals — MoSCoW
+#################################################################
+
+:Must rdf:type owl:NamedIndividual, :MoSCoWPriority ;
+      :moscowLabel "Must" ;
+      rdfs:comment "Bu özelllik olmadan ürün çalışmaz veya değer üretemez. MVP için zorunlu." .
+
+:Should rdf:type owl:NamedIndividual, :MoSCoWPriority ;
+        :moscowLabel "Should" ;
+        rdfs:comment "Önemli ama hayatta kalınabilir. İlk sürüme girebilir, zaman/kaynak izin verirse." .
+
+:Could rdf:type owl:NamedIndividual, :MoSCoWPriority ;
+       :moscowLabel "Could" ;
+       rdfs:comment "İstenen ama ertelenebilir. Nice-to-have. Kaynak kalırsa eklenir." .
+
+:WontHave rdf:type owl:NamedIndividual, :MoSCoWPriority ;
+          :moscowLabel "Won't" ;
+          rdfs:comment "Bu sürüme dahil edilmeyecek. Bilinçli olarak dışarıda bırakılmış, ileriki sürüm adayı." .
+
+
+#################################################################
+#    Named Individuals — Roadmap Tiers
+#################################################################
+
+:NowTier rdf:type owl:NamedIndividual, :RoadmapTier ;
+         :tierLabel "Now" ;
+         rdfs:comment "Mevcut dönemde aktif olarak geliştirilen özellikler (0-3 ay)." .
+
+:NextTier rdf:type owl:NamedIndividual, :RoadmapTier ;
+          :tierLabel "Next" ;
+          rdfs:comment "Sırada bekleyen, planlanmış özellikler (3-6 ay)." .
+
+:LaterTier rdf:type owl:NamedIndividual, :RoadmapTier ;
+           :tierLabel "Later" ;
+           rdfs:comment "İleride değerlendirilecek, henüz netleşmemiş özellikler (6+ ay)." .
+
+:VisionTier rdf:type owl:NamedIndividual, :RoadmapTier ;
+            :tierLabel "Vision" ;
+            rdfs:comment "Uzun vadeli ürün vizyonu ve kuzey yıldızı." .
+
+
+#################################################################
+#    Named Individuals — Stakeholder Types
+#################################################################
+
+:EndUser rdf:type owl:NamedIndividual, :StakeholderType ;
+         rdfs:comment "Ürünü doğrudan kullanan son kullanıcı." .
+
+:Sponsor rdf:type owl:NamedIndividual, :StakeholderType ;
+         rdfs:comment "Projeyi fonlayan veya onaylayan karar vericisi." .
+
+:Champion rdf:type owl:NamedIndividual, :StakeholderType ;
+          rdfs:comment "Ürünü organizasyon içinde savunan ve destekleyen kişi." .
+
+:Blocker rdf:type owl:NamedIndividual, :StakeholderType ;
+         rdfs:comment "Ürünün ilerlemesini engelleyen veya direnen paydaş." .
+
+
+#################################################################
+#    General Axioms
+#################################################################
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( :UserStory
+                :Epic
+                :Spike
+              )
+] .
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( :Must
+                :Should
+                :Could
+                :WontHave
+              )
+] .
+
+[ rdf:type owl:AllDisjointClasses ;
+  owl:members ( :NowTier
+                :NextTier
+                :LaterTier
+                :VisionTier
+              )
+] .
+
+###  CogniTwin PO Ontology v1.0 (2026-06)
