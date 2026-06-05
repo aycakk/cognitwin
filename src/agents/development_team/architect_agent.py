@@ -961,12 +961,18 @@ class ArchitectAgent:
         - chat_fn is None (no LLM available)
         - strategy == "rules" (meta-prompt request, not a design task)
         - is_execution_phase is True (uses role_packet path instead)
+        - workflow_context is non-empty (SM sprint plan is the specification;
+          a parallel architectural design call would duplicate and potentially
+          contradict the Scrum Master's technical direction. Deterministic
+          TechnicalDesign fields are still populated; design sections are not.)
         """
         if self.chat_fn is None:
             return False
         if strategy == "rules":
             return False
         if ba_artifact.is_execution_phase:
+            return False
+        if ba_artifact.workflow_context.strip():
             return False
         return True
 
