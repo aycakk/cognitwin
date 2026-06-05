@@ -57,6 +57,7 @@
       top: 1.25rem;
       align-self: start;
       max-height: calc(100vh - 2.5rem);
+      overflow-y: auto;
     }
     .brand-block {
       display: flex; gap: 0.6rem; align-items: center;
@@ -767,6 +768,69 @@
         </div>
       </div>
 
+      <!-- ── GOOGLE / ACADEMIC DIGITAL TWIN ───────────────── -->
+      <div class="persona-block" id="google-block">
+        <div class="persona-header" id="google-header">
+          🔗 Google
+          <span id="google-status-badge" class="pill"
+            style="display:none;font-size:0.68rem;background:#0b3d2e;color:#34d399;">connected</span>
+        </div>
+        <div id="google-fields">
+          <button id="google-connect-btn">Connect Google account</button>
+          <button id="google-sync-btn" style="display:none;">⟳ Sync last 6 months</button>
+          <button id="google-disconnect-btn" style="display:none;">Disconnect</button>
+          <div id="google-status-text" style="font-size:0.72rem;color:var(--muted,#888);margin-top:0.3rem;"></div>
+          <button id="google-setup-toggle" style="margin-top:0.4rem;font-size:0.72rem;background:none;border:none;color:#a78bfa;cursor:pointer;padding:0;">⚙ Set up credentials</button>
+
+          <!-- Credentials form — enter Client ID/Secret without editing .env -->
+          <div id="google-setup" class="hidden" style="margin-top:0.5rem;">
+            <div style="font-size:0.7rem;color:var(--muted,#888);margin-bottom:0.3rem;">
+              In Google Cloud Console → Credentials → OAuth client ID (Web app),
+              add this redirect URI, then paste the Client ID &amp; Secret here.
+            </div>
+            <label class="persona-label">Redirect URI (copy into Google Console)
+              <input type="text" id="google-redirect-uri" readonly
+                     style="font-size:0.68rem;" value="">
+            </label>
+            <label class="persona-label">Client ID
+              <input type="text" id="google-client-id" placeholder="…apps.googleusercontent.com">
+            </label>
+            <label class="persona-label">Client Secret
+              <input type="password" id="google-client-secret" placeholder="GOCSPX-…">
+            </label>
+            <button id="google-save-config-btn">💾 Save credentials</button>
+            <div id="google-config-status" style="font-size:0.72rem;margin-top:0.3rem;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── SCHOOL EMAIL (IMAP — non-Google, e.g. Office 365) ───── -->
+      <div class="persona-block" id="imap-block">
+        <div class="persona-header" id="imap-header">
+          📧 School email
+          <span id="imap-status-badge" class="pill"
+            style="display:none;font-size:0.68rem;background:#0b3d2e;color:#34d399;">saved</span>
+        </div>
+        <div id="imap-fields">
+          <div style="font-size:0.7rem;color:var(--muted,#888);margin-bottom:0.3rem;">
+            Connect a non-Google mailbox (e.g. Office 365) via IMAP.
+          </div>
+          <label class="persona-label">Email
+            <input type="text" id="imap-email" placeholder="2100005319@stu.iku.edu.tr">
+          </label>
+          <label class="persona-label">Password (or app password)
+            <input type="password" id="imap-password" placeholder="••••••••">
+          </label>
+          <label class="persona-label">IMAP host
+            <input type="text" id="imap-host" value="outlook.office365.com">
+          </label>
+          <button id="imap-save-btn">💾 Save &amp; test</button>
+          <button id="imap-sync-btn" style="display:none;">⟳ Sync school email (6 mo)</button>
+          <button id="imap-disconnect-btn" style="display:none;">Disconnect</button>
+          <div id="imap-status-text" style="font-size:0.72rem;color:var(--muted,#888);margin-top:0.3rem;"></div>
+        </div>
+      </div>
+
       <div class="nav-spacer"></div>
 
       <div class="profile-block">
@@ -840,6 +904,22 @@
             📎 View sources / Show Evidence
           </button>
         </div>
+
+        <!-- ── ACADEMIC DIGITAL TWIN ─────────────────────── -->
+        <section class="panel" id="academic-twin-panel">
+          <h2>Academic Digital Twin
+            <button id="academic-reset-btn" class="legacy-link"
+              style="float:right;font-size:0.72rem;" title="Remove tasks imported from a previously connected mailbox">🗑 Clear imported tasks</button>
+          </h2>
+          <div class="panel-body" id="academic-twin-body">
+            <div class="empty-friendly" id="academic-twin-empty">
+              Connect your Google account and sync to populate exams, assignments,
+              and deadlines from your academic emails.
+            </div>
+            <div id="procrastination-card" style="display:none;margin-bottom:1rem;"></div>
+            <div class="agenda-board" id="academic-buckets" style="display:none;"></div>
+          </div>
+        </section>
 
         <section class="panel" id="dashboard-panel">
           <h2>Agenda &amp; Today</h2>
@@ -1200,6 +1280,7 @@
       });
       if (section === 'dashboard') {
         loadAgenda();
+        loadAcademicDashboard();
       } else if (section === 'evidence') {
         const drawer = el('evidence-drawer');
         if (drawer) drawer.hidden = false;
@@ -2122,13 +2203,388 @@
       return html || '<div class="empty-note">No output returned.</div>';
     }
 
+    // ── School email (IMAP — non-Google, e.g. Office 365) ─────────────────
+    async function loadImapStatus() {
+      try {
+        const r = await fetch('/api/student/agent/imap/status');
+        if (!r.ok) return;
+        applyImapStatus(await r.json());
+      } catch (e) { console.warn('imap status failed', e); }
+    }
+
+    function applyImapStatus(s) {
+      const badge = el('imap-status-badge');
+      const syncBtn = el('imap-sync-btn');
+      const disconnectBtn = el('imap-disconnect-btn');
+      const txt = el('imap-status-text');
+      if (el('imap-email') && s.email) el('imap-email').value = s.email;
+      if (el('imap-host') && s.host) el('imap-host').value = s.host;
+      if (s.configured) {
+        if (badge) badge.style.display = 'inline';
+        if (syncBtn) syncBtn.style.display = 'block';
+        if (disconnectBtn) disconnectBtn.style.display = 'block';
+        if (txt) txt.textContent = s.last_sync
+          ? ('Last sync: ' + String(s.last_sync).slice(0, 16).replace('T', ' '))
+          : 'Saved — run a sync to import tasks.';
+      } else {
+        if (badge) badge.style.display = 'none';
+        if (syncBtn) syncBtn.style.display = 'none';
+        if (disconnectBtn) disconnectBtn.style.display = 'none';
+        if (txt) txt.textContent = 'Enter your school email credentials.';
+      }
+    }
+
+    const _imapSave = el('imap-save-btn');
+    if (_imapSave) _imapSave.addEventListener('click', async () => {
+      const email = el('imap-email').value.trim();
+      const password = el('imap-password').value;
+      const host = el('imap-host').value.trim();
+      const txt = el('imap-status-text');
+      if (!email || !password) { txt.textContent = '⚠ Enter email and password.'; return; }
+      const btn = el('imap-save-btn');
+      btn.disabled = true; btn.textContent = 'Saving & testing…';
+      try {
+        let r = await fetch('/api/student/agent/imap/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, host }),
+        });
+        let data = await r.json();
+        if (!(r.ok && data.ok)) { txt.textContent = data.detail || 'Save failed'; return; }
+        // Verify login before declaring success.
+        r = await fetch('/api/student/agent/imap/test', { method: 'POST' });
+        data = await r.json();
+        if (data.ok) {
+          el('imap-password').value = '';
+          showToast('School email connected');
+          loadImapStatus();
+        } else {
+          txt.innerHTML = '<span style="color:var(--bad,#f87171)">' + escapeHtml(data.detail || 'Login failed') + '</span>';
+        }
+      } catch (err) {
+        txt.textContent = 'Network error: ' + err.message;
+      } finally {
+        btn.disabled = false; btn.textContent = '💾 Save & test';
+      }
+    });
+
+    const _imapDisconnect = el('imap-disconnect-btn');
+    if (_imapDisconnect) _imapDisconnect.addEventListener('click', async () => {
+      await fetch('/api/student/agent/imap/disconnect', { method: 'POST' });
+      showToast('School email disconnected');
+      loadImapStatus();
+    });
+
+    const _imapSync = el('imap-sync-btn');
+    if (_imapSync) _imapSync.addEventListener('click', async () => {
+      const btn = el('imap-sync-btn');
+      btn.disabled = true; btn.textContent = 'Syncing…';
+      try {
+        const r = await fetch('/api/student/agent/imap/sync', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ months: 6 }),
+        });
+        const data = await r.json();
+        if (r.ok && data.ok) {
+          showToast('School sync: ' + data.tasks_found + ' task(s) from ' + data.emails_scanned + ' email(s)');
+          loadAcademicDashboard();
+          loadImapStatus();
+        } else {
+          showToast(data.detail || 'Sync failed');
+        }
+      } catch (err) {
+        showToast('Sync error: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '⟳ Sync school email (6 mo)';
+      }
+    });
+
+    // ── Academic Digital Twin (Google: OAuth + Gmail + Calendar) ──────────
+    async function loadGoogleStatus() {
+      try {
+        const r = await fetch('/api/student/agent/google/status');
+        if (!r.ok) return;
+        const s = await r.json();
+        applyGoogleStatus(s);
+      } catch (e) { console.warn('google status failed', e); }
+    }
+
+    async function loadGoogleConfig() {
+      try {
+        const r = await fetch('/api/student/agent/google/config');
+        if (!r.ok) return;
+        const c = await r.json();
+        const ru = el('google-redirect-uri');
+        if (ru) ru.value = c.redirect_uri || '';
+        const cid = el('google-client-id');
+        if (cid && c.client_id) cid.value = c.client_id;
+        // Auto-open the setup form when credentials are missing.
+        if (!c.configured) {
+          const setup = el('google-setup');
+          if (setup) setup.classList.remove('hidden');
+        }
+      } catch (e) { console.warn('google config load failed', e); }
+    }
+
+    function applyGoogleStatus(s) {
+      const badge = el('google-status-badge');
+      const connectBtn = el('google-connect-btn');
+      const syncBtn = el('google-sync-btn');
+      const disconnectBtn = el('google-disconnect-btn');
+      const txt = el('google-status-text');
+      if (!s.configured) {
+        txt.textContent = 'Not configured — set up credentials below.';
+        connectBtn.disabled = true;
+        return;
+      }
+      connectBtn.disabled = false;
+      if (s.connected) {
+        badge.style.display = 'inline';
+        connectBtn.style.display = 'none';
+        syncBtn.style.display = 'block';
+        disconnectBtn.style.display = 'block';
+        txt.textContent = s.last_sync
+          ? ('Last sync: ' + String(s.last_sync).slice(0, 16).replace('T', ' '))
+          : 'Connected — run a sync to import tasks.';
+      } else {
+        badge.style.display = 'none';
+        connectBtn.style.display = 'block';
+        syncBtn.style.display = 'none';
+        disconnectBtn.style.display = 'none';
+        txt.textContent = 'Connect to import academic emails.';
+      }
+    }
+
+    const _gConnect = el('google-connect-btn');
+    if (_gConnect) _gConnect.addEventListener('click', async () => {
+      const btn = el('google-connect-btn');
+      btn.disabled = true; btn.textContent = 'Opening Google…';
+      try {
+        const r = await fetch('/api/student/agent/google/connect');
+        const data = await r.json();
+        if (r.ok && data.auth_url) {
+          // Navigate the current tab — opening a new window here is blocked by
+          // popup blockers because the user-gesture context is lost after await.
+          // The OAuth callback redirects back to this page when done.
+          window.location.assign(data.auth_url);
+        } else {
+          showToast(data.detail || 'Could not start Google connect');
+          btn.disabled = false; btn.textContent = 'Connect Google account';
+        }
+      } catch (err) {
+        showToast('Network error starting Google connect');
+        btn.disabled = false; btn.textContent = 'Connect Google account';
+      }
+    });
+
+    const _gSetupToggle = el('google-setup-toggle');
+    if (_gSetupToggle) _gSetupToggle.addEventListener('click', () => {
+      el('google-setup').classList.toggle('hidden');
+    });
+
+    const _gSaveCfg = el('google-save-config-btn');
+    if (_gSaveCfg) _gSaveCfg.addEventListener('click', async () => {
+      const clientId = el('google-client-id').value.trim();
+      const clientSecret = el('google-client-secret').value.trim();
+      const status = el('google-config-status');
+      if (!clientId || !clientSecret) {
+        status.innerHTML = '<span style="color:var(--bad,#f87171)">Enter both Client ID and Secret.</span>';
+        return;
+      }
+      status.textContent = 'Saving…';
+      try {
+        const r = await fetch('/api/student/agent/google/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
+        });
+        const data = await r.json();
+        if (r.ok && data.ok && data.configured) {
+          status.innerHTML = '<span style="color:var(--ok,#34d399)">✓ Saved — you can connect now.</span>';
+          el('google-client-secret').value = '';
+          loadGoogleStatus();
+        } else {
+          status.innerHTML = '<span style="color:var(--bad,#f87171)">' +
+            escapeHtml(data.detail || 'Save failed') + '</span>';
+        }
+      } catch (err) {
+        status.innerHTML = '<span style="color:var(--bad,#f87171)">Network error.</span>';
+      }
+    });
+
+    const _gDisconnect = el('google-disconnect-btn');
+    if (_gDisconnect) _gDisconnect.addEventListener('click', async () => {
+      await fetch('/api/student/agent/google/disconnect', { method: 'POST' });
+      showToast('Google disconnected');
+      loadGoogleStatus();
+    });
+
+    const _gSync = el('google-sync-btn');
+    if (_gSync) _gSync.addEventListener('click', async () => {
+      const btn = el('google-sync-btn');
+      btn.disabled = true; btn.textContent = 'Syncing…';
+      try {
+        const r = await fetch('/api/student/agent/google/sync', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ months: 6 }),
+        });
+        const data = await r.json();
+        if (r.ok && data.ok) {
+          showToast('Synced: ' + data.tasks_found + ' task(s) from ' + data.emails_scanned + ' email(s)');
+          loadAcademicDashboard();
+          loadGoogleStatus();
+        } else {
+          showToast(data.detail || 'Sync failed');
+        }
+      } catch (err) {
+        showToast('Sync error: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '⟳ Sync last 6 months';
+      }
+    });
+
+    const _acReset = el('academic-reset-btn');
+    if (_acReset) _acReset.addEventListener('click', async () => {
+      if (!confirm('Remove all tasks imported from email (Gmail/IMAP)? Seeded demo items are kept.')) return;
+      const btn = el('academic-reset-btn');
+      btn.disabled = true; btn.textContent = 'Clearing…';
+      try {
+        const r = await fetch('/api/student/agent/academic/reset', { method: 'POST' });
+        const data = await r.json();
+        if (r.ok && data.ok) {
+          const p = data.profile || {};
+          showToast('Cleared ' + ((p.removed_assignments||0)+(p.removed_exams||0)) + ' imported task(s)');
+          loadAcademicDashboard();
+        } else {
+          showToast(data.detail || 'Clear failed');
+        }
+      } catch (err) {
+        showToast('Clear error: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '🗑 Clear imported tasks';
+      }
+    });
+
+    async function loadAcademicDashboard() {
+      try {
+        const r = await fetch('/api/student/agent/dashboard');
+        if (!r.ok) return;
+        const data = await r.json();
+        renderAcademicDashboard(data);
+      } catch (e) { console.warn('academic dashboard failed', e); }
+    }
+
+    function renderAcademicDashboard(data) {
+      const empty = el('academic-twin-empty');
+      const procCard = el('procrastination-card');
+      const buckets = el('academic-buckets');
+      const exams = data.upcoming_exams || [];
+      const assignments = data.upcoming_assignments || [];
+      const deadlines = data.deadlines || [];
+      const overdue = data.overdue || [];
+      const hasData = exams.length || assignments.length || deadlines.length || overdue.length;
+
+      if (!hasData) {
+        if (empty) empty.style.display = 'block';
+        if (procCard) procCard.style.display = 'none';
+        if (buckets) buckets.style.display = 'none';
+        return;
+      }
+      if (empty) empty.style.display = 'none';
+
+      // Procrastination score
+      const p = data.procrastination || {};
+      if (procCard && p.score !== undefined) {
+        const colour = p.level === 'high' ? '#f87171' : p.level === 'moderate' ? '#fbbf24' : '#34d399';
+        const factors = (p.factors || [])
+          .map(f => '<li>' + escapeHtml(f.label) + ' <span class="pill">' +
+            (f.points >= 0 ? '+' : '') + f.points + '</span></li>').join('');
+        procCard.style.display = 'block';
+        procCard.innerHTML =
+          '<div class="label">Procrastination score</div>' +
+          '<div style="display:flex;align-items:center;gap:0.8rem;">' +
+            '<div style="font-size:2rem;font-weight:700;color:' + colour + ';">' + p.score + '</div>' +
+            '<div><span class="conf-pill ' +
+              (p.level === 'high' ? 'low' : p.level === 'moderate' ? 'medium' : 'high') +
+              '">' + String(p.level || '').toUpperCase() + '</span></div>' +
+          '</div>' +
+          (factors ? '<ul style="margin-top:0.5rem;">' + factors + '</ul>' : '');
+      }
+
+      if (buckets) {
+        buckets.style.display = '';
+        buckets.innerHTML =
+          academicBucketHtml('Upcoming Exams', exams) +
+          academicBucketHtml('Upcoming Assignments', assignments) +
+          academicBucketHtml('Deadlines', deadlines) +
+          academicBucketHtml('Overdue / Past', overdue);
+        buckets.querySelectorAll('[data-cal-task]').forEach(b => {
+          b.addEventListener('click', () => addToCalendar(b.dataset.calTask, b));
+        });
+      }
+    }
+
+    function academicBucketHtml(title, items) {
+      if (!items.length) {
+        return '<div class="agenda-section"><h3>' + escapeHtml(title) + '</h3>' +
+               '<div class="empty-note">No items.</div></div>';
+      }
+      const rows = items.map(it => {
+        const when = (it.due_date || '') + (it.days_left !== undefined
+          ? ' · ' + (it.days_left === 0 ? 'today' : it.days_left + 'd') : '');
+        // Calendar button only for items that carry a stable profile id.
+        const calBtn = it.id
+          ? '<button data-cal-task="' + escapeHtml(it.id) + '">📅 Add to Calendar</button>'
+          : '';
+        return (
+          '<div class="agenda-card">' +
+            '<div class="activity-meta">' +
+              '<span class="pill">' + escapeHtml(it.kind || '') + '</span>' +
+              '<span class="activity-time">' + escapeHtml(when) + '</span>' +
+            '</div>' +
+            '<div class="activity-title">' + escapeHtml(it.title || '') + '</div>' +
+            (calBtn ? '<div class="activity-buttons">' + calBtn + '</div>' : '') +
+          '</div>'
+        );
+      }).join('');
+      return '<div class="agenda-section"><h3>' + escapeHtml(title) + '</h3>' + rows + '</div>';
+    }
+
+    async function addToCalendar(taskId, btn) {
+      if (!taskId) return;
+      if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
+      try {
+        const r = await fetch('/api/student/agent/calendar/add', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task_id: taskId }),
+        });
+        const data = await r.json();
+        if (r.ok && data.ok) {
+          showToast('Added to calendar: ' + data.summary);
+          if (btn) btn.textContent = '✓ On calendar';
+        } else {
+          showToast(data.detail || 'Calendar add failed');
+          if (btn) { btn.disabled = false; btn.textContent = '📅 Add to Calendar'; }
+        }
+      } catch (err) {
+        showToast('Calendar error: ' + err.message);
+        if (btn) { btn.disabled = false; btn.textContent = '📅 Add to Calendar'; }
+      }
+    }
+
     // ── Init ──────────────────────────────────────────────
     applyMode(STATE.mode);
     applySection(STATE.section);
     loadStatus();
     loadLatest();
     loadActivity();
-  </script>
+    loadGoogleStatus();
+    loadGoogleConfig();
+    loadImapStatus();
+    loadAcademicDashboard();
+    // If we just returned from the OAuth callback, refresh status.
+    if (location.search.indexOf('google=connected') !== -1) {
+      showToast('Google connected'); loadGoogleStatus();
+    }
+</script>
 
 </body>
 </html>

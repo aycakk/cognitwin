@@ -206,3 +206,55 @@ def record_live_footprint(
     _chroma_write(masked, vector_doc_id, chroma_meta)
 
     return event
+
+
+def clear_live_footprints(kind: str = "academic_task") -> dict[str, Any]:
+    """Remove live footprints of a given *kind* from ChromaDB + the JSONL log.
+
+    Used when re-syncing a different mailbox: deletes the academic-task
+    footprints written by a previous sync so retrieval/grounding no longer
+    surfaces them. Best-effort; never raises.
+
+    Returns {"chroma_deleted": int|None, "jsonl_removed": int}.
+    """
+    chroma_deleted: Optional[int] = None
+    # ── ChromaDB: delete academic-namespace docs with this kind ──────────────
+    try:
+        from src.database.chroma_manager import db_manager
+        col = db_manager.get_collection("academic")
+        existing = col.get(where={"kind": kind})
+        ids = (existing or {}).get("ids", []) or []
+        if ids:
+            col.delete(ids=ids)
+        chroma_deleted = len(ids)
+    except Exception as exc:
+        logger.warning("clear_live_footprints chroma delete failed: %s", exc)
+
+    # ── JSONL: rewrite without the matching kind ─────────────────────────────
+    jsonl_removed = 0
+    path = _live_jsonl_path()
+    if path.exists():
+        try:
+            kept: list[str] = []
+            with path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    try:
+                        obj = json.loads(s)
+                    except (ValueError, TypeError):
+                        kept.append(s)
+                        continue
+                    if isinstance(obj, dict) and obj.get("kind") == kind:
+                        jsonl_removed += 1
+                        continue
+                    kept.append(s)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+            tmp.replace(path)
+        except OSError as exc:
+            logger.warning("clear_live_footprints jsonl rewrite failed: %s", exc)
+
+    logger.info("[FOOTPRINT] cleared kind=%s chroma=%s jsonl=%d", kind, chroma_deleted, jsonl_removed)
+    return {"chroma_deleted": chroma_deleted, "jsonl_removed": jsonl_removed}

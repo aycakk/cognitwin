@@ -383,6 +383,113 @@ def complete_plan(plan_id: str | None = None) -> dict:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+#  Academic Digital Twin — merge Gmail-extracted tasks into the profile.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Extracted task types that belong in the exams bucket; the rest are assignments.
+_EXAM_TYPES = ("exam", "quiz")
+
+
+def _match_course_id(course_name: str, courses: list[dict]) -> str | None:
+    """Best-effort map a free-text course name to an existing course id."""
+    if not course_name:
+        return None
+    cn = course_name.strip().lower()
+    for c in courses or []:
+        name = str(c.get("name", "")).lower()
+        if name and (name in cn or cn in name):
+            return c.get("id")
+    return None
+
+
+def clear_tasks_by_source(sources: tuple[str, ...] = ("gmail", "imap")) -> dict:
+    """Remove assignments/exams that were imported from a mail sync.
+
+    Used to wipe tasks from a previously-connected mailbox before re-syncing
+    a different account. Seeded/demo items (no ``source``) are kept.
+    Returns {"removed_assignments": int, "removed_exams": int}.
+    """
+    src = set(sources)
+    with _lock:
+        data = _read_disk() or _seed_profile()
+        removed = {"removed_assignments": 0, "removed_exams": 0}
+        for coll, key in (("assignments", "removed_assignments"), ("exams", "removed_exams")):
+            items = data.get(coll, []) or []
+            kept = [it for it in items if it.get("source") not in src]
+            removed[key] = len(items) - len(kept)
+            data[coll] = kept
+        _write_disk(data)
+        return removed
+
+
+def merge_academic_tasks(tasks: list[dict]) -> dict:
+    """Merge Gmail-extracted academic tasks into the profile (idempotent).
+
+    Each task dict (see academic_email_extractor) is routed to `exams` (type
+    exam/quiz) or `assignments`. Dedupe key is the source email_id: re-syncing
+    updates title/due_date in place rather than duplicating.
+
+    Returns {"added": int, "updated": int, "assignments": int, "exams": int}.
+    """
+    added = updated = 0
+    with _lock:
+        data = _read_disk() or _seed_profile()
+        courses = data.get("courses", [])
+        assignments = data.setdefault("assignments", [])
+        exams = data.setdefault("exams", [])
+
+        # Index existing gmail-sourced items by email_id for dedupe.
+        index: dict[str, dict] = {}
+        for item in assignments + exams:
+            eid = item.get("email_id")
+            if eid:
+                index[eid] = item
+
+        for task in tasks or []:
+            eid = task.get("email_id")
+            ttype = task.get("type", "assignment")
+            bucket = exams if ttype in _EXAM_TYPES else assignments
+
+            if eid and eid in index:
+                item = index[eid]
+                item["title"] = task.get("title") or item.get("title")
+                if task.get("due_date"):
+                    item["due_date"] = task["due_date"]
+                    item.pop("days_offset", None)  # absolute date wins
+                item["confidence"] = task.get("confidence", item.get("confidence", "low"))
+                updated += 1
+                continue
+
+            item = {
+                "id": f"gmail-{eid}" if eid else f"gmail-{len(index)}",
+                "title": task.get("title", "Academic task"),
+                "course_id": _match_course_id(task.get("course", ""), courses),
+                "course": task.get("course", ""),
+                "due_date": task.get("due_date"),
+                "priority": "high" if task.get("confidence") == "high" else "medium",
+                "status": "Pending",
+                "source": "gmail",
+                "email_id": eid,
+                "confidence": task.get("confidence", "low"),
+                "kind_detected": ttype,
+            }
+            if ttype in _EXAM_TYPES:
+                item["topics"] = []
+            bucket.append(item)
+            if eid:
+                index[eid] = item
+            added += 1
+
+        _write_disk(data)
+        return {
+            "added": added,
+            "updated": updated,
+            "assignments": len(assignments),
+            "exams": len(exams),
+        }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 #  Date materialisation — called by routes before serializing to the client.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -394,19 +501,38 @@ def materialize_dates(profile: dict, today: date | None = None) -> dict:
 
     for collection in ("assignments", "exams"):
         for item in out.get(collection, []):
-            try:
-                offset = int(item.get("days_offset", 0))
-            except (TypeError, ValueError):
-                offset = 0
-            due = today + timedelta(days=offset)
-            item["due_date"] = due.isoformat()
-            item["days_left"] = offset
+            # Two date sources: seeded items carry a relative days_offset;
+            # Gmail-extracted items carry an absolute due_date (ISO string).
+            # Prefer days_offset when present (back-compat); otherwise derive
+            # days_left from the absolute due_date.
+            if item.get("days_offset") is not None:
+                try:
+                    offset = int(item.get("days_offset", 0))
+                except (TypeError, ValueError):
+                    offset = 0
+                due = today + timedelta(days=offset)
+                item["due_date"] = due.isoformat()
+                item["days_left"] = offset
+            elif item.get("due_date"):
+                try:
+                    due = date.fromisoformat(str(item["due_date"])[:10])
+                    item["due_date"] = due.isoformat()
+                    item["days_left"] = (due - today).days
+                except (TypeError, ValueError):
+                    item["days_left"] = 0
+            else:
+                # No reliable date — do NOT fabricate "today"; leave undated so
+                # it is excluded from deadline buckets rather than shown wrong.
+                item["due_date"] = None
+                item["days_left"] = None
 
     # Deadlines list = upcoming assignments + exams sorted by days_left.
     deadlines: list[dict] = []
     for a in out.get("assignments", []):
         if a.get("status") in ("Completed", "Submitted"):
             continue
+        if a.get("due_date") is None or a.get("days_left") is None:
+            continue  # undated → not a deadline
         deadlines.append({
             "kind": "assignment",
             "title": a["title"],
@@ -415,6 +541,8 @@ def materialize_dates(profile: dict, today: date | None = None) -> dict:
             "due_date": a["due_date"],
         })
     for e in out.get("exams", []):
+        if e.get("due_date") is None or e.get("days_left") is None:
+            continue
         deadlines.append({
             "kind": "exam",
             "title": e["title"],
