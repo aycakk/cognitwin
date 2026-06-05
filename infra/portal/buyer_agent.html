@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COGNITWIN Buyer Agent</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-page: #0b0d14;
+      --bg-panel: #13161f;
+      --bg-card: #1a1d29;
+      --bg-card-2: #1f2332;
+      --border: #222637;
+      --border-hi: #353b52;
+      --text: #e7ebf5;
+      --muted: #97a0b7;
+      --faint: #64748b;
+      --accent: #fb923c;
+      --accent-soft: rgba(251, 146, 60, 0.14);
+      --accent-strong: #fdba74;
+      --ok: #4ade80;
+      --warn: #facc15;
+      --bad: #f87171;
+      --info: #67e8f9;
+    }
+
+    html, body { min-height: 100%; background: var(--bg-page); color: var(--text); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      background:
+        radial-gradient(circle at top left, rgba(251,146,60,0.12), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(103,232,249,0.08), transparent 24%),
+        var(--bg-page);
+    }
+
+    .app-shell {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 1.25rem;
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr) 330px;
+      gap: 1.1rem;
+    }
+
+    .sidebar, .panel, .summary-card, .metric-card {
+      background: rgba(19, 22, 31, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      backdrop-filter: blur(6px);
+    }
+
+    .sidebar {
+      padding: 0.95rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      position: sticky;
+      top: 1.25rem;
+      max-height: calc(100vh - 2.5rem);
+      align-self: start;
+    }
+
+    .brand-block {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+      padding: 0.45rem 0.55rem 1rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0.35rem;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #fb923c, #f97316);
+      color: #1a1209;
+      font-size: 1.2rem;
+      box-shadow: 0 10px 28px rgba(249, 115, 22, 0.18);
+    }
+
+    .brand-name { font-weight: 700; font-size: 0.94rem; letter-spacing: 0.04em; }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.68rem;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 0.58rem 0.72rem;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.86rem;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .nav-item:hover { color: var(--text); background: var(--bg-card); }
+    .nav-item.active {
+      color: var(--text);
+      background: var(--accent-soft);
+      border-color: rgba(251, 146, 60, 0.34);
+    }
+
+    .nav-icon {
+      width: 18px;
+      text-align: center;
+      font-size: 1rem;
+    }
+
+    .nav-spacer { flex: 1; }
+
+    .workspace-note {
+      background: linear-gradient(135deg, rgba(251,146,60,0.12), rgba(251,146,60,0.03));
+      border: 1px solid rgba(251,146,60,0.26);
+      border-radius: 12px;
+      padding: 0.8rem 0.85rem;
+      color: #f3c69b;
+      font-size: 0.78rem;
+      line-height: 1.55;
+    }
+
+    .workspace-note strong {
+      display: block;
+      color: var(--accent-strong);
+      margin-bottom: 0.3rem;
+      font-size: 0.73rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .profile-block {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.65rem 0.6rem 0.2rem;
+      border-top: 1px solid var(--border);
+      margin-top: 0.4rem;
+    }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #fb923c, #facc15);
+      color: #201406;
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+
+    .profile-name { font-size: 0.82rem; font-weight: 600; }
+    .profile-link { display: block; color: var(--faint); font-size: 0.72rem; text-decoration: none; }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      min-width: 0;
+    }
+
+    .main-header {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 0.25rem 0.25rem 0.95rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .page-title { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
+    .header-sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.15rem; }
+    .header-spacer { flex: 1; }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--muted);
+      font-size: 0.74rem;
+    }
+
+    .chip .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .chip.ok { color: var(--ok); border-color: rgba(74,222,128,0.24); }
+    .chip.ok .dot { background: var(--ok); }
+    .chip.warn { color: var(--warn); border-color: rgba(250,204,21,0.24); }
+    .chip.warn .dot { background: var(--warn); }
+    .chip.info { color: var(--info); border-color: rgba(103,232,249,0.24); }
+    .chip.info .dot { background: var(--info); }
+
+    .main [data-when] { display: none; }
+    .main[data-section="dashboard"] [data-when="dashboard"],
+    .main[data-section="analysis"] [data-when="analysis"],
+    .main[data-section="activity"] [data-when="activity"] { display: block; }
+
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+    }
+
+    .summary-card {
+      padding: 1rem 1.05rem;
+    }
+
+    .summary-card .label {
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.72rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .summary-card .big {
+      font-size: 1.7rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .summary-card .sub {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 0.28rem;
+    }
+
+    .hero-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      background: linear-gradient(135deg, rgba(251,146,60,0.18), rgba(103,232,249,0.08));
+      border: 1px solid rgba(251,146,60,0.22);
+      border-radius: 14px;
+      padding: 1.1rem 1.2rem;
+      margin-bottom: 1rem;
+    }
+
+    .hero-title {
+      font-size: 1.04rem;
+      font-weight: 700;
+      margin-bottom: 0.32rem;
+    }
+
+    .hero-sub { color: var(--muted); font-size: 0.84rem; line-height: 1.55; max-width: 700px; }
+    .hero-cta, .send-btn, .ghost-btn, .quick-btn, .history-btn {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 9px;
+      transition: transform 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .hero-cta, .send-btn {
+      background: var(--accent);
+      color: #1f140a;
+      border: none;
+      padding: 0.62rem 1.15rem;
+      font-weight: 700;
+      box-shadow: 0 10px 25px rgba(249,115,22,0.16);
+    }
+
+    .hero-cta:hover, .send-btn:hover { opacity: 0.92; }
+
+    .panel { padding: 1rem 1.1rem; }
+    .panel + .panel { margin-top: 1rem; }
+
+    .panel h2 {
+      margin-bottom: 0.8rem;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.8rem;
+    }
+
+    .metric-card {
+      padding: 0.95rem 1rem;
+      min-height: 122px;
+    }
+
+    .metric-card .label {
+      color: var(--faint);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.3rem;
+    }
+
+    .metric-card .value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 0.25rem;
+    }
+
+    .metric-card .detail {
+      color: var(--muted);
+      font-size: 0.79rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 0.9rem;
+    }
+
+    .analysis-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.82rem;
+    }
+
+    .mode-helper {
+      color: #dcc0a8;
+      font-size: 0.82rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.62rem 0.8rem;
+    }
+
+    textarea#buyerPrompt {
+      width: 100%;
+      min-height: 130px;
+      resize: vertical;
+      background: rgba(11,13,20,0.82);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.8rem 0.9rem;
+      font: inherit;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+    textarea#buyerPrompt:focus {
+      outline: 2px solid rgba(251,146,60,0.35);
+      border-color: rgba(251,146,60,0.55);
+    }
+
+    .quick-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .quick-btn, .ghost-btn, .history-btn {
+      background: var(--bg-card);
+      color: #d8def0;
+      border: 1px solid var(--border);
+      padding: 0.42rem 0.85rem;
+      font-size: 0.78rem;
+    }
+
+    .quick-btn:hover, .ghost-btn:hover, .history-btn:hover {
+      border-color: var(--border-hi);
+      transform: translateY(-1px);
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .ghost-btn {
+      color: var(--accent-strong);
+      border-color: rgba(251,146,60,0.28);
+      background: rgba(251,146,60,0.06);
+    }
+
+    .send-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+    }
+
+    .status-line {
+      color: var(--muted);
+      font-size: 0.79rem;
+      min-height: 1.2rem;
+    }
+
+    .answer-box, .raw-answer {
+      background: rgba(11,13,20,0.82);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem;
+      min-height: 56px;
+      white-space: pre-wrap;
+      line-height: 1.55;
+    }
+
+    .raw-answer {
+      max-height: 380px;
+      overflow: auto;
+      color: #d8def0;
+      font-size: 0.84rem;
+    }
+
+    .insight-list, .rfq-list, .token-list, .activity-list {
+      list-style: none;
+      padding: 0;
+    }
+
+    .insight-list li, .rfq-list li, .token-list li {
+      padding: 0.25rem 0;
+      color: #d9dff0;
+      font-size: 0.82rem;
+    }
+
+    .insight-list li::before {
+      content: "• ";
+      color: var(--accent);
+    }
+
+    .rfq-list li::before {
+      content: "Q ";
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .insight-list li.empty-note::before,
+    .rfq-list li.empty-note::before {
+      content: "";
+    }
+
+    .token-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.8rem;
+      border-top: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .token-list li:first-child { border-top: none; }
+    .token-list strong { color: var(--muted); font-weight: 600; }
+
+    .panel-note {
+      color: var(--muted);
+      font-size: 0.79rem;
+      line-height: 1.55;
+    }
+
+    .risk-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      border-radius: 999px;
+      padding: 0.26rem 0.72rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .risk-banner.medium { background: rgba(250,204,21,0.12); color: var(--warn); }
+    .risk-banner.high { background: rgba(248,113,113,0.12); color: var(--bad); }
+    .risk-banner.low { background: rgba(74,222,128,0.12); color: var(--ok); }
+    .risk-banner.unknown { background: rgba(100,116,139,0.18); color: #cbd5e1; }
+
+    .budget-bar {
+      height: 9px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 0.75rem 0 0.42rem;
+    }
+
+    .budget-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #4ade80, #fb923c);
+      transition: width 0.25s ease;
+    }
+
+    .parse-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: rgba(103,232,249,0.08);
+      color: var(--info);
+      border: 1px solid rgba(103,232,249,0.22);
+    }
+
+    .parse-state.warn {
+      background: rgba(250,204,21,0.08);
+      color: var(--warn);
+      border-color: rgba(250,204,21,0.22);
+    }
+
+    .activity-row {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(26,29,41,0.85);
+      padding: 0.78rem 0.82rem;
+      margin-bottom: 0.65rem;
+    }
+
+    .activity-row:last-child { margin-bottom: 0; }
+    .activity-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-bottom: 0.38rem;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .pill {
+      padding: 0.12rem 0.48rem;
+      border-radius: 999px;
+      background: var(--bg-card-2);
+      color: var(--muted);
+      border: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .activity-title {
+      font-size: 0.84rem;
+      color: var(--text);
+      line-height: 1.5;
+      margin-bottom: 0.45rem;
+    }
+
+    .activity-sub {
+      color: var(--muted);
+      font-size: 0.77rem;
+      line-height: 1.45;
+    }
+
+    .activity-actions {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      margin-top: 0.55rem;
+    }
+
+    .empty-note {
+      color: var(--faint);
+      font-size: 0.79rem;
+      font-style: italic;
+    }
+
+    .toast {
+      position: fixed;
+      right: 1.35rem;
+      bottom: 1.35rem;
+      padding: 0.62rem 0.95rem;
+      border-radius: 10px;
+      color: var(--ok);
+      background: var(--bg-card-2);
+      border: 1px solid rgba(74,222,128,0.35);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+      font-size: 0.8rem;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 1220px) {
+      .app-shell { grid-template-columns: 220px minmax(0, 1fr); }
+      .right-rail { grid-column: span 2; }
+    }
+
+    @media (max-width: 980px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar {
+        position: static;
+        max-height: none;
+      }
+      .split-grid, .metric-grid, .summary-cards { grid-template-columns: 1fr; }
+      .right-rail { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand-logo">🛍️</div>
+        <div>
+          <div class="brand-name">Buyer Workspace</div>
+          <div class="brand-sub">CogniTwin Fashion Buyer Agent</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button class="nav-item active" data-section="dashboard">
+          <span class="nav-icon">◫</span>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-section="analysis">
+          <span class="nav-icon">✎</span>
+          <span>New Analysis</span>
+        </button>
+        <button class="nav-item" data-section="activity">
+          <span class="nav-icon">↺</span>
+          <span>Activity</span>
+        </button>
+      </nav>
+
+      <div class="workspace-note">
+        <strong>Current flow</strong>
+        This UI talks to the existing OpenAI-compatible buyer model. No new buyer endpoint is required for v1.
+      </div>
+
+      <div class="nav-spacer"></div>
+
+      <div class="profile-block">
+        <div class="avatar">BA</div>
+        <div>
+          <div class="profile-name">Buyer Analyst</div>
+          <a class="profile-link" href="/index.html">Back to workspace chooser</a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" id="main" data-section="dashboard">
+      <header class="main-header">
+        <div>
+          <div class="page-title" id="page-title">Buyer Dashboard</div>
+          <div class="header-sub">Season-aware assortment planning, supplier RFQ prompts, and token-budget visibility.</div>
+        </div>
+        <div class="header-spacer"></div>
+        <div class="chips">
+          <div class="chip ok"><span class="dot"></span><span>Model `cognitwin-buyer`</span></div>
+          <div class="chip info"><span class="dot"></span><span>`/v1/chat/completions`</span></div>
+          <div class="chip warn"><span class="dot"></span><span id="sessionChip">Session ready</span></div>
+        </div>
+      </header>
+
+      <section data-when="dashboard">
+        <div class="summary-cards">
+          <div class="summary-card">
+            <div class="label">Focus Category</div>
+            <div class="big" id="sumCategory">—</div>
+            <div class="sub" id="sumCategorySub">Run an analysis to capture the current buying focus.</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">Season</div>
+            <div class="big" id="sumSeason">—</div>
+            <div class="sub" id="sumSeasonSub">The buyer parser extracts season directly from the model answer.</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">Remaining Budget</div>
+            <div class="big" id="sumBudget">—</div>
+            <div class="sub" id="sumBudgetSub">Budget totals come from the buyer token block in the backend response.</div>
+          </div>
+        </div>
+
+        <div class="hero-card">
+          <div>
+            <div class="hero-title">Generate a buying brief in the same portal language.</div>
+            <div class="hero-sub">Use this workspace to turn a free-text buying request into a structured summary with demand signals, purchase direction, assortment mix, supplier RFQ questions, risk level, and token usage.</div>
+          </div>
+          <button class="hero-cta" id="heroStartBtn">Start New Analysis</button>
+        </div>
+
+        <div class="metric-grid">
+          <article class="metric-card">
+            <div class="label">Purchase Recommendation</div>
+            <div class="value" id="dashRecommendationTitle">Awaiting analysis</div>
+            <div class="detail" id="dashRecommendationBody">The latest recommendation summary appears here after the buyer model responds.</div>
+          </article>
+          <article class="metric-card">
+            <div class="label">Risk Snapshot</div>
+            <div class="value" id="dashRiskTitle">Unknown</div>
+            <div class="detail" id="dashRiskBody">Risk level and reason are extracted from the `Risk Level` block.</div>
+          </article>
+          <article class="metric-card">
+            <div class="label">Quantity Range</div>
+            <div class="value" id="dashQtyTitle">—</div>
+            <div class="detail" id="dashQtyBody">Suggested initial order range will be shown as soon as a response is parsed.</div>
+          </article>
+          <article class="metric-card">
+            <div class="label">RFQ Readiness</div>
+            <div class="value" id="dashRfqTitle">0 supplier questions</div>
+            <div class="detail" id="dashRfqBody">Supplier-facing RFQ prompts stay visible so the team can move into sourcing quickly.</div>
+          </article>
+        </div>
+      </section>
+
+      <section data-when="analysis">
+        <div class="split-grid">
+          <div>
+            <div class="panel">
+              <h2>Buyer Brief</h2>
+              <div class="analysis-form">
+                <div class="mode-helper">Describe season, category, budget signal, brand position, or supplier concern. The UI will send your text to the existing buyer model and structure the response locally.</div>
+                <textarea id="buyerPrompt" placeholder="Example: Plan a spring outerwear buy for a mid-market womenswear brand with a cautious budget and a need for faster supplier turnaround."></textarea>
+                <div class="quick-list" id="quickList"></div>
+                <div class="form-actions">
+                  <button class="send-btn" id="sendBtn">Run Buyer Analysis</button>
+                  <button class="ghost-btn" id="clearBtn">Clear Prompt</button>
+                </div>
+                <div class="status-line" id="statusLine"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2>Structured Output</h2>
+              <div class="metric-grid">
+                <article class="metric-card">
+                  <div class="label">Input Focus</div>
+                  <div class="value" id="focusValue">—</div>
+                  <div class="detail" id="focusDetail">Focus category is extracted from the summary bullets.</div>
+                </article>
+                <article class="metric-card">
+                  <div class="label">Season</div>
+                  <div class="value" id="seasonValue">—</div>
+                  <div class="detail" id="seasonDetail">Season appears here after parsing the buyer response.</div>
+                </article>
+                <article class="metric-card">
+                  <div class="label">Trend / Demand Signal</div>
+                  <div class="detail" id="trendSignal">No signal parsed yet.</div>
+                </article>
+                <article class="metric-card">
+                  <div class="label">Purchase Recommendation</div>
+                  <div class="detail" id="purchaseRecommendation">No recommendation parsed yet.</div>
+                </article>
+                <article class="metric-card">
+                  <div class="label">Suggested Quantity Range</div>
+                  <div class="detail" id="quantityRange">No quantity range parsed yet.</div>
+                </article>
+                <article class="metric-card">
+                  <div class="label">Assortment Mix</div>
+                  <div class="detail" id="assortmentMix">No assortment mix parsed yet.</div>
+                </article>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="panel">
+              <h2>Supplier RFQ Questions</h2>
+              <ul class="rfq-list" id="rfqQuestions">
+                <li class="empty-note">No RFQ questions yet.</li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <h2>Risk Level</h2>
+              <div class="risk-banner unknown" id="riskBanner">Unknown</div>
+              <div class="panel-note" id="riskReason" style="margin-top:0.7rem;">No risk reason parsed yet.</div>
+            </div>
+
+            <div class="panel">
+              <h2>Token Usage</h2>
+              <div class="budget-bar"><div class="budget-fill" id="budgetFill"></div></div>
+              <div class="panel-note" id="budgetSummary">Budget data appears after the first successful buyer response.</div>
+              <ul class="token-list" id="tokenUsage">
+                <li><strong>Budget</strong><span>—</span></li>
+                <li><strong>Used this request</strong><span>—</span></li>
+                <li><strong>Total used</strong><span>—</span></li>
+                <li><strong>Remaining</strong><span>—</span></li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <h2>Raw Model Answer</h2>
+              <div class="answer-box" id="rawAnswerPreview">Run the buyer model to populate the raw answer.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-when="activity">
+        <div class="panel">
+          <h2>Recent Activity</h2>
+          <div class="panel-note" style="margin-bottom:0.8rem;">Activity is stored locally in this browser so refreshes do not erase the latest buyer analyses.</div>
+          <div class="activity-list" id="activityList">
+            <div class="empty-note">No local buyer activity yet.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="right-rail">
+      <div class="panel">
+        <h2>Latest Analysis</h2>
+        <div class="parse-state" id="parseState">Waiting for a buyer response</div>
+        <div class="panel-note" id="latestPrompt" style="margin-top:0.75rem;">Your latest buyer brief will be shown here.</div>
+      </div>
+
+      <div class="panel">
+        <h2>Highlights</h2>
+        <ul class="insight-list" id="highlightsList">
+          <li class="empty-note">Run a prompt to surface buyer highlights.</li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <h2>Session Budget</h2>
+        <div class="panel-note">Buyer token usage is tracked per session. This page keeps a stable local session id so repeated analyses show budget changes over time.</div>
+        <div class="answer-box" id="sessionInfoBox" style="margin-top:0.8rem;">Session initializing…</div>
+      </div>
+
+      <div class="panel">
+        <h2>Recent Items</h2>
+        <div class="activity-list" id="recentItems">
+          <div class="empty-note">Recent buyer results will appear here.</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const BUYER_MODEL = 'cognitwin-buyer';
+    const BUYER_AUTH_TOKEN = 'cognitwin-agile';
+    const STORAGE_KEY = 'cognitwin.buyer.activity';
+    const SESSION_KEY = 'cognitwin.buyer.sessionId';
+    const STATE = {
+      section: 'dashboard',
+      lastPrompt: '',
+      lastAnswer: '',
+      lastParsed: null,
+      history: [],
+      sessionId: '',
+    };
+
+    const SECTION_TITLES = {
+      dashboard: 'Buyer Dashboard',
+      analysis: 'New Buyer Analysis',
+      activity: 'Buyer Activity',
+    };
+
+    const QUICK_PROMPTS = [
+      'Plan a summer denim buy for a casual brand with a moderate budget and fast repeat opportunity.',
+      'Create a fall outerwear recommendation for womenswear with cautious supplier lead times.',
+      'Suggest an accessory buy for a trend-forward capsule with controlled test quantities.',
+      'Review a winter knitwear request where vendor MOQ and delivery reliability are the main risks.'
+    ];
+
+    const SECTION_ORDER = ['Trend / Demand Signal', 'Purchase Recommendation', 'Suggested Quantity Range', 'Assortment Mix', 'Vendor RFQ Questions', 'Risk Level', 'Token Usage'];
+
+    function el(id) {
+      return document.getElementById(id);
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const node = el('toast');
+      node.textContent = msg;
+      node.classList.add('show');
+      setTimeout(() => node.classList.remove('show'), 1800);
+    }
+
+    function ensureSessionId() {
+      let sessionId = localStorage.getItem(SESSION_KEY) || '';
+      if (!sessionId) {
+        sessionId = 'buyer-ui-' + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(SESSION_KEY, sessionId);
+      }
+      STATE.sessionId = sessionId;
+      el('sessionChip').textContent = sessionId;
+      el('sessionInfoBox').textContent = 'Session ID: ' + sessionId + '\nModel: ' + BUYER_MODEL + '\nAuth role: agile token';
+    }
+
+    function loadHistory() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        STATE.history = Array.isArray(saved) ? saved : [];
+      } catch (_) {
+        STATE.history = [];
+      }
+      renderHistory();
+    }
+
+    function saveHistory() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE.history.slice(0, 12)));
+    }
+
+    function applySection(section) {
+      STATE.section = section;
+      el('main').dataset.section = section;
+      el('page-title').textContent = SECTION_TITLES[section] || 'Buyer Dashboard';
+      document.querySelectorAll('#sidebar-nav .nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.section === section);
+      });
+    }
+
+    function renderQuickPrompts() {
+      const host = el('quickList');
+      host.innerHTML = '';
+      QUICK_PROMPTS.forEach(text => {
+        const btn = document.createElement('button');
+        btn.className = 'quick-btn';
+        btn.type = 'button';
+        btn.textContent = text;
+        btn.addEventListener('click', () => {
+          el('buyerPrompt').value = text;
+        });
+        host.appendChild(btn);
+      });
+    }
+
+    function extractHeaderValue(text, label) {
+      const match = text.match(new RegExp('-\\s+' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*(.+)'));
+      return match ? match[1].trim() : '';
+    }
+
+    function extractSection(text, heading) {
+      const startIndex = text.indexOf(heading);
+      if (startIndex === -1) return '';
+      const afterHeading = startIndex + heading.length;
+      let endIndex = text.length;
+      for (const nextHeading of SECTION_ORDER) {
+        if (nextHeading === heading) continue;
+        const nextIndex = text.indexOf(nextHeading, afterHeading);
+        if (nextIndex !== -1 && nextIndex < endIndex) {
+          endIndex = nextIndex;
+        }
+      }
+      return text.slice(afterHeading, endIndex).trim();
+    }
+
+    function cleanBulletLines(block) {
+      return block
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => line.replace(/^[-•]\s*/, '').replace(/^\d+\.\s*/, ''));
+    }
+
+    function parseTokenBlock(block) {
+      const result = {};
+      cleanBulletLines(block).forEach(line => {
+        const idx = line.indexOf(':');
+        if (idx === -1) return;
+        const key = line.slice(0, idx).trim().toLowerCase();
+        const value = line.slice(idx + 1).trim();
+        result[key] = value;
+      });
+      return result;
+    }
+
+    function parseBuyerResponse(answer) {
+      const text = String(answer || '').replace(/\r/g, '').trim();
+      if (!text) return { ok: false, reason: 'Empty answer', raw: '' };
+
+      const parsed = {
+        session: extractHeaderValue(text, 'Session'),
+        inputFocus: extractHeaderValue(text, 'Input Focus'),
+        season: extractHeaderValue(text, 'Season'),
+        trendSignal: cleanBulletLines(extractSection(text, 'Trend / Demand Signal')),
+        purchaseRecommendation: cleanBulletLines(extractSection(text, 'Purchase Recommendation')),
+        quantityRange: cleanBulletLines(extractSection(text, 'Suggested Quantity Range')),
+        assortmentMix: cleanBulletLines(extractSection(text, 'Assortment Mix')),
+        vendorRfqQuestions: cleanBulletLines(extractSection(text, 'Vendor RFQ Questions')),
+        riskLines: cleanBulletLines(extractSection(text, 'Risk Level')),
+        tokenUsage: parseTokenBlock(extractSection(text, 'Token Usage')),
+        raw: text,
+      };
+
+      const riskLevelLine = parsed.riskLines.find(line => /^seviye:/i.test(line) || /^level:/i.test(line)) || '';
+      const riskReasonLine = parsed.riskLines.find(line => /^gerekçe:/i.test(line) || /^reason:/i.test(line)) || '';
+      parsed.riskLevel = (riskLevelLine.split(':')[1] || '').trim() || 'Unknown';
+      parsed.riskReason = (riskReasonLine.split(':')[1] || '').trim() || parsed.riskLines.join(' ');
+
+      const hasStructuredData =
+        parsed.inputFocus ||
+        parsed.season ||
+        parsed.trendSignal.length ||
+        parsed.purchaseRecommendation.length ||
+        parsed.vendorRfqQuestions.length ||
+        Object.keys(parsed.tokenUsage).length;
+
+      if (!hasStructuredData) {
+        return { ok: false, reason: 'Structured headings not found', raw: text };
+      }
+      return { ok: true, data: parsed };
+    }
+
+    function renderList(hostId, items, emptyMessage) {
+      const host = el(hostId);
+      if (!host) return;
+      host.innerHTML = '';
+      if (!items || !items.length) {
+        host.innerHTML = '<li class="empty-note">' + escapeHtml(emptyMessage) + '</li>';
+        return;
+      }
+      items.forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        host.appendChild(li);
+      });
+    }
+
+    function setDetail(id, lines, emptyMessage) {
+      const node = el(id);
+      if (!node) return;
+      node.textContent = (lines && lines.length) ? lines.join('\n') : emptyMessage;
+    }
+
+    function renderParsed(parsedResult, rawAnswer, promptText) {
+      const parseState = el('parseState');
+      const rawPreview = el('rawAnswerPreview');
+      const latestPrompt = el('latestPrompt');
+      rawPreview.textContent = rawAnswer || '(no answer)';
+      latestPrompt.textContent = promptText || 'No prompt captured.';
+
+      if (!parsedResult.ok) {
+        parseState.textContent = 'Fallback view: raw buyer answer';
+        parseState.className = 'parse-state warn';
+        el('focusValue').textContent = '—';
+        el('seasonValue').textContent = '—';
+        setDetail('trendSignal', [], 'Structured parsing failed; showing raw answer only.');
+        setDetail('purchaseRecommendation', [], 'Structured parsing failed; showing raw answer only.');
+        setDetail('quantityRange', [], 'Structured parsing failed; showing raw answer only.');
+        setDetail('assortmentMix', [], 'Structured parsing failed; showing raw answer only.');
+        renderList('rfqQuestions', [], 'No RFQ questions parsed.');
+        renderTokenUsage({});
+        renderRisk('Unknown', 'Unable to parse the risk block from the current answer.');
+        renderHighlights([]);
+        clearDashboard();
+        return;
+      }
+
+      const data = parsedResult.data;
+      parseState.textContent = 'Structured buyer blocks parsed';
+      parseState.className = 'parse-state';
+      el('focusValue').textContent = data.inputFocus || '—';
+      el('seasonValue').textContent = data.season || '—';
+      setDetail('trendSignal', data.trendSignal, 'No trend signal parsed.');
+      setDetail('purchaseRecommendation', data.purchaseRecommendation, 'No recommendation parsed.');
+      setDetail('quantityRange', data.quantityRange, 'No quantity range parsed.');
+      setDetail('assortmentMix', data.assortmentMix, 'No assortment mix parsed.');
+      renderList('rfqQuestions', data.vendorRfqQuestions, 'No RFQ questions parsed.');
+      renderRisk(data.riskLevel, data.riskReason || 'No risk reason parsed.');
+      renderTokenUsage(data.tokenUsage || {});
+      renderHighlights([]
+        .concat(data.trendSignal.slice(0, 2))
+        .concat(data.purchaseRecommendation.slice(0, 2))
+        .concat(data.vendorRfqQuestions.slice(0, 1))
+      );
+      renderDashboard(data);
+    }
+
+    function renderDashboard(data) {
+      el('sumCategory').textContent = data.inputFocus || '—';
+      el('sumSeason').textContent = data.season || '—';
+      el('sumCategorySub').textContent = data.purchaseRecommendation[0] || 'Current focus extracted from the most recent run.';
+      el('sumSeasonSub').textContent = data.trendSignal[0] || 'Season is parsed from the buyer summary header.';
+      el('dashRecommendationTitle').textContent = data.purchaseRecommendation[0] || 'No recommendation parsed';
+      el('dashRecommendationBody').textContent = data.purchaseRecommendation.join('\n') || 'Recommendation details appear after parsing.';
+      el('dashRiskTitle').textContent = data.riskLevel || 'Unknown';
+      el('dashRiskBody').textContent = data.riskReason || 'Risk rationale appears after parsing.';
+      el('dashQtyTitle').textContent = data.quantityRange[0] || '—';
+      el('dashQtyBody').textContent = data.quantityRange.join('\n') || 'Quantity guidance appears after parsing.';
+      el('dashRfqTitle').textContent = (data.vendorRfqQuestions.length || 0) + ' supplier questions';
+      el('dashRfqBody').textContent = data.vendorRfqQuestions[0] || 'RFQ questions appear after parsing.';
+      const remaining = data.tokenUsage.remaining || '';
+      const total = data.tokenUsage.budget || '';
+      el('sumBudget').textContent = remaining ? remaining : '—';
+      el('sumBudgetSub').textContent = total ? ('Remaining out of budget ' + total) : 'Budget totals appear after parsing token usage.';
+    }
+
+    function clearDashboard() {
+      el('sumCategory').textContent = '—';
+      el('sumSeason').textContent = '—';
+      el('sumBudget').textContent = '—';
+      el('sumCategorySub').textContent = 'Run an analysis to capture the current buying focus.';
+      el('sumSeasonSub').textContent = 'The buyer parser extracts season directly from the model answer.';
+      el('sumBudgetSub').textContent = 'Budget totals come from the buyer token block in the backend response.';
+      el('dashRecommendationTitle').textContent = 'Awaiting analysis';
+      el('dashRecommendationBody').textContent = 'The latest recommendation summary appears here after the buyer model responds.';
+      el('dashRiskTitle').textContent = 'Unknown';
+      el('dashRiskBody').textContent = 'Risk level and reason are extracted from the `Risk Level` block.';
+      el('dashQtyTitle').textContent = '—';
+      el('dashQtyBody').textContent = 'Suggested initial order range will be shown as soon as a response is parsed.';
+      el('dashRfqTitle').textContent = '0 supplier questions';
+      el('dashRfqBody').textContent = 'Supplier-facing RFQ prompts stay visible so the team can move into sourcing quickly.';
+    }
+
+    function renderRisk(level, reason) {
+      const badge = el('riskBanner');
+      const normalized = String(level || 'Unknown').toLowerCase();
+      const cls = normalized.includes('high') ? 'high' : normalized.includes('medium') ? 'medium' : normalized.includes('low') ? 'low' : 'unknown';
+      badge.className = 'risk-banner ' + cls;
+      badge.textContent = level || 'Unknown';
+      el('riskReason').textContent = reason || 'No risk reason parsed.';
+    }
+
+    function renderTokenUsage(tokenUsage) {
+      const rows = [
+        ['Budget', tokenUsage.budget || '—'],
+        ['Used this request', tokenUsage['used this request'] || '—'],
+        ['Total used', tokenUsage['total used'] || '—'],
+        ['Remaining', tokenUsage.remaining || '—'],
+      ];
+      el('tokenUsage').innerHTML = rows.map(([label, value]) => (
+        '<li><strong>' + escapeHtml(label) + '</strong><span>' + escapeHtml(value) + '</span></li>'
+      )).join('');
+
+      const budget = parseFloat(String(tokenUsage.budget || '').replace(/[^\d.]/g, ''));
+      const remaining = parseFloat(String(tokenUsage.remaining || '').replace(/[^\d.]/g, ''));
+      const totalUsed = parseFloat(String(tokenUsage['total used'] || '').replace(/[^\d.]/g, ''));
+      const hasBudget = Number.isFinite(budget) && budget > 0;
+      const remainingPct = hasBudget && Number.isFinite(remaining) ? Math.max(0, Math.min(100, (remaining / budget) * 100)) : 0;
+      el('budgetFill').style.width = remainingPct + '%';
+      if (hasBudget) {
+        el('budgetSummary').textContent = 'Remaining budget: ' + (Number.isFinite(remaining) ? remaining : '—') + ' / ' + budget + ' tokens. Total used: ' + (Number.isFinite(totalUsed) ? totalUsed : '—') + '.';
+      } else {
+        el('budgetSummary').textContent = 'Budget data appears after the first successful buyer response.';
+      }
+    }
+
+    function renderHighlights(items) {
+      renderList('highlightsList', items, 'Run a prompt to surface buyer highlights.');
+    }
+
+    function formatTime(isoText) {
+      if (!isoText) return '';
+      try {
+        return new Date(isoText).toLocaleString();
+      } catch (_) {
+        return isoText;
+      }
+    }
+
+    function renderHistory() {
+      const activity = el('activityList');
+      const recent = el('recentItems');
+      if (!STATE.history.length) {
+        activity.innerHTML = '<div class="empty-note">No local buyer activity yet.</div>';
+        recent.innerHTML = '<div class="empty-note">Recent buyer results will appear here.</div>';
+        return;
+      }
+
+      const buildRows = (items, prefix) => items.map((item, index) => {
+        const parsed = item.parsed || {};
+        const riskLabel = parsed.riskLevel || 'Unknown';
+        const title = parsed.inputFocus || item.prompt.slice(0, 90);
+        const sub = [parsed.season, riskLabel, item.parseOk ? 'parsed' : 'raw fallback'].filter(Boolean).join(' · ');
+        return (
+          '<div class="activity-row">' +
+            '<div class="activity-meta">' +
+              '<span class="pill">' + escapeHtml(formatTime(item.createdAt)) + '</span>' +
+              '<span class="pill">' + escapeHtml(sub) + '</span>' +
+            '</div>' +
+            '<div class="activity-title">' + escapeHtml(title) + '</div>' +
+            '<div class="activity-sub">' + escapeHtml(item.prompt) + '</div>' +
+            '<div class="activity-actions">' +
+              '<button class="history-btn" data-index="' + index + '" data-root="' + prefix + '" data-act="load">Load</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      activity.innerHTML = buildRows(STATE.history, 'activity');
+      recent.innerHTML = buildRows(STATE.history.slice(0, 3), 'recent');
+
+      document.querySelectorAll('[data-act="load"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = STATE.history[Number(btn.dataset.index)];
+          if (!item) return;
+          el('buyerPrompt').value = item.prompt;
+          STATE.lastPrompt = item.prompt;
+          STATE.lastAnswer = item.answer;
+          STATE.lastParsed = item.parseOk ? { ok: true, data: item.parsed } : { ok: false, reason: 'History fallback', raw: item.answer };
+          renderParsed(STATE.lastParsed, item.answer, item.prompt);
+          applySection('analysis');
+          showToast('Loaded saved buyer result');
+        });
+      });
+    }
+
+    async function runBuyerAnalysis() {
+      const prompt = el('buyerPrompt').value.trim();
+      if (!prompt) return;
+
+      const btn = el('sendBtn');
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      el('statusLine').textContent = 'Calling the buyer model…';
+      STATE.lastPrompt = prompt;
+
+      try {
+        const response = await fetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + BUYER_AUTH_TOKEN,
+          },
+          body: JSON.stringify({
+            model: BUYER_MODEL,
+            stream: false,
+            session_id: STATE.sessionId,
+            messages: [
+              { role: 'system', content: 'You are the CogniTwin Fashion Buyer Agent frontend client.' },
+              { role: 'user', content: prompt }
+            ],
+          }),
+        });
+
+        const payload = await response.json();
+        if (!response.ok) {
+          const detail = payload && (payload.detail || payload.message) || ('HTTP ' + response.status);
+          throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+        }
+
+        const answer = (((payload || {}).choices || [])[0] || {}).message
+          ? (((payload || {}).choices || [])[0] || {}).message.content || ''
+          : '';
+        const parsed = parseBuyerResponse(answer);
+        STATE.lastAnswer = answer;
+        STATE.lastParsed = parsed;
+        renderParsed(parsed, answer, prompt);
+        rememberResult(prompt, answer, parsed);
+        el('statusLine').textContent = 'Buyer response captured successfully.';
+      } catch (err) {
+        const message = err && err.message ? err.message : String(err);
+        el('statusLine').textContent = 'Request failed: ' + message;
+        renderParsed({ ok: false, reason: message, raw: message }, message, prompt);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run Buyer Analysis';
+      }
+    }
+
+    function rememberResult(prompt, answer, parsed) {
+      const item = {
+        createdAt: new Date().toISOString(),
+        prompt,
+        answer,
+        parseOk: !!parsed.ok,
+        parsed: parsed.ok ? parsed.data : {},
+      };
+      STATE.history.unshift(item);
+      STATE.history = STATE.history.slice(0, 12);
+      saveHistory();
+      renderHistory();
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('#sidebar-nav .nav-item').forEach(btn => {
+        btn.addEventListener('click', () => applySection(btn.dataset.section));
+      });
+      el('heroStartBtn').addEventListener('click', () => applySection('analysis'));
+      el('sendBtn').addEventListener('click', runBuyerAnalysis);
+      el('clearBtn').addEventListener('click', () => {
+        el('buyerPrompt').value = '';
+        el('statusLine').textContent = '';
+      });
+    }
+
+    ensureSessionId();
+    renderQuickPrompts();
+    bindEvents();
+    loadHistory();
+  </script>
+</body>
+</html>

@@ -74,6 +74,11 @@
       box-shadow: 0 16px 48px rgba(96, 165, 250, 0.12);
     }
 
+    .card.buyer:hover {
+      border-color: #fb923c;
+      box-shadow: 0 16px 48px rgba(251, 146, 60, 0.14);
+    }
+
     /* ── Card internals ──────────────────────────────────────── */
     .icon  { font-size: 3.5rem; line-height: 1; }
 
@@ -88,6 +93,7 @@
 
     .card.student .badge { background: #14532d; color: #4ade80; }
     .card.agile   .badge { background: #1e3a5f; color: #60a5fa; }
+    .card.buyer   .badge { background: #4a250f; color: #fdba74; }
 
     .card-title {
       font-size: 1.2rem;
@@ -129,6 +135,7 @@
     .cta:hover { opacity: 0.88; }
     .card.student .cta { background: #4ade80; }
     .card.agile   .cta { background: #60a5fa; }
+    .card.buyer   .cta { background: #fb923c; }
 
     /* ── Divider label between cards ─────────────────────────── */
     .or {
@@ -177,8 +184,6 @@
       <span class="cta">Open Student Agent →</span>
     </a>
 
-    <span class="or">or</span>
-
     <!-- ── Agile Workspace ───────────────────────────── -->
     <a class="card agile" id="agile-card" href="#">
       <span class="icon">🚀</span>
@@ -199,6 +204,25 @@
       <span class="cta">Open Agile Workspace →</span>
     </a>
 
+    <!-- ── Buyer Workspace ───────────────────────────── -->
+    <a class="card buyer" id="buyer-card" href="#">
+      <span class="icon">🛍️</span>
+      <span class="badge">Buyer</span>
+      <span class="card-title">Buyer Workspace</span>
+
+      <p class="desc">
+        Fashion buying analysis for season, assortment,<br />
+        vendor RFQ, risk, and budget-aware recommendations.
+      </p>
+
+      <p class="model-list">
+        <strong>Fashion Buyer Agent</strong><br />
+        <strong>cognitwin-buyer</strong>
+      </p>
+
+      <span class="cta">Open Buyer Workspace →</span>
+    </a>
+
   </div>
 
   <footer>
@@ -210,6 +234,7 @@
       var host = window.location.hostname;
       document.getElementById('student-card').href = '/student_agent.html';
       document.getElementById('agile-card').href   = '/cockpit.html';
+      document.getElementById('buyer-card').href   = '/buyer_agent.html';
     })();
   </script>
 
