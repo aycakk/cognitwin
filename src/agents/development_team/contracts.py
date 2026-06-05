@@ -23,6 +23,29 @@ from dataclasses import dataclass, field
 
 
 # ---------------------------------------------------------------------------
+# RoleBlueprint  (promoted from developer_agent.py:48 — Step 2)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RoleBlueprint:
+    """
+    Typed contract for a role's design packet.
+    Promoted from DevelopmentTeamAgent to contracts.py so ArchitectAgent can
+    import it without depending on developer_agent.py.
+
+    The original definition in developer_agent.py:48 remains until Step 5
+    (orchestrator wiring), after which the local copy will be removed.
+    """
+    role_name:            str
+    purpose:              str
+    responsibilities:     list[str]
+    concepts:             list[str]
+    outputs:              list[str]
+    competency_questions: list[str]
+    validation_rules:     list[str]
+
+
+# ---------------------------------------------------------------------------
 # BArtifact
 # ---------------------------------------------------------------------------
 
@@ -93,8 +116,8 @@ class BArtifact:
 class ArchitectureDecision:
     """
     A single ADR entry produced by ArchitectAgent.
-    Step 2 stub — all fields default to empty string.
     """
+    title:        str = ""   # short ADR name, max 80 chars
     decision:     str = ""
     context:      str = ""
     consequences: str = ""
@@ -133,3 +156,8 @@ class TechnicalDesign:
     strategy:               str       = "direct"   # resolved; never "auto"
     role_packet:            dict      = field(default_factory=dict)
     ontology_constraints:   list[str] = field(default_factory=list)
+
+    # Populated by ArchitectAgent when the LLM design call ran successfully.
+    # DeveloperAgent embeds a "Design Reference" block when True.
+    # TesterAgent enables design-compliance REDO checks when True.
+    has_design_sections:    bool      = False
