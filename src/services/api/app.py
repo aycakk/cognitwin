@@ -13,6 +13,8 @@ from src.services.api.project_routes import project_router
 from src.services.api.product_backlog_routes import product_backlog_router
 from src.services.api.student_routes import student_router
 from src.services.api.student_agent_routes import student_agent_router
+from src.services.api.student_google_routes import student_google_router
+from src.services.api.student_imap_routes import student_imap_router
 from src.services.api.personal_po_routes import personal_po_router
 from src.core.session_store import SESSION_STORE
 
@@ -111,4 +113,6 @@ app.include_router(project_router)
 app.include_router(product_backlog_router)
 app.include_router(student_router)
 app.include_router(student_agent_router)
+app.include_router(student_google_router)
+app.include_router(student_imap_router)
 app.include_router(personal_po_router)

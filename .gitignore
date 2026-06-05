@@ -66,3 +66,12 @@ data/student_notes.json
 data/student/profile.json
 data/sprints/state/*.json
 data/*.bak-*
+
+# Runtime buyer/budget state and token ledger (regenerated per run)
+data/buyer/budget_state.json
+data/buyer/token_ledger.jsonl
+
+# Runtime project & sprint indexes and generated backlogs
+data/projects/project_index.json
+data/projects/product_backlogs/
+data/sprints/sprint_index.json
