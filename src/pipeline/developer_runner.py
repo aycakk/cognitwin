@@ -998,6 +998,55 @@ def _process_developer_message_v2(task: AgentTask) -> AgentResponse:
     return _convert_validation_report_to_agent_response(task, report)
 
 
+def _requires_legacy_bypass(task: AgentTask) -> bool:
+    """
+    Return True when the request must be handled by the legacy path even
+    when USE_MODULAR_AGENTS is True.
+
+    Decision B1-C: execution-phase path
+        SoftwareDeveloperAgent.implement() raises ValueError for
+        is_execution_phase=True.  Route to legacy DevelopmentTeamOrchestrator
+        which calls generate_execution_plan().
+
+    Decision B2-C: rules-strategy path
+        SoftwareDeveloperAgent.implement() raises ValueError for
+        strategy=="rules".  Route to legacy orchestrator which calls
+        generate_restructured_prompt().  Detected from:
+          1. task.metadata["strategy"] == "rules" (explicit caller override)
+          2. Restructure keywords in task.masked_input (same list as
+             BA._extract_strategy_hint() / DevelopmentTeamOrchestrator._infer_strategy())
+    """
+    task_ctx = task.context or {}
+
+    # B1-C — execution-phase gate
+    if task_ctx.get("is_execution_phase"):
+        return True
+
+    # B2-C — rules-strategy gate
+    metadata = task.metadata or {}
+    if str(metadata.get("strategy", "")).lower() == "rules":
+        return True
+
+    # B2-C — keyword detection (mirrors BA._extract_strategy_hint)
+    _RESTRUCTURE_HINTS = (
+        "rewrite this prompt",
+        "restructure this",
+        "restructure prompt",
+        "turn into execution prompt",
+        "turn this into a prompt",
+        "execution prompt",
+        "zero-time prompt",
+        "yeniden yapilandir",
+        "prompt yapilandir",
+        "sifir zaman prompt",
+    )
+    lower_input = (task.masked_input or "").lower()
+    if any(hint in lower_input for hint in _RESTRUCTURE_HINTS):
+        return True
+
+    return False
+
+
 def _process_developer_message(task: AgentTask) -> AgentResponse:
     """
     Developer path (Scrum team): DeveloperOrchestrator → gates → REDO.
@@ -1012,9 +1061,10 @@ def _process_developer_message(task: AgentTask) -> AgentResponse:
     ScrumMasterAgent via scrum_master_runner.  This path is read-only.
 
     Step 6: when USE_MODULAR_AGENTS is True the new modular path runs
-    instead.  Default is False — behaviour is identical to pre-Step-6.
+    unless a legacy bypass condition is active (decisions B1-C, B2-C).
+    Default is False — behaviour is identical to pre-Step-6.
     """
-    if USE_MODULAR_AGENTS:
+    if USE_MODULAR_AGENTS and not _requires_legacy_bypass(task):
         return _process_developer_message_v2(task)
 
     user_text     = task.masked_input

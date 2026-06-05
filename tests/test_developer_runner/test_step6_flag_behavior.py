@@ -1,7 +1,7 @@
 """
 tests/test_developer_runner/test_step6_flag_behavior.py
 ========================================================
-Step 6 deterministic unit tests.
+Step 6 + Step 7 deterministic unit tests.
 
 All tests are no-LLM, no filesystem, no live sprint state.
 Sub-agents and infrastructure singletons are stubbed via monkeypatch or
@@ -32,6 +32,15 @@ Test groups
   TestErrorHandling
       Confirms that an exception raised inside orchestrate() produces a
       TaskStatus.FAILED AgentResponse without propagating.
+
+  TestLegacyBypass  (Step 7 — Decisions B1-C and B2-C)
+      Confirms that is_execution_phase=True (B1-C) and strategy=="rules" /
+      restructure keywords (B2-C) route to the legacy path even when
+      USE_MODULAR_AGENTS=True.  _requires_legacy_bypass() unit tests included.
+
+  TestLLMOptionsAlignment  (Step 7 — Decision BD-1)
+      Confirms that SoftwareDeveloperAgent and ArchitectAgent pass
+      temperature=0.15, top_p=0.9, num_predict=1024 to every chat_fn call.
 """
 
 from __future__ import annotations
@@ -55,7 +64,16 @@ from src.pipeline.developer_runner import (       # noqa: E402
     _convert_validation_report_to_agent_response,
     _process_developer_message,
     _process_developer_message_v2,
+    _requires_legacy_bypass,
     USE_MODULAR_AGENTS,
+)
+from src.agents.development_team.software_developer_agent import (  # noqa: E402
+    SoftwareDeveloperAgent,
+    _LLM_OPTIONS as _SDA_LLM_OPTIONS,
+)
+from src.agents.development_team.architect_agent import (            # noqa: E402
+    ArchitectAgent,
+    _LLM_OPTIONS as _ARCH_LLM_OPTIONS,
 )
 from src.agents.development_team.contracts import (  # noqa: E402
     TestResult,
@@ -554,3 +572,332 @@ class TestFlagDefaultValue:
         import src.pipeline.developer_runner as _mod
         importlib.reload(_mod)
         assert _mod.USE_MODULAR_AGENTS is False
+
+
+# ===========================================================================
+# 7. Legacy bypass — Decisions B1-C and B2-C (Step 7)
+# ===========================================================================
+
+class TestRequiresLegacyBypass:
+    """Unit tests for _requires_legacy_bypass() — pure function."""
+
+    # ── B1-C: execution-phase ────────────────────────────────────────────────
+
+    def test_execution_phase_true_returns_true(self):
+        task = _task(context={"is_execution_phase": True})
+        assert _requires_legacy_bypass(task) is True
+
+    def test_execution_phase_false_returns_false(self):
+        task = _task(context={"is_execution_phase": False})
+        assert _requires_legacy_bypass(task) is False
+
+    def test_execution_phase_absent_returns_false(self):
+        task = _task()
+        assert _requires_legacy_bypass(task) is False
+
+    # ── B2-C: strategy=="rules" via metadata ─────────────────────────────────
+
+    def test_metadata_strategy_rules_returns_true(self):
+        task = AgentTask(
+            masked_input="some query",
+            metadata={"strategy": "rules"},
+        )
+        assert _requires_legacy_bypass(task) is True
+
+    def test_metadata_strategy_direct_returns_false(self):
+        task = AgentTask(
+            masked_input="some query",
+            metadata={"strategy": "direct"},
+        )
+        assert _requires_legacy_bypass(task) is False
+
+    def test_metadata_strategy_auto_returns_false(self):
+        task = AgentTask(
+            masked_input="some query",
+            metadata={"strategy": "auto"},
+        )
+        assert _requires_legacy_bypass(task) is False
+
+    # ── B2-C: restructure keywords ───────────────────────────────────────────
+
+    def test_restructure_keyword_rewrite_prompt(self):
+        task = _task(masked_input="rewrite this prompt for me")
+        assert _requires_legacy_bypass(task) is True
+
+    def test_restructure_keyword_yeniden_yapilandir(self):
+        task = _task(masked_input="bu promptu yeniden yapilandir")
+        assert _requires_legacy_bypass(task) is True
+
+    def test_restructure_keyword_execution_prompt(self):
+        task = _task(masked_input="turn into execution prompt please")
+        assert _requires_legacy_bypass(task) is True
+
+    def test_restructure_keyword_zero_time(self):
+        task = _task(masked_input="sifir zaman prompt uret")
+        assert _requires_legacy_bypass(task) is True
+
+    def test_normal_query_returns_false(self):
+        task = _task(masked_input="Implement user authentication.")
+        assert _requires_legacy_bypass(task) is False
+
+    def test_workflow_query_returns_false(self):
+        task = _task(
+            masked_input="Sprint görevlerini planla",
+            context={"workflow_step": "developer", "sm_output": "..."},
+        )
+        assert _requires_legacy_bypass(task) is False
+
+    def test_debug_query_returns_false(self):
+        task = _task(masked_input="Fix bug in pipeline.py stack trace")
+        assert _requires_legacy_bypass(task) is False
+
+    def test_both_b1_and_b2_returns_true(self):
+        task = AgentTask(
+            masked_input="restructure this prompt",
+            context={"is_execution_phase": True},
+            metadata={"strategy": "rules"},
+        )
+        assert _requires_legacy_bypass(task) is True
+
+
+class TestLegacyBypassRouting:
+    """Integration-level routing tests using monkeypatching."""
+
+    def _run_with_legacy_check(self, monkeypatch, task, mock_orch):
+        monkeypatch.setattr(_runner, "USE_MODULAR_AGENTS", True)
+        mock_orch.run.return_value = {"solution": "legacy answer", "confidence": 0.8}
+        with patch.object(_runner, "DevelopmentTeamOrchestrator", return_value=mock_orch):
+            with patch.object(_runner, "run_redo_loop", return_value=("legacy answer", False)):
+                with patch.object(_runner, "VECTOR_MEM") as mock_vm:
+                    mock_vm.retrieve.return_value = ("", True)
+                    return _process_developer_message(task)
+
+    def test_execution_phase_routes_to_legacy_when_flag_on(self, monkeypatch):
+        """B1-C: is_execution_phase=True must use legacy path even with flag ON."""
+        task = _task(context={"is_execution_phase": True})
+        mock_orch = MagicMock()
+        result = self._run_with_legacy_check(monkeypatch, task, mock_orch)
+        mock_orch.run.assert_called_once()
+        assert isinstance(result, AgentResponse)
+
+    def test_execution_phase_modular_dta_not_called(self, monkeypatch):
+        """B1-C: _ModularDTA.orchestrate() must NOT be called for execution-phase."""
+        task = _task(context={"is_execution_phase": True})
+        mock_orch = MagicMock()
+        mock_orch.run.return_value = {"solution": "exec answer", "confidence": 0.8}
+        mock_modular = MagicMock()
+        monkeypatch.setattr(_runner, "USE_MODULAR_AGENTS", True)
+        with patch.object(_runner, "DevelopmentTeamOrchestrator", return_value=mock_orch):
+            with patch.object(_runner, "_ModularDTA", mock_modular):
+                with patch.object(_runner, "run_redo_loop", return_value=("answer", False)):
+                    with patch.object(_runner, "VECTOR_MEM") as mock_vm:
+                        mock_vm.retrieve.return_value = ("", True)
+                        _process_developer_message(task)
+        mock_modular.assert_not_called()
+
+    def test_rules_strategy_metadata_routes_to_legacy(self, monkeypatch):
+        """B2-C: strategy='rules' in metadata must use legacy path."""
+        task = AgentTask(masked_input="some query", metadata={"strategy": "rules"})
+        mock_orch = MagicMock()
+        result = self._run_with_legacy_check(monkeypatch, task, mock_orch)
+        mock_orch.run.assert_called_once()
+        assert isinstance(result, AgentResponse)
+
+    def test_rules_keyword_routes_to_legacy(self, monkeypatch):
+        """B2-C: restructure keyword in query must use legacy path."""
+        task = _task(masked_input="rewrite this prompt for the developer agent")
+        mock_orch = MagicMock()
+        result = self._run_with_legacy_check(monkeypatch, task, mock_orch)
+        mock_orch.run.assert_called_once()
+
+    def test_normal_query_still_routes_to_modular(self, monkeypatch):
+        """Normal query with flag ON must still use the modular path."""
+        monkeypatch.setattr(_runner, "USE_MODULAR_AGENTS", True)
+
+        mock_inst = MagicMock()
+        mock_inst.orchestrate.return_value = _report()
+
+        with patch.object(_runner, "_ModularDTA", return_value=mock_inst):
+            with patch.object(_runner, "VECTOR_MEM") as mock_vm:
+                mock_vm.retrieve.return_value = ("", True)
+                _process_developer_message(_task())
+
+        mock_inst.orchestrate.assert_called_once()
+
+    def test_execution_phase_false_still_routes_to_modular(self, monkeypatch):
+        """is_execution_phase=False must NOT bypass — modular path runs."""
+        monkeypatch.setattr(_runner, "USE_MODULAR_AGENTS", True)
+        task = _task(context={"is_execution_phase": False})
+
+        mock_inst = MagicMock()
+        mock_inst.orchestrate.return_value = _report()
+
+        with patch.object(_runner, "_ModularDTA", return_value=mock_inst):
+            with patch.object(_runner, "VECTOR_MEM") as mock_vm:
+                mock_vm.retrieve.return_value = ("", True)
+                _process_developer_message(task)
+
+        mock_inst.orchestrate.assert_called_once()
+
+
+# ===========================================================================
+# 8. LLM options alignment — Decision BD-1 (Step 7)
+# ===========================================================================
+
+class TestLLMOptionsConstant:
+    """Verify _LLM_OPTIONS has the correct values in both agents."""
+
+    def test_sda_options_temperature(self):
+        assert _SDA_LLM_OPTIONS["temperature"] == 0.15
+
+    def test_sda_options_top_p(self):
+        assert _SDA_LLM_OPTIONS["top_p"] == 0.9
+
+    def test_sda_options_num_predict(self):
+        assert _SDA_LLM_OPTIONS["num_predict"] == 1024
+
+    def test_arch_options_temperature(self):
+        assert _ARCH_LLM_OPTIONS["temperature"] == 0.15
+
+    def test_arch_options_top_p(self):
+        assert _ARCH_LLM_OPTIONS["top_p"] == 0.9
+
+    def test_arch_options_num_predict(self):
+        assert _ARCH_LLM_OPTIONS["num_predict"] == 1024
+
+    def test_sda_and_arch_options_identical(self):
+        assert _SDA_LLM_OPTIONS == _ARCH_LLM_OPTIONS
+
+
+class TestSDALLMOptionsPassedToChat:
+    """Verify SoftwareDeveloperAgent passes _LLM_OPTIONS to every chat_fn call."""
+
+    def _make_sda(self):
+        calls: list[dict] = []
+
+        def recording_chat_fn(model, messages, **kwargs):
+            calls.append({"model": model, "messages": messages, "kwargs": kwargs})
+            return {"message": {"content": "test response content here"}}
+
+        sda = SoftwareDeveloperAgent(chat_fn=recording_chat_fn)
+        return sda, calls
+
+    def _make_ba(self, workflow_context="", is_workflow=False):
+        from src.agents.development_team.contracts import BArtifact
+        return BArtifact(
+            source_request     = "test request",
+            business_need      = "test need",
+            goal_snapshot      = "test goal",
+            requirements       = ("req1",),
+            scope_boundary     = (),
+            workflow_context   = workflow_context,
+            constraints        = "",
+            task_type          = "other",
+            language           = "en",
+            strategy_hint      = "direct",
+            target_role        = "Developer Agent",
+            is_execution_phase = False,
+            missing_files      = (),
+        )
+
+    def _make_td(self):
+        from src.agents.development_team.contracts import TechnicalDesign
+        return TechnicalDesign(strategy="direct")
+
+    def _make_task(self, workflow_step=""):
+        return AgentTask(
+            masked_input="test request",
+            context={"workflow_step": workflow_step},
+        )
+
+    def test_workflow_draft_passes_options(self):
+        sda, calls = self._make_sda()
+        ba = self._make_ba(workflow_context="=== SCRUM MASTER SPRINT PLANI ===\nplan\n=== END SPRINT PLANI ===")
+        task = self._make_task(workflow_step="developer")
+        sda.implement(task, ba, self._make_td(), workflow_context=ba.workflow_context)
+        assert len(calls) == 1
+        assert calls[0]["kwargs"].get("options") == _SDA_LLM_OPTIONS
+
+    def test_direct_prose_draft_passes_options(self):
+        sda, calls = self._make_sda()
+        ba = self._make_ba()
+        task = self._make_task()
+        sda.implement(task, ba, self._make_td(), codebase_context="")
+        assert len(calls) == 1
+        assert calls[0]["kwargs"].get("options") == _SDA_LLM_OPTIONS
+
+    def test_debug_draft_passes_options(self):
+        sda, calls = self._make_sda()
+        ba = self._make_ba()
+        task = self._make_task()
+        # "fix" keyword + codebase_context triggers the debug JSON path
+        import dataclasses
+        ba_debug = dataclasses.replace(ba, source_request="fix the bug in pipeline.py")
+        sda.implement(
+            task, ba_debug, self._make_td(),
+            codebase_context="=== CODEBASE CONTEXT ===\nsrc/pipeline/pipeline.py\n...",
+        )
+        assert len(calls) == 1
+        assert calls[0]["kwargs"].get("options") == _SDA_LLM_OPTIONS
+
+    def test_options_temperature_value(self):
+        sda, calls = self._make_sda()
+        sda.implement(self._make_task(), self._make_ba(), self._make_td())
+        assert calls[0]["kwargs"]["options"]["temperature"] == 0.15
+
+    def test_options_top_p_value(self):
+        sda, calls = self._make_sda()
+        sda.implement(self._make_task(), self._make_ba(), self._make_td())
+        assert calls[0]["kwargs"]["options"]["top_p"] == 0.9
+
+    def test_options_num_predict_value(self):
+        sda, calls = self._make_sda()
+        sda.implement(self._make_task(), self._make_ba(), self._make_td())
+        assert calls[0]["kwargs"]["options"]["num_predict"] == 1024
+
+
+class TestArchitectLLMOptionsPassedToChat:
+    """Verify ArchitectAgent passes _LLM_OPTIONS to _generate_design_sections."""
+
+    def test_design_sections_call_passes_options(self):
+        """When ArchitectAgent makes an LLM design call, options must be passed."""
+        from src.agents.development_team.contracts import BArtifact
+
+        calls: list[dict] = []
+
+        def recording_chat_fn(model, messages, **kwargs):
+            calls.append({"kwargs": kwargs})
+            return {"message": {"content": "## Component Design\ntest"}}
+
+        agent = ArchitectAgent(chat_fn=recording_chat_fn)
+
+        # Call _generate_design_sections directly
+        agent._generate_design_sections(
+            requirements         = ("req1",),
+            acceptance_criteria  = [],
+            workflow_context     = "",
+            goal_snapshot        = "test goal",
+            scope_boundary       = (),
+            ontology_constraints = [],
+            task_type            = "other",
+            language             = "en",
+        )
+
+        assert len(calls) == 1
+        assert calls[0]["kwargs"].get("options") == _ARCH_LLM_OPTIONS
+
+    def test_design_sections_temperature(self):
+        calls: list[dict] = []
+
+        def recording_chat_fn(model, messages, **kwargs):
+            calls.append(kwargs)
+            return {"message": {"content": "## Component Design\ntest"}}
+
+        agent = ArchitectAgent(chat_fn=recording_chat_fn)
+        agent._generate_design_sections(
+            requirements=(), acceptance_criteria=[],
+            workflow_context="", goal_snapshot="g",
+            scope_boundary=(), ontology_constraints=[],
+            task_type="other", language="en",
+        )
+        assert calls[0]["options"]["temperature"] == 0.15

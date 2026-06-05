@@ -86,6 +86,13 @@ from src.core.schemas import AgentTask
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Inference parameters — Decision BD-1
+# Aligned with legacy path (_safe_chat in pipeline/shared.py).
+# Applied to the design-section LLM call inside this agent.
+# ---------------------------------------------------------------------------
+_LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 1024}
+
 
 # ---------------------------------------------------------------------------
 # LLM system prompt for design section generation
@@ -1018,11 +1025,12 @@ class ArchitectAgent:
         )
 
         response = self.chat_fn(
-            model=self.default_model,
-            messages=[
+            model    = self.default_model,
+            messages = [
                 {"role": "system", "content": _DESIGN_SYSTEM_PROMPT},
                 {"role": "user",   "content": user_prompt},
             ],
+            options  = _LLM_OPTIONS,
         )
         raw = str((response or {}).get("message", {}).get("content", "")).strip()
         if not raw:

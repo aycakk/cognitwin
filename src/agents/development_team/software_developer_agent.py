@@ -86,6 +86,15 @@ from src.core.schemas import AgentTask
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Inference parameters — Decision BD-1
+# Aligned with legacy path (_safe_chat in pipeline/shared.py).
+# Applied to every LLM call inside this agent.
+# REDO revision calls (run_redo_loop via TesterAgent) use the bare chat_fn
+# without these options, matching the legacy REDO path behaviour.
+# ---------------------------------------------------------------------------
+_LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 1024}
+
 
 # ---------------------------------------------------------------------------
 # Structured debug output schema
@@ -438,6 +447,7 @@ class SoftwareDeveloperAgent:
                     {"role": "system", "content": system_content},
                     {"role": "user",   "content": user_prompt},
                 ],
+                options  = _LLM_OPTIONS,
             )
             draft = str((resp or {}).get("message", {}).get("content", "") or "").strip()
             if not draft or len(draft.strip()) < 15:
@@ -535,6 +545,7 @@ class SoftwareDeveloperAgent:
                         {"role": "system", "content": debug_system_prompt},
                         {"role": "user",   "content": user_prompt},
                     ],
+                    options  = _LLM_OPTIONS,
                 )
                 raw = str(
                     (response or {}).get("message", {}).get("content", "")
@@ -592,6 +603,7 @@ class SoftwareDeveloperAgent:
                     {"role": "system", "content": base_system},
                     {"role": "user",   "content": user_prompt},
                 ],
+                options  = _LLM_OPTIONS,
             )
             raw = str(
                 (response or {}).get("message", {}).get("content", "")

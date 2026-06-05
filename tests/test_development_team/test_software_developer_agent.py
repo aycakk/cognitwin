@@ -81,23 +81,23 @@ _STUB_WORKFLOW_RESPONSE = (
 )
 
 
-def _fake_prose_chat(model, messages):
+def _fake_prose_chat(model, messages, **kwargs):
     return {"message": {"content": "This is a direct technical response."}}
 
 
-def _fake_debug_chat(model, messages):
+def _fake_debug_chat(model, messages, **kwargs):
     return {"message": {"content": _STUB_DEBUG_JSON}}
 
 
-def _fake_workflow_chat(model, messages):
+def _fake_workflow_chat(model, messages, **kwargs):
     return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
 
-def _fake_empty_chat(model, messages):
+def _fake_empty_chat(model, messages, **kwargs):
     return {"message": {"content": ""}}
 
 
-def _fake_error_chat(model, messages):
+def _fake_error_chat(model, messages, **kwargs):
     raise ConnectionError("LLM unavailable")
 
 
@@ -442,7 +442,7 @@ class TestDirectDraftGeneration:
     def test_turkish_path_uses_base_system(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "teknik cevap"}}
 
@@ -455,7 +455,7 @@ class TestDirectDraftGeneration:
     def test_english_path_uses_base_system(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "technical response"}}
 
@@ -468,7 +468,7 @@ class TestDirectDraftGeneration:
     def test_design_ref_injected_when_has_design_sections(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "ok"}}
 
@@ -487,7 +487,7 @@ class TestDirectDraftGeneration:
     def test_design_ref_absent_when_no_design_sections(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "ok"}}
 
@@ -558,7 +558,7 @@ class TestWorkflowDraftGeneration:
     def test_scope_block_injected_when_scope_boundary_nonempty(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -573,7 +573,7 @@ class TestWorkflowDraftGeneration:
     def test_scope_block_absent_when_empty_scope(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -587,7 +587,7 @@ class TestWorkflowDraftGeneration:
     def test_specialist_block_appended_to_system(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -602,7 +602,7 @@ class TestWorkflowDraftGeneration:
     def test_no_specialist_block_when_empty(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -616,7 +616,7 @@ class TestWorkflowDraftGeneration:
     def test_workflow_context_in_user_prompt(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -628,7 +628,7 @@ class TestWorkflowDraftGeneration:
     def test_source_request_in_user_prompt(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -654,7 +654,7 @@ class TestWorkflowDraftGeneration:
         assert has_fallback is True
 
     def test_short_response_treated_as_fallback(self):
-        def short_chat(model, messages):
+        def short_chat(model, messages, **kwargs):
             return {"message": {"content": "ok"}}   # < 15 chars
 
         sda = SoftwareDeveloperAgent(chat_fn=short_chat)
@@ -673,7 +673,7 @@ class TestTechnicalDesignConsumption:
     def test_custom_system_prompt_used_in_prose_path(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "response"}}
 
@@ -686,7 +686,7 @@ class TestTechnicalDesignConsumption:
     def test_codebase_fallback_used_when_system_prompt_empty(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "response"}}
 
@@ -701,7 +701,7 @@ class TestTechnicalDesignConsumption:
     def test_specialist_block_reaches_workflow_system_content(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": _STUB_WORKFLOW_RESPONSE}}
 
@@ -721,7 +721,7 @@ class TestTechnicalDesignConsumption:
     def test_has_design_sections_false_no_design_ref(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "ok"}}
 
@@ -734,7 +734,7 @@ class TestTechnicalDesignConsumption:
     def test_both_design_sections_included(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "ok"}}
 
@@ -752,7 +752,7 @@ class TestTechnicalDesignConsumption:
     def test_only_component_design_included_when_api_empty(self):
         captured = []
 
-        def cap_chat(model, messages):
+        def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
             return {"message": {"content": "ok"}}
 
@@ -788,7 +788,7 @@ class TestImplementGuards:
     def test_execution_phase_raises_before_llm_call(self):
         called = []
 
-        def tracking_chat(model, messages):
+        def tracking_chat(model, messages, **kwargs):
             called.append(messages)
             return {"message": {"content": "response"}}
 
@@ -801,7 +801,7 @@ class TestImplementGuards:
     def test_rules_strategy_raises_before_llm_call(self):
         called = []
 
-        def tracking_chat(model, messages):
+        def tracking_chat(model, messages, **kwargs):
             called.append(messages)
             return {"message": {"content": "response"}}
 

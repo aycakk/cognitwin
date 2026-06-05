@@ -81,19 +81,19 @@ Alternatives: Server-side sessions (require shared session store)
 """
 
 
-def _fake_design_chat(model, messages):
+def _fake_design_chat(model, messages, **kwargs):
     return {"message": {"content": _STUB_DESIGN_RESPONSE}}
 
 
-def _fake_generic_chat(model, messages):
+def _fake_generic_chat(model, messages, **kwargs):
     return {"message": {"content": "Generic LLM response."}}
 
 
-def _fake_empty_chat(model, messages):
+def _fake_empty_chat(model, messages, **kwargs):
     return {"message": {"content": ""}}
 
 
-def _fake_error_chat(model, messages):
+def _fake_error_chat(model, messages, **kwargs):
     raise ConnectionError("LLM unavailable")
 
 
@@ -769,7 +769,7 @@ class TestDesignIntegration:
 
     def test_rules_strategy_skips_design_call(self):
         called = []
-        def tracking_chat(model, messages):
+        def tracking_chat(model, messages, **kwargs):
             called.append(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=tracking_chat)
@@ -780,7 +780,7 @@ class TestDesignIntegration:
 
     def test_execution_phase_skips_design_call(self):
         called = []
-        def tracking_chat(model, messages):
+        def tracking_chat(model, messages, **kwargs):
             called.append(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=tracking_chat)
@@ -807,7 +807,7 @@ class TestDesignIntegration:
 
     def test_scope_boundary_in_design_prompt(self):
         prompted = []
-        def capturing_chat(model, messages):
+        def capturing_chat(model, messages, **kwargs):
             prompted.extend(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=capturing_chat)
@@ -820,7 +820,7 @@ class TestDesignIntegration:
 
     def test_acceptance_criteria_in_design_prompt(self):
         prompted = []
-        def capturing_chat(model, messages):
+        def capturing_chat(model, messages, **kwargs):
             prompted.extend(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=capturing_chat)
