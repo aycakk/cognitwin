@@ -530,7 +530,11 @@ def run_sprint(
             dev_task = AgentTask(
                 role=AgentRole.DEVELOPER,
                 masked_input=dev_query,
-                metadata={"strategy": "auto"},
+                metadata={
+                    "strategy": "auto",
+                    "event_callback":  event_callback,
+                    "source_story_id": story_id,
+                },
                 context={
                     "acceptance_criteria": story.get("acceptance_criteria", []) if story else [],
                     "source_story_id":     story_id,

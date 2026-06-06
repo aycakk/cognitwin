@@ -209,6 +209,7 @@ class DevelopmentTeamAgent:
         is_vector_empty:     bool           = True,
         acceptance_criteria: list[str] | None = None,
         agent_role:          str            = "DevelopmentTeamAgent",
+        event_callback:      Any            = None,
     ) -> ValidationReport:
         """
         Run the full BA → Arch → SDA → Tester pipeline and return a
@@ -251,6 +252,16 @@ class DevelopmentTeamAgent:
             task_ctx            = task.context or {}
             acceptance_criteria = list(task_ctx.get("acceptance_criteria") or [])
 
+        # ── Event helper (no-op when event_callback is None) ─────────────────
+        _tid = (task.metadata or {}).get("source_story_id")
+
+        def _emit(agent: str, etype: str, msg: str) -> None:
+            if event_callback is not None:
+                try:
+                    event_callback(agent, etype, msg, _tid)
+                except Exception:
+                    pass
+
         # ── Combined codebase context (infrastructure-owned) ─────────────────
         # sprint_context is also infrastructure (SprintStateStore).
         # Combine once here so downstream agents and TesterAgent receive a
@@ -259,15 +270,19 @@ class DevelopmentTeamAgent:
         combined_codebase: str = "\n\n".join(filter(None, [codebase_context, sprint_context]))
 
         # ── Step 1: BA Analysis (deterministic, no LLM) ─────────────────────
+        _emit("ba", "action", "BA Analysis başlıyor — iş ihtiyacı ve kapsam belirleniyor")
         ba_artifact: BArtifact = self._ba_agent.analyze(task)
+        _emit("ba", "thought", f"İş ihtiyacı: {ba_artifact.business_need[:100]}")
 
         # ── Step 2: Architect Design ─────────────────────────────────────────
         # acceptance_criteria from PO is contributed here AND to TestCase.
+        _emit("arch", "action", "Teknik tasarım hazırlanıyor — strateji ve mimari kararlar")
         technical_design: TechnicalDesign = self._arch_agent.design(
             task,
             ba_artifact,
             acceptance_criteria,
         )
+        _emit("arch", "thought", f"Strateji: {technical_design.strategy} — mimari tasarım tamamlandı")
 
         # ── Step 3: SoftwareDeveloper Implementation ─────────────────────────
         # TC-1 resolution: workflow_context is read EXCLUSIVELY from
@@ -314,11 +329,15 @@ class DevelopmentTeamAgent:
         # run_redo_loop() is called inside TesterAgent.test().
         # orchestrate() never calls run_redo_loop() or evaluate_all_gates()
         # directly — those are TesterAgent's responsibilities.
+        _emit("test", "action", "Doğrulama başlıyor — kalite kapıları ve AC kontrolü")
         validation_report: ValidationReport = self._tester_agent.test(
             test_case,
             ba_artifact      = ba_artifact,
             technical_design = technical_design,
         )
+        _status = validation_report.status
+        _gates  = ", ".join(validation_report.final_result.active_gates) if validation_report.final_result.active_gates else "—"
+        _emit("test", "thought", f"Validasyon: {_status.upper()} — kapılar: {_gates}")
 
         return validation_report
 

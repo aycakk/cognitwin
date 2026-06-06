@@ -984,6 +984,7 @@ def _process_developer_message_v2(task: AgentTask) -> AgentResponse:
             # "DeveloperAgent" preserves the GATE_POLICY lookup used by the
             # old path.
             agent_role          = AgentRole.DEVELOPER.value,
+            event_callback      = (task.metadata or {}).get("event_callback"),
         )
     except Exception:
         logger.exception("_process_developer_message_v2: orchestrate() failed")

@@ -525,6 +525,15 @@ async def start_sprint(req: SprintStartRequest, request: Request):
                     detail="Access denied: you do not own this project.",
                 )
 
+    # Discovery approval gate: sprint cannot start without approved backlog.
+    if project_id:
+        from src.services.api import product_backlog_store as _pbs  # noqa: PLC0415
+        if not _pbs.is_approved(project_id):
+            raise HTTPException(
+                status_code=400,
+                detail="Discovery must be approved before starting a sprint.",
+            )
+
     # Selection-driven planning: derive goal from selected backlog items if absent.
     if selected_ids and project_id:
         from src.services.api import product_backlog_store  # noqa: PLC0415
