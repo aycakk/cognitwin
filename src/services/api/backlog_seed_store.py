@@ -27,6 +27,7 @@ def register(job_id: str, project_id: str) -> dict:
         "project_id": project_id,
         "status":     "running",
         "events":     [],
+        "epics":      [],
         "items":      [],
         "started_at": _now(),
     }

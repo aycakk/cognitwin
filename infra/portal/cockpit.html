@@ -2434,39 +2434,67 @@ function _renderDiscoveryPreview(projectId, data) {
 
 // Open Discovery view loaded from persisted data (not from live polling)
 async function openDiscoveryPersisted(projectId) {
+  // Reset Discovery view state before opening
+  _resetDiscoveryView(projectId);
+  showView('discovery');
+
   try {
     const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/discovery`, { headers: userHeader() });
-    if (!r.ok) { alert('Discovery artifacts not found. Run Generate Backlog first.'); return; }
-    const data = await r.json();
+    const data = r.ok ? await r.json() : null;
+    const needs = (data && data.stakeholder_needs) || [];
+    const stories = (data && data.stories) || [];
 
-    // Prepare Discovery view header
     const discGoal = document.getElementById('discGoalText');
-    if (discGoal) discGoal.textContent = (data.goal || '—').slice(0, 120);
+    if (discGoal) discGoal.textContent = (data?.goal || '—').slice(0, 120);
 
-    // Clear event stream (no live polling — persisted view)
     const stream = document.getElementById('discStream');
-    if (stream) {
-      stream.innerHTML = `<div style="padding:4px 0;color:var(--text-faint);font-style:italic;font-size:11px;">Loaded from persisted Discovery artifacts.</div>`;
+
+    if (!needs.length && !stories.length) {
+      // No discovery yet — show prompt
+      if (stream) stream.innerHTML = `<div style="padding:8px 0;color:var(--text-faint);font-size:11px;">No Discovery artifacts found.<br>Click <b>↻ Regenerate</b> to run Discovery for this project.</div>`;
+      const needsList = document.getElementById('discNeedsList');
+      if (needsList) needsList.innerHTML = `<div style="color:var(--text-faint);font-size:12px;font-style:italic;">Discovery has not been run yet.</div>`;
+      return;
     }
 
-    // Render needs + stories from persistent store
-    _showDiscoveryNeeds(data.stakeholder_needs || []);
-    _renderPersistedStories(data.stories || []);
+    if (stream) stream.innerHTML = `<div style="padding:4px 0;color:var(--text-faint);font-style:italic;font-size:11px;">Loaded from persisted Discovery artifacts.</div>`;
 
-    // Show approve button state
+    _showDiscoveryNeeds(needs);
+    _renderPersistedStories(stories);
+
     const artifacts = document.getElementById('discArtifacts');
-    if (artifacts && (data.stakeholder_needs || []).length) artifacts.style.display = '';
+    if (artifacts && needs.length) artifacts.style.display = '';
     const approveBtn = document.getElementById('btnApproveDiscovery');
-    if (approveBtn && data.status === 'approved') {
-      approveBtn.textContent = '✓ Discovery Approved';
-      approveBtn.disabled = true;
-      approveBtn.style.opacity = '0.6';
+    if (approveBtn) {
+      if (data.status === 'approved') {
+        approveBtn.textContent = '✓ Discovery Approved';
+        approveBtn.disabled = true;
+        approveBtn.style.opacity = '0.6';
+      } else {
+        approveBtn.textContent = 'Approve Discovery →';
+        approveBtn.disabled = false;
+        approveBtn.style.opacity = '1';
+      }
     }
-
-    showView('discovery');
-  } catch (e) {
-    alert('Could not load Discovery artifacts.');
+  } catch (_) {
+    const stream = document.getElementById('discStream');
+    if (stream) stream.innerHTML = `<div style="color:var(--danger);font-size:11px;">Could not load Discovery artifacts.</div>`;
   }
+}
+
+function _resetDiscoveryView(projectId) {
+  // Reset all sections to initial state before loading/polling
+  const needsList = document.getElementById('discNeedsList');
+  if (needsList) needsList.innerHTML = `<div style="color:var(--text-faint);font-size:12px;font-style:italic;">Analysing…</div>`;
+  const storiesSection = document.getElementById('discStoriesSection');
+  if (storiesSection) storiesSection.style.display = 'none';
+  const artifacts = document.getElementById('discArtifacts');
+  if (artifacts) artifacts.style.display = 'none';
+  const stream = document.getElementById('discStream');
+  if (stream) stream.innerHTML = '';
+  // Reset approve button
+  const approveBtn = document.getElementById('btnApproveDiscovery');
+  if (approveBtn) { approveBtn.textContent = 'Approve Discovery →'; approveBtn.disabled = false; approveBtn.style.opacity = '1'; }
 }
 
 function _renderPersistedStories(stories) {
@@ -2769,15 +2797,12 @@ async function seedBacklog(projectId, force) {
     const jobId = d.job_id;
     if (!jobId) { await loadBacklog(projectId); return; }
 
-    // Prepare Discovery view
+    // Prepare Discovery view — full reset then set goal
+    _resetDiscoveryView(projectId);
     const project = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {headers:userHeader()}).then(r=>r.ok?r.json():null).catch(()=>null);
     const goalText = project?.project_goal || project?.goal || '—';
     const discGoal = document.getElementById('discGoalText');
     if (discGoal) discGoal.textContent = goalText.slice(0, 120);
-    const discStream = document.getElementById('discStream');
-    if (discStream) discStream.innerHTML = '';
-    const discArtifacts = document.getElementById('discArtifacts');
-    if (discArtifacts) discArtifacts.style.display = 'none';
 
     showView('discovery');
     pollDiscovery(projectId, jobId, 0);
