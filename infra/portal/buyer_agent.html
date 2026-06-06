@@ -630,7 +630,7 @@
       <div class="brand-block">
         <div class="brand-logo">🛍️</div>
         <div>
-          <div class="brand-name">Buyer Workspace</div>
+          <div class="brand-name">Buyer Çalışma Alanı</div>
           <div class="brand-sub">CogniTwin Fashion Buyer Agent</div>
         </div>
       </div>
@@ -638,21 +638,21 @@
       <nav class="sidebar-nav" id="sidebar-nav">
         <button class="nav-item active" data-section="dashboard">
           <span class="nav-icon">◫</span>
-          <span>Dashboard</span>
+          <span>Panel</span>
         </button>
         <button class="nav-item" data-section="analysis">
           <span class="nav-icon">✎</span>
-          <span>New Analysis</span>
+          <span>Yeni Analiz</span>
         </button>
         <button class="nav-item" data-section="activity">
           <span class="nav-icon">↺</span>
-          <span>Activity</span>
+          <span>Geçmiş</span>
         </button>
       </nav>
 
       <div class="workspace-note">
-        <strong>Current flow</strong>
-        This UI talks to the existing OpenAI-compatible buyer model. No new buyer endpoint is required for v1.
+        <strong>Mevcut akış</strong>
+        Bu arayüz mevcut OpenAI uyumlu buyer modeline bağlanır. İlk sürüm için yeni bir buyer endpoint'i gerekmez.
       </div>
 
       <div class="nav-spacer"></div>
@@ -660,8 +660,8 @@
       <div class="profile-block">
         <div class="avatar">BA</div>
         <div>
-          <div class="profile-name">Buyer Analyst</div>
-          <a class="profile-link" href="/index.html">Back to workspace chooser</a>
+          <div class="profile-name">Buyer Analisti</div>
+          <a class="profile-link" href="/index.html">Çalışma alanı seçimine dön</a>
         </div>
       </div>
     </aside>
@@ -669,64 +669,64 @@
     <main class="main" id="main" data-section="dashboard">
       <header class="main-header">
         <div>
-          <div class="page-title" id="page-title">Buyer Dashboard</div>
-          <div class="header-sub">Season-aware assortment planning, supplier RFQ prompts, and token-budget visibility.</div>
+          <div class="page-title" id="page-title">Buyer Paneli</div>
+          <div class="header-sub">Sezona duyarlı ürün dağılımı planlama, tedarikçi RFQ soruları ve token bütçesi görünürlüğü.</div>
         </div>
         <div class="header-spacer"></div>
         <div class="chips">
           <div class="chip ok"><span class="dot"></span><span>Model `cognitwin-buyer`</span></div>
           <div class="chip info"><span class="dot"></span><span>`/v1/chat/completions`</span></div>
-          <div class="chip warn"><span class="dot"></span><span id="sessionChip">Session ready</span></div>
+          <div class="chip warn"><span class="dot"></span><span id="sessionChip">Oturum hazır</span></div>
         </div>
       </header>
 
       <section data-when="dashboard">
         <div class="summary-cards">
           <div class="summary-card">
-            <div class="label">Focus Category</div>
+            <div class="label">Odak Kategorisi</div>
             <div class="big" id="sumCategory">—</div>
-            <div class="sub" id="sumCategorySub">Run an analysis to capture the current buying focus.</div>
+            <div class="sub" id="sumCategorySub">Mevcut buying odağını görmek için bir analiz çalıştırın.</div>
           </div>
           <div class="summary-card">
-            <div class="label">Season</div>
+            <div class="label">Sezon</div>
             <div class="big" id="sumSeason">—</div>
-            <div class="sub" id="sumSeasonSub">The buyer parser extracts season directly from the model answer.</div>
+            <div class="sub" id="sumSeasonSub">Buyer parser sezon bilgisini model yanıtından doğrudan çıkarır.</div>
           </div>
           <div class="summary-card">
-            <div class="label">Remaining Budget</div>
+            <div class="label">Kalan Bütçe</div>
             <div class="big" id="sumBudget">—</div>
-            <div class="sub" id="sumBudgetSub">Budget totals come from the buyer token block in the backend response.</div>
+            <div class="sub" id="sumBudgetSub">Bütçe toplamları backend yanıtındaki buyer token bloğundan gelir.</div>
           </div>
         </div>
 
         <div class="hero-card">
           <div>
-            <div class="hero-title">Generate a buying brief in the same portal language.</div>
-            <div class="hero-sub">Use this workspace to turn a free-text buying request into a structured summary with demand signals, purchase direction, assortment mix, supplier RFQ questions, risk level, and token usage.</div>
+            <div class="hero-title">Buying brief'inizi portal diliyle yapılandırılmış analize dönüştürün.</div>
+            <div class="hero-sub">Bu çalışma alanı, serbest metinli bir buying isteğini talep sinyalleri, satın alma yönü, ürün dağılımı, tedarikçi RFQ soruları, risk seviyesi ve token kullanımı içeren düzenli bir özete çevirir.</div>
           </div>
-          <button class="hero-cta" id="heroStartBtn">Start New Analysis</button>
+          <button class="hero-cta" id="heroStartBtn">Yeni Analiz Başlat</button>
         </div>
 
         <div class="metric-grid">
           <article class="metric-card">
-            <div class="label">Purchase Recommendation</div>
-            <div class="value" id="dashRecommendationTitle">Awaiting analysis</div>
-            <div class="detail" id="dashRecommendationBody">The latest recommendation summary appears here after the buyer model responds.</div>
+            <div class="label">Satın Alma Önerisi</div>
+            <div class="value" id="dashRecommendationTitle">Analiz bekleniyor</div>
+            <div class="detail" id="dashRecommendationBody">Buyer model yanıt verdikten sonra son öneri özeti burada görünür.</div>
           </article>
           <article class="metric-card">
-            <div class="label">Risk Snapshot</div>
-            <div class="value" id="dashRiskTitle">Unknown</div>
-            <div class="detail" id="dashRiskBody">Risk level and reason are extracted from the `Risk Level` block.</div>
+            <div class="label">Risk Özeti</div>
+            <div class="value" id="dashRiskTitle">Bilinmiyor</div>
+            <div class="detail" id="dashRiskBody">Risk seviyesi ve gerekçesi `Risk Level` bloğundan çıkarılır.</div>
           </article>
           <article class="metric-card">
-            <div class="label">Quantity Range</div>
+            <div class="label">Adet Aralığı</div>
             <div class="value" id="dashQtyTitle">—</div>
-            <div class="detail" id="dashQtyBody">Suggested initial order range will be shown as soon as a response is parsed.</div>
+            <div class="detail" id="dashQtyBody">Yanıt parse edildiği anda önerilen ilk sipariş aralığı burada gösterilir.</div>
           </article>
           <article class="metric-card">
-            <div class="label">RFQ Readiness</div>
-            <div class="value" id="dashRfqTitle">0 supplier questions</div>
-            <div class="detail" id="dashRfqBody">Supplier-facing RFQ prompts stay visible so the team can move into sourcing quickly.</div>
+            <div class="label">RFQ Hazırlığı</div>
+            <div class="value" id="dashRfqTitle">0 tedarikçi sorusu</div>
+            <div class="detail" id="dashRfqBody">Tedarikçiye yöneltilecek RFQ soruları görünür kalır, böylece ekip sourcing aşamasına hızlı geçebilir.</div>
           </article>
         </div>
       </section>
@@ -735,47 +735,47 @@
         <div class="split-grid">
           <div>
             <div class="panel">
-              <h2>Buyer Brief</h2>
+              <h2>Buyer Girdisi</h2>
               <div class="analysis-form">
-                <div class="mode-helper">Describe season, category, budget signal, brand position, or supplier concern. The UI will send your text to the existing buyer model and structure the response locally.</div>
-                <textarea id="buyerPrompt" placeholder="Example: Plan a spring outerwear buy for a mid-market womenswear brand with a cautious budget and a need for faster supplier turnaround."></textarea>
+                <div class="mode-helper">Sezonu, kategoriyi, bütçe sinyalini, marka konumunu veya tedarikçiyle ilgili bir endişeyi yazın. Arayüz bu metni mevcut buyer modeline gönderir ve yanıtı yerel olarak yapılandırır.</div>
+                <textarea id="buyerPrompt" placeholder="Örnek: Orta segment bir kadın giyim markası için, temkinli bütçeyle ve daha hızlı tedarikçi dönüşüne ihtiyaç duyan bir ilkbahar outerwear alımı planla."></textarea>
                 <div class="quick-list" id="quickList"></div>
                 <div class="form-actions">
-                  <button class="send-btn" id="sendBtn">Run Buyer Analysis</button>
-                  <button class="ghost-btn" id="clearBtn">Clear Prompt</button>
+                  <button class="send-btn" id="sendBtn">Buyer Analizi Çalıştır</button>
+                  <button class="ghost-btn" id="clearBtn">Metni Temizle</button>
                 </div>
                 <div class="status-line" id="statusLine"></div>
               </div>
             </div>
 
             <div class="panel">
-              <h2>Structured Output</h2>
+              <h2>Yapılandırılmış Çıktı</h2>
               <div class="metric-grid">
                 <article class="metric-card">
-                  <div class="label">Input Focus</div>
+                  <div class="label">Girdi Odağı</div>
                   <div class="value" id="focusValue">—</div>
-                  <div class="detail" id="focusDetail">Focus category is extracted from the summary bullets.</div>
+                  <div class="detail" id="focusDetail">Odak kategorisi özet maddelerinden çıkarılır.</div>
                 </article>
                 <article class="metric-card">
-                  <div class="label">Season</div>
+                  <div class="label">Sezon</div>
                   <div class="value" id="seasonValue">—</div>
-                  <div class="detail" id="seasonDetail">Season appears here after parsing the buyer response.</div>
+                  <div class="detail" id="seasonDetail">Buyer yanıtı parse edildikten sonra sezon burada görünür.</div>
                 </article>
                 <article class="metric-card">
-                  <div class="label">Trend / Demand Signal</div>
-                  <div class="detail" id="trendSignal">No signal parsed yet.</div>
+                  <div class="label">Trend / Talep Sinyali</div>
+                  <div class="detail" id="trendSignal">Henüz bir sinyal parse edilmedi.</div>
                 </article>
                 <article class="metric-card">
-                  <div class="label">Purchase Recommendation</div>
-                  <div class="detail" id="purchaseRecommendation">No recommendation parsed yet.</div>
+                  <div class="label">Satın Alma Önerisi</div>
+                  <div class="detail" id="purchaseRecommendation">Henüz bir öneri parse edilmedi.</div>
                 </article>
                 <article class="metric-card">
-                  <div class="label">Suggested Quantity Range</div>
-                  <div class="detail" id="quantityRange">No quantity range parsed yet.</div>
+                  <div class="label">Önerilen Adet Aralığı</div>
+                  <div class="detail" id="quantityRange">Henüz bir adet aralığı parse edilmedi.</div>
                 </article>
                 <article class="metric-card">
-                  <div class="label">Assortment Mix</div>
-                  <div class="detail" id="assortmentMix">No assortment mix parsed yet.</div>
+                  <div class="label">Ürün Dağılımı</div>
+                  <div class="detail" id="assortmentMix">Henüz bir ürün dağılımı parse edilmedi.</div>
                 </article>
               </div>
             </div>
@@ -783,33 +783,33 @@
 
           <div>
             <div class="panel">
-              <h2>Supplier RFQ Questions</h2>
+              <h2>Tedarikçi RFQ Soruları</h2>
               <ul class="rfq-list" id="rfqQuestions">
-                <li class="empty-note">No RFQ questions yet.</li>
+                <li class="empty-note">Henüz RFQ sorusu yok.</li>
               </ul>
             </div>
 
             <div class="panel">
-              <h2>Risk Level</h2>
-              <div class="risk-banner unknown" id="riskBanner">Unknown</div>
-              <div class="panel-note" id="riskReason" style="margin-top:0.7rem;">No risk reason parsed yet.</div>
+              <h2>Risk Seviyesi</h2>
+              <div class="risk-banner unknown" id="riskBanner">Bilinmiyor</div>
+              <div class="panel-note" id="riskReason" style="margin-top:0.7rem;">Henüz risk gerekçesi parse edilmedi.</div>
             </div>
 
             <div class="panel">
-              <h2>Token Usage</h2>
+              <h2>Token Kullanımı</h2>
               <div class="budget-bar"><div class="budget-fill" id="budgetFill"></div></div>
-              <div class="panel-note" id="budgetSummary">Budget data appears after the first successful buyer response.</div>
+              <div class="panel-note" id="budgetSummary">Bütçe verisi ilk başarılı buyer yanıtından sonra görünür.</div>
               <ul class="token-list" id="tokenUsage">
-                <li><strong>Budget</strong><span>—</span></li>
-                <li><strong>Used this request</strong><span>—</span></li>
-                <li><strong>Total used</strong><span>—</span></li>
-                <li><strong>Remaining</strong><span>—</span></li>
+                <li><strong>Bütçe</strong><span>—</span></li>
+                <li><strong>Bu istekte kullanılan</strong><span>—</span></li>
+                <li><strong>Toplam kullanılan</strong><span>—</span></li>
+                <li><strong>Kalan</strong><span>—</span></li>
               </ul>
             </div>
 
             <div class="panel">
-              <h2>Raw Model Answer</h2>
-              <div class="answer-box" id="rawAnswerPreview">Run the buyer model to populate the raw answer.</div>
+              <h2>Ham Model Yanıtı</h2>
+              <div class="answer-box" id="rawAnswerPreview">Ham yanıtı görmek için buyer modelini çalıştırın.</div>
             </div>
           </div>
         </div>
@@ -817,10 +817,10 @@
 
       <section data-when="activity">
         <div class="panel">
-          <h2>Recent Activity</h2>
-          <div class="panel-note" style="margin-bottom:0.8rem;">Activity is stored locally in this browser so refreshes do not erase the latest buyer analyses.</div>
+          <h2>Son Etkinlikler</h2>
+          <div class="panel-note" style="margin-bottom:0.8rem;">Etkinlikler bu tarayıcıda yerel olarak saklanır; böylece sayfa yenilendiğinde son buyer analizleri kaybolmaz.</div>
           <div class="activity-list" id="activityList">
-            <div class="empty-note">No local buyer activity yet.</div>
+            <div class="empty-note">Henüz yerel buyer etkinliği yok.</div>
           </div>
         </div>
       </section>
@@ -828,28 +828,28 @@
 
     <aside class="right-rail">
       <div class="panel">
-        <h2>Latest Analysis</h2>
-        <div class="parse-state" id="parseState">Waiting for a buyer response</div>
-        <div class="panel-note" id="latestPrompt" style="margin-top:0.75rem;">Your latest buyer brief will be shown here.</div>
+        <h2>Son Analiz</h2>
+        <div class="parse-state" id="parseState">Buyer yanıtı bekleniyor</div>
+        <div class="panel-note" id="latestPrompt" style="margin-top:0.75rem;">Son buyer brief'iniz burada gösterilir.</div>
       </div>
 
       <div class="panel">
-        <h2>Highlights</h2>
+        <h2>Öne Çıkanlar</h2>
         <ul class="insight-list" id="highlightsList">
-          <li class="empty-note">Run a prompt to surface buyer highlights.</li>
+          <li class="empty-note">Buyer öne çıkanlarını görmek için bir prompt çalıştırın.</li>
         </ul>
       </div>
 
       <div class="panel">
-        <h2>Session Budget</h2>
-        <div class="panel-note">Buyer token usage is tracked per session. This page keeps a stable local session id so repeated analyses show budget changes over time.</div>
-        <div class="answer-box" id="sessionInfoBox" style="margin-top:0.8rem;">Session initializing…</div>
+        <h2>Oturum Bütçesi</h2>
+        <div class="panel-note">Buyer token kullanımı oturum bazında izlenir. Bu sayfa sabit bir yerel session id tuttuğu için tekrar eden analizlerde bütçe değişimi görülebilir.</div>
+        <div class="answer-box" id="sessionInfoBox" style="margin-top:0.8rem;">Oturum başlatılıyor…</div>
       </div>
 
       <div class="panel">
-        <h2>Recent Items</h2>
+        <h2>Son Kayıtlar</h2>
         <div class="activity-list" id="recentItems">
-          <div class="empty-note">Recent buyer results will appear here.</div>
+          <div class="empty-note">Son buyer sonuçları burada görünür.</div>
         </div>
       </div>
     </aside>
@@ -872,16 +872,16 @@
     };
 
     const SECTION_TITLES = {
-      dashboard: 'Buyer Dashboard',
-      analysis: 'New Buyer Analysis',
-      activity: 'Buyer Activity',
+      dashboard: 'Buyer Paneli',
+      analysis: 'Yeni Alım Analizi',
+      activity: 'Analiz Geçmişi',
     };
 
     const QUICK_PROMPTS = [
-      'Plan a summer denim buy for a casual brand with a moderate budget and fast repeat opportunity.',
-      'Create a fall outerwear recommendation for womenswear with cautious supplier lead times.',
-      'Suggest an accessory buy for a trend-forward capsule with controlled test quantities.',
-      'Review a winter knitwear request where vendor MOQ and delivery reliability are the main risks.'
+      'Orta bütçeli ve hızlı tekrar fırsatı olan casual bir marka için yaz sezonu denim alımı planla.',
+      'Tedbirli tedarik süresiyle kadın giyim için sonbahar outerwear önerisi oluştur.',
+      'Trend odaklı bir kapsül koleksiyon için kontrollü adetlerle aksesuar alım önerisi ver.',
+      'MOQ ve teslimat güvenilirliğinin ana risk olduğu bir kış triko talebini değerlendir.'
     ];
 
     const SECTION_ORDER = ['Trend / Demand Signal', 'Purchase Recommendation', 'Suggested Quantity Range', 'Assortment Mix', 'Vendor RFQ Questions', 'Risk Level', 'Token Usage'];
@@ -911,7 +911,7 @@
       }
       STATE.sessionId = sessionId;
       el('sessionChip').textContent = sessionId;
-      el('sessionInfoBox').textContent = 'Session ID: ' + sessionId + '\nModel: ' + BUYER_MODEL + '\nAuth role: agile token';
+      el('sessionInfoBox').textContent = 'Oturum ID: ' + sessionId + '\nModel: ' + BUYER_MODEL + '\nYetki rolü: agile token';
     }
 
     function loadHistory() {
@@ -931,7 +931,7 @@
     function applySection(section) {
       STATE.section = section;
       el('main').dataset.section = section;
-      el('page-title').textContent = SECTION_TITLES[section] || 'Buyer Dashboard';
+      el('page-title').textContent = SECTION_TITLES[section] || 'Buyer Paneli';
       document.querySelectorAll('#sidebar-nav .nav-item').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.section === section);
       });
@@ -1012,7 +1012,7 @@
 
       const riskLevelLine = parsed.riskLines.find(line => /^seviye:/i.test(line) || /^level:/i.test(line)) || '';
       const riskReasonLine = parsed.riskLines.find(line => /^gerekçe:/i.test(line) || /^reason:/i.test(line)) || '';
-      parsed.riskLevel = (riskLevelLine.split(':')[1] || '').trim() || 'Unknown';
+      parsed.riskLevel = (riskLevelLine.split(':')[1] || '').trim() || 'Bilinmiyor';
       parsed.riskReason = (riskReasonLine.split(':')[1] || '').trim() || parsed.riskLines.join(' ');
 
       const hasStructuredData =
@@ -1054,37 +1054,37 @@
       const parseState = el('parseState');
       const rawPreview = el('rawAnswerPreview');
       const latestPrompt = el('latestPrompt');
-      rawPreview.textContent = rawAnswer || '(no answer)';
-      latestPrompt.textContent = promptText || 'No prompt captured.';
+      rawPreview.textContent = rawAnswer || '(yanıt yok)';
+      latestPrompt.textContent = promptText || 'Henüz prompt kaydı yok.';
 
       if (!parsedResult.ok) {
-        parseState.textContent = 'Fallback view: raw buyer answer';
+        parseState.textContent = 'Yedek görünüm: ham buyer yanıtı';
         parseState.className = 'parse-state warn';
         el('focusValue').textContent = '—';
         el('seasonValue').textContent = '—';
-        setDetail('trendSignal', [], 'Structured parsing failed; showing raw answer only.');
-        setDetail('purchaseRecommendation', [], 'Structured parsing failed; showing raw answer only.');
-        setDetail('quantityRange', [], 'Structured parsing failed; showing raw answer only.');
-        setDetail('assortmentMix', [], 'Structured parsing failed; showing raw answer only.');
-        renderList('rfqQuestions', [], 'No RFQ questions parsed.');
+        setDetail('trendSignal', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
+        setDetail('purchaseRecommendation', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
+        setDetail('quantityRange', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
+        setDetail('assortmentMix', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
+        renderList('rfqQuestions', [], 'RFQ sorusu parse edilemedi.');
         renderTokenUsage({});
-        renderRisk('Unknown', 'Unable to parse the risk block from the current answer.');
+        renderRisk('Bilinmiyor', 'Mevcut yanıt içindeki risk bloğu parse edilemedi.');
         renderHighlights([]);
         clearDashboard();
         return;
       }
 
       const data = parsedResult.data;
-      parseState.textContent = 'Structured buyer blocks parsed';
+      parseState.textContent = 'Buyer blokları başarıyla parse edildi';
       parseState.className = 'parse-state';
       el('focusValue').textContent = data.inputFocus || '—';
       el('seasonValue').textContent = data.season || '—';
-      setDetail('trendSignal', data.trendSignal, 'No trend signal parsed.');
-      setDetail('purchaseRecommendation', data.purchaseRecommendation, 'No recommendation parsed.');
-      setDetail('quantityRange', data.quantityRange, 'No quantity range parsed.');
-      setDetail('assortmentMix', data.assortmentMix, 'No assortment mix parsed.');
-      renderList('rfqQuestions', data.vendorRfqQuestions, 'No RFQ questions parsed.');
-      renderRisk(data.riskLevel, data.riskReason || 'No risk reason parsed.');
+      setDetail('trendSignal', data.trendSignal, 'Trend sinyali parse edilemedi.');
+      setDetail('purchaseRecommendation', data.purchaseRecommendation, 'Öneri parse edilemedi.');
+      setDetail('quantityRange', data.quantityRange, 'Adet aralığı parse edilemedi.');
+      setDetail('assortmentMix', data.assortmentMix, 'Ürün dağılımı parse edilemedi.');
+      renderList('rfqQuestions', data.vendorRfqQuestions, 'RFQ sorusu parse edilemedi.');
+      renderRisk(data.riskLevel, data.riskReason || 'Risk gerekçesi parse edilemedi.');
       renderTokenUsage(data.tokenUsage || {});
       renderHighlights([]
         .concat(data.trendSignal.slice(0, 2))
@@ -1097,54 +1097,54 @@
     function renderDashboard(data) {
       el('sumCategory').textContent = data.inputFocus || '—';
       el('sumSeason').textContent = data.season || '—';
-      el('sumCategorySub').textContent = data.purchaseRecommendation[0] || 'Current focus extracted from the most recent run.';
-      el('sumSeasonSub').textContent = data.trendSignal[0] || 'Season is parsed from the buyer summary header.';
-      el('dashRecommendationTitle').textContent = data.purchaseRecommendation[0] || 'No recommendation parsed';
-      el('dashRecommendationBody').textContent = data.purchaseRecommendation.join('\n') || 'Recommendation details appear after parsing.';
-      el('dashRiskTitle').textContent = data.riskLevel || 'Unknown';
-      el('dashRiskBody').textContent = data.riskReason || 'Risk rationale appears after parsing.';
+      el('sumCategorySub').textContent = data.purchaseRecommendation[0] || 'Son çalıştırmadan mevcut odak çıkarıldı.';
+      el('sumSeasonSub').textContent = data.trendSignal[0] || 'Sezon buyer özet başlığından parse edilir.';
+      el('dashRecommendationTitle').textContent = data.purchaseRecommendation[0] || 'Öneri parse edilemedi';
+      el('dashRecommendationBody').textContent = data.purchaseRecommendation.join('\n') || 'Öneri detayları parse edildikten sonra görünür.';
+      el('dashRiskTitle').textContent = data.riskLevel || 'Bilinmiyor';
+      el('dashRiskBody').textContent = data.riskReason || 'Risk gerekçesi parse edildikten sonra görünür.';
       el('dashQtyTitle').textContent = data.quantityRange[0] || '—';
-      el('dashQtyBody').textContent = data.quantityRange.join('\n') || 'Quantity guidance appears after parsing.';
-      el('dashRfqTitle').textContent = (data.vendorRfqQuestions.length || 0) + ' supplier questions';
-      el('dashRfqBody').textContent = data.vendorRfqQuestions[0] || 'RFQ questions appear after parsing.';
+      el('dashQtyBody').textContent = data.quantityRange.join('\n') || 'Adet yönlendirmesi parse edildikten sonra görünür.';
+      el('dashRfqTitle').textContent = (data.vendorRfqQuestions.length || 0) + ' tedarikçi sorusu';
+      el('dashRfqBody').textContent = data.vendorRfqQuestions[0] || 'RFQ soruları parse edildikten sonra görünür.';
       const remaining = data.tokenUsage.remaining || '';
       const total = data.tokenUsage.budget || '';
       el('sumBudget').textContent = remaining ? remaining : '—';
-      el('sumBudgetSub').textContent = total ? ('Remaining out of budget ' + total) : 'Budget totals appear after parsing token usage.';
+      el('sumBudgetSub').textContent = total ? (total + ' bütçe içinden kalan miktar') : 'Bütçe toplamı token kullanımı parse edildikten sonra görünür.';
     }
 
     function clearDashboard() {
       el('sumCategory').textContent = '—';
       el('sumSeason').textContent = '—';
       el('sumBudget').textContent = '—';
-      el('sumCategorySub').textContent = 'Run an analysis to capture the current buying focus.';
-      el('sumSeasonSub').textContent = 'The buyer parser extracts season directly from the model answer.';
-      el('sumBudgetSub').textContent = 'Budget totals come from the buyer token block in the backend response.';
-      el('dashRecommendationTitle').textContent = 'Awaiting analysis';
-      el('dashRecommendationBody').textContent = 'The latest recommendation summary appears here after the buyer model responds.';
-      el('dashRiskTitle').textContent = 'Unknown';
-      el('dashRiskBody').textContent = 'Risk level and reason are extracted from the `Risk Level` block.';
+      el('sumCategorySub').textContent = 'Mevcut buying odağını görmek için bir analiz çalıştırın.';
+      el('sumSeasonSub').textContent = 'Buyer parser sezon bilgisini model yanıtından doğrudan çıkarır.';
+      el('sumBudgetSub').textContent = 'Bütçe toplamları backend yanıtındaki buyer token bloğundan gelir.';
+      el('dashRecommendationTitle').textContent = 'Analiz bekleniyor';
+      el('dashRecommendationBody').textContent = 'Buyer model yanıt verdikten sonra son öneri özeti burada görünür.';
+      el('dashRiskTitle').textContent = 'Bilinmiyor';
+      el('dashRiskBody').textContent = 'Risk seviyesi ve gerekçesi `Risk Level` bloğundan çıkarılır.';
       el('dashQtyTitle').textContent = '—';
-      el('dashQtyBody').textContent = 'Suggested initial order range will be shown as soon as a response is parsed.';
-      el('dashRfqTitle').textContent = '0 supplier questions';
-      el('dashRfqBody').textContent = 'Supplier-facing RFQ prompts stay visible so the team can move into sourcing quickly.';
+      el('dashQtyBody').textContent = 'Yanıt parse edildiği anda önerilen ilk sipariş aralığı burada gösterilir.';
+      el('dashRfqTitle').textContent = '0 tedarikçi sorusu';
+      el('dashRfqBody').textContent = 'Tedarikçiye yöneltilecek RFQ soruları görünür kalır, böylece ekip sourcing aşamasına hızlı geçebilir.';
     }
 
     function renderRisk(level, reason) {
       const badge = el('riskBanner');
-      const normalized = String(level || 'Unknown').toLowerCase();
+      const normalized = String(level || 'Bilinmiyor').toLowerCase();
       const cls = normalized.includes('high') ? 'high' : normalized.includes('medium') ? 'medium' : normalized.includes('low') ? 'low' : 'unknown';
       badge.className = 'risk-banner ' + cls;
-      badge.textContent = level || 'Unknown';
-      el('riskReason').textContent = reason || 'No risk reason parsed.';
+      badge.textContent = level || 'Bilinmiyor';
+      el('riskReason').textContent = reason || 'Henüz risk gerekçesi parse edilmedi.';
     }
 
     function renderTokenUsage(tokenUsage) {
       const rows = [
-        ['Budget', tokenUsage.budget || '—'],
-        ['Used this request', tokenUsage['used this request'] || '—'],
-        ['Total used', tokenUsage['total used'] || '—'],
-        ['Remaining', tokenUsage.remaining || '—'],
+        ['Bütçe', tokenUsage.budget || '—'],
+        ['Bu istekte kullanılan', tokenUsage['used this request'] || '—'],
+        ['Toplam kullanılan', tokenUsage['total used'] || '—'],
+        ['Kalan', tokenUsage.remaining || '—'],
       ];
       el('tokenUsage').innerHTML = rows.map(([label, value]) => (
         '<li><strong>' + escapeHtml(label) + '</strong><span>' + escapeHtml(value) + '</span></li>'
@@ -1157,14 +1157,14 @@
       const remainingPct = hasBudget && Number.isFinite(remaining) ? Math.max(0, Math.min(100, (remaining / budget) * 100)) : 0;
       el('budgetFill').style.width = remainingPct + '%';
       if (hasBudget) {
-        el('budgetSummary').textContent = 'Remaining budget: ' + (Number.isFinite(remaining) ? remaining : '—') + ' / ' + budget + ' tokens. Total used: ' + (Number.isFinite(totalUsed) ? totalUsed : '—') + '.';
+        el('budgetSummary').textContent = 'Kalan bütçe: ' + (Number.isFinite(remaining) ? remaining : '—') + ' / ' + budget + ' token. Toplam kullanılan: ' + (Number.isFinite(totalUsed) ? totalUsed : '—') + '.';
       } else {
-        el('budgetSummary').textContent = 'Budget data appears after the first successful buyer response.';
+        el('budgetSummary').textContent = 'Bütçe verisi ilk başarılı buyer yanıtından sonra görünür.';
       }
     }
 
     function renderHighlights(items) {
-      renderList('highlightsList', items, 'Run a prompt to surface buyer highlights.');
+      renderList('highlightsList', items, 'Buyer öne çıkanlarını görmek için bir prompt çalıştırın.');
     }
 
     function formatTime(isoText) {
@@ -1180,16 +1180,16 @@
       const activity = el('activityList');
       const recent = el('recentItems');
       if (!STATE.history.length) {
-        activity.innerHTML = '<div class="empty-note">No local buyer activity yet.</div>';
-        recent.innerHTML = '<div class="empty-note">Recent buyer results will appear here.</div>';
+        activity.innerHTML = '<div class="empty-note">Henüz yerel buyer etkinliği yok.</div>';
+        recent.innerHTML = '<div class="empty-note">Son buyer sonuçları burada görünür.</div>';
         return;
       }
 
       const buildRows = (items, prefix) => items.map((item, index) => {
         const parsed = item.parsed || {};
-        const riskLabel = parsed.riskLevel || 'Unknown';
+        const riskLabel = parsed.riskLevel || 'Bilinmiyor';
         const title = parsed.inputFocus || item.prompt.slice(0, 90);
-        const sub = [parsed.season, riskLabel, item.parseOk ? 'parsed' : 'raw fallback'].filter(Boolean).join(' · ');
+        const sub = [parsed.season, riskLabel, item.parseOk ? 'parse edildi' : 'ham yedek görünüm'].filter(Boolean).join(' · ');
         return (
           '<div class="activity-row">' +
             '<div class="activity-meta">' +
@@ -1218,7 +1218,7 @@
           STATE.lastParsed = item.parseOk ? { ok: true, data: item.parsed } : { ok: false, reason: 'History fallback', raw: item.answer };
           renderParsed(STATE.lastParsed, item.answer, item.prompt);
           applySection('analysis');
-          showToast('Loaded saved buyer result');
+          showToast('Kayıtlı buyer sonucu yüklendi');
         });
       });
     }
@@ -1229,8 +1229,8 @@
 
       const btn = el('sendBtn');
       btn.disabled = true;
-      btn.textContent = 'Running…';
-      el('statusLine').textContent = 'Calling the buyer model…';
+      btn.textContent = 'Çalışıyor…';
+      el('statusLine').textContent = 'Buyer modeli çağrılıyor…';
       STATE.lastPrompt = prompt;
 
       try {
@@ -1265,14 +1265,14 @@
         STATE.lastParsed = parsed;
         renderParsed(parsed, answer, prompt);
         rememberResult(prompt, answer, parsed);
-        el('statusLine').textContent = 'Buyer response captured successfully.';
+        el('statusLine').textContent = 'Buyer yanıtı başarıyla alındı.';
       } catch (err) {
         const message = err && err.message ? err.message : String(err);
-        el('statusLine').textContent = 'Request failed: ' + message;
+        el('statusLine').textContent = 'İstek başarısız oldu: ' + message;
         renderParsed({ ok: false, reason: message, raw: message }, message, prompt);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Run Buyer Analysis';
+        btn.textContent = 'Buyer Analizi Çalıştır';
       }
     }
 
