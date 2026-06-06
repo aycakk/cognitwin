@@ -28,6 +28,7 @@ from pydantic import BaseModel
 
 from src.services.api import project_index, product_backlog_store
 from src.services.api import backlog_seed_store as seed_store
+from src.services.api import discovery_store
 from src.services.api.cockpit_routes import _parse_user_header, _is_admin
 
 logger = logging.getLogger(__name__)
@@ -86,12 +87,14 @@ def _check_project_access(user: dict, project: dict | None) -> None:
 
 
 def _run_seed_background(job_id: str, project_id: str, project_goal: str, project_title: str) -> None:
-    """Background thread: runs PO analysis and emits Discovery events to seed_store."""
+    """Background thread: runs PO analysis and emits Discovery events to seed_store + discovery_store."""
     try:
         seed_store.append_event(job_id, "po", "Analysing goal...")
+        epics: list[dict] = []
+        stories: list[dict] = []
 
         if not project_goal.strip():
-            items = []
+            items: list[dict] = []
         else:
             try:
                 from src.agents.po_llm_agent import POLLMAgent  # local import — heavy chain
@@ -99,8 +102,11 @@ def _run_seed_background(job_id: str, project_id: str, project_goal: str, projec
 
                 seed_store.append_event(job_id, "po", "Generating stakeholder needs...")
                 epics = agent.decompose_goal(project_goal)
+                epic_snapshots = [{"title": e.get("title",""), "description": e.get("description","")} for e in epics]
                 seed_store.append_event(job_id, "po", f"Stakeholder needs generated — {len(epics)} epic(s)")
-                seed_store.store_epics(job_id, [{"title": e.get("title",""), "description": e.get("description","")} for e in epics])
+                seed_store.store_epics(job_id, epic_snapshots)
+                # Persist to discovery_store immediately so partial data survives restart
+                discovery_store.save_needs(project_id, project_goal, epic_snapshots)
 
                 seed_store.append_event(job_id, "po", "Generating business needs and requirements...")
                 stories = agent.generate_stories(epics)
@@ -138,9 +144,23 @@ def _run_seed_background(job_id: str, project_id: str, project_goal: str, projec
                     "source":              "po_llm",
                 }]
 
+        # Persist stories to discovery_store (traceability)
+        if stories:
+            discovery_store.save_stories(project_id, stories)
+
         # Write to persistent backlog store (unchanged logic)
-        product_backlog_store.write_items(project_id, items, source="po_llm")
+        written = product_backlog_store.write_items(project_id, items, source="po_llm")
         seed_store.append_event(job_id, "po", f"Product backlog generated — {len(items)} item(s)")
+
+        # Link PB items back to stories for traceability
+        written_items = written.get("items", [])
+        for i, pb_item in enumerate(written_items):
+            story_id = f"US-{i+1:03d}"
+            pb_item_id = pb_item.get("item_id", "")
+            if pb_item_id:
+                discovery_store.link_pb_item(project_id, story_id, pb_item_id)
+
+        discovery_store.mark_complete(project_id)
         seed_store.mark_done(job_id, items)
         logger.info("backlog: seeded project=%s with %d items (job=%s)", project_id, len(items), job_id)
 
@@ -213,8 +233,24 @@ async def approve_backlog(project_id: str, request: Request):
     _check_project_access(user, project)
 
     product_backlog_store.approve(project_id)
+    discovery_store.approve(project_id)
     logger.info("backlog: Discovery approved for project=%s by user=%s", project_id, user.get("user_id"))
     return {"ok": True, "approved": True}
+
+
+@product_backlog_router.get("/api/projects/{project_id}/discovery")
+async def get_discovery(project_id: str, request: Request):
+    """Return persistent Discovery artifact chain for a project."""
+    _validate_project_id(project_id)
+    user = _parse_user_header(request)
+    project = project_index.get(project_id)
+    _check_project_access(user, project)
+
+    data = discovery_store.load(project_id)
+    # Enrich with project goal if discovery is still pending
+    if not data.get("goal") and project:
+        data["goal"] = project.get("project_goal", "")
+    return data
 
 
 @product_backlog_router.post("/api/projects/{project_id}/backlog/items")

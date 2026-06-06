@@ -2333,9 +2333,177 @@ async function loadProjectDetail(projectId) {
       sprints = sd.sprints || [];
     }
     renderProjectDetail(project, sprints);
+    // Load Discovery artifacts (non-blocking — fills discoveryPanel after render)
+    loadDiscoveryArtifacts(projectId);
   } catch (e) {
     container.innerHTML = `<div class="pd-err">Could not reach the API.</div>`;
   }
+}
+
+async function loadDiscoveryArtifacts(projectId) {
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/discovery`, { headers: userHeader() });
+    if (!r.ok) return;
+    const data = await r.json();
+    // Cache for backlog traceability rendering
+    if (!window._discoveryData) window._discoveryData = {};
+    window._discoveryData[projectId] = data;
+    _renderDiscoveryPreview(projectId, data);
+    _applyBacklogTraceability(projectId, data);
+  } catch (_) { /* silent — discovery panel stays in LOADING state */ }
+}
+
+function _applyBacklogTraceability(projectId, discoveryData) {
+  // Build lookup: pb_item_id → {story_id, need_id}
+  const stories = discoveryData.stories || [];
+  const lookup = {};
+  for (const s of stories) {
+    if (s.pb_item_id) {
+      lookup[s.pb_item_id] = { story_id: s.story_id, need_id: s.need_id };
+    }
+  }
+  if (!Object.keys(lookup).length) return;
+
+  // Add trace badges to each backlog row
+  document.querySelectorAll('tr[data-item-id]').forEach(row => {
+    const itemId = row.getAttribute('data-item-id');
+    const trace  = lookup[itemId];
+    if (!trace) return;
+    // Avoid double-adding
+    if (row.querySelector('.trace-badge')) return;
+    const td = row.querySelector('td:nth-child(3)');  // Title cell
+    if (!td) return;
+    const badges = document.createElement('div');
+    badges.style.cssText = 'display:flex;gap:4px;margin-top:3px;flex-wrap:wrap;';
+    if (trace.story_id) {
+      const b = document.createElement('span');
+      b.className = 'trace-badge';
+      b.style.cssText = 'font-size:9px;padding:1px 6px;background:rgba(93,184,255,.1);border:1px solid rgba(93,184,255,.2);border-radius:8px;color:var(--sm);cursor:pointer;';
+      b.textContent = '← ' + trace.story_id;
+      b.title = 'View in Discovery';
+      b.onclick = () => openDiscoveryPersisted(projectId).then(() => {
+        setTimeout(() => {
+          const el = document.getElementById('disc-story-' + trace.story_id);
+          if (el) { el.scrollIntoView({behavior:'smooth',block:'center'}); el.style.outline='2px solid var(--sm)'; setTimeout(()=>el.style.outline='',2000); }
+        }, 300);
+      });
+      badges.appendChild(b);
+    }
+    if (trace.need_id) {
+      const b2 = document.createElement('span');
+      b2.className = 'trace-badge';
+      b2.style.cssText = 'font-size:9px;padding:1px 6px;background:rgba(212,255,58,.08);border:1px solid rgba(212,255,58,.15);border-radius:8px;color:var(--text-faint);';
+      b2.textContent = trace.need_id;
+      badges.appendChild(b2);
+    }
+    td.appendChild(badges);
+  });
+}
+
+function _renderDiscoveryPreview(projectId, data) {
+  const badge   = document.getElementById('discStatusBadge');
+  const preview = document.getElementById('discoveryPreview');
+  if (!badge || !preview) return;
+
+  const status = data.status || 'pending';
+  const statusLabel = { pending:'PENDING', in_progress:'IN PROGRESS', complete:'COMPLETE', approved:'APPROVED' };
+  const statusColor = { pending:'var(--text-faint)', in_progress:'var(--po)', complete:'var(--sm)', approved:'var(--done)' };
+  badge.textContent = statusLabel[status] || status.toUpperCase();
+  badge.style.color = statusColor[status] || 'var(--text-faint)';
+  badge.style.background = status === 'approved' ? 'rgba(122,217,122,.12)' : 'var(--bg-elev-3)';
+
+  const needs = data.stakeholder_needs || [];
+  const stories = data.stories || [];
+
+  if (!needs.length && !stories.length) {
+    preview.innerHTML = `<span style="font-size:11px;color:var(--text-faint);font-style:italic;">No discovery artifacts yet. Click Regenerate to start.</span>`;
+    return;
+  }
+
+  // Show first 4 stakeholder needs as pills + story count
+  const needPills = needs.slice(0, 4).map(n =>
+    `<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:var(--bg-elev-2);border:1px solid var(--border);border-radius:12px;font-size:11px;color:var(--text-dim);">
+      <span style="color:var(--sm);">●</span>${esc(n.title)}
+    </span>`
+  ).join('');
+  const moreNeeds = needs.length > 4 ? `<span style="font-size:11px;color:var(--text-faint);">+${needs.length - 4} more</span>` : '';
+  const storyCount = stories.length ? `<span style="font-size:11px;color:var(--text-faint);margin-left:4px;">· ${stories.length} stories</span>` : '';
+
+  preview.innerHTML = needPills + moreNeeds + storyCount;
+}
+
+// Open Discovery view loaded from persisted data (not from live polling)
+async function openDiscoveryPersisted(projectId) {
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/discovery`, { headers: userHeader() });
+    if (!r.ok) { alert('Discovery artifacts not found. Run Generate Backlog first.'); return; }
+    const data = await r.json();
+
+    // Prepare Discovery view header
+    const discGoal = document.getElementById('discGoalText');
+    if (discGoal) discGoal.textContent = (data.goal || '—').slice(0, 120);
+
+    // Clear event stream (no live polling — persisted view)
+    const stream = document.getElementById('discStream');
+    if (stream) {
+      stream.innerHTML = `<div style="padding:4px 0;color:var(--text-faint);font-style:italic;font-size:11px;">Loaded from persisted Discovery artifacts.</div>`;
+    }
+
+    // Render needs + stories from persistent store
+    _showDiscoveryNeeds(data.stakeholder_needs || []);
+    _renderPersistedStories(data.stories || []);
+
+    // Show approve button state
+    const artifacts = document.getElementById('discArtifacts');
+    if (artifacts && (data.stakeholder_needs || []).length) artifacts.style.display = '';
+    const approveBtn = document.getElementById('btnApproveDiscovery');
+    if (approveBtn && data.status === 'approved') {
+      approveBtn.textContent = '✓ Discovery Approved';
+      approveBtn.disabled = true;
+      approveBtn.style.opacity = '0.6';
+    }
+
+    showView('discovery');
+  } catch (e) {
+    alert('Could not load Discovery artifacts.');
+  }
+}
+
+function _renderPersistedStories(stories) {
+  const storiesSection = document.getElementById('discStoriesSection');
+  const list = document.getElementById('discItemList');
+  if (!list || !stories.length) return;
+
+  list.innerHTML = stories.map(s => {
+    const pbBadge = s.pb_item_id
+      ? `<span style="font-size:9px;padding:1px 6px;background:var(--bg-elev-3);border-radius:8px;color:var(--text-faint);cursor:pointer;flex-shrink:0;"
+           onclick="highlightBacklogItem('${esc(s.pb_item_id)}')" title="View in Backlog">→ ${esc(s.pb_item_id)}</span>`
+      : '';
+    const snBadge = s.need_id
+      ? `<span style="font-size:9px;padding:1px 6px;background:rgba(93,184,255,.1);border:1px solid rgba(93,184,255,.2);border-radius:8px;color:var(--sm);flex-shrink:0;">${esc(s.need_id)}</span>`
+      : '';
+    return `
+      <div id="disc-story-${esc(s.story_id)}" style="display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--bg-elev-2);border-radius:4px;font-size:12px;">
+        <span style="color:var(--text-faint);font-size:10px;width:52px;flex-shrink:0;">${esc(s.story_id)}</span>
+        ${snBadge}
+        <span style="color:var(--text);flex:1;">${esc(s.title)}</span>
+        <span style="color:var(--text-faint);font-size:10px;flex-shrink:0;">${(s.priority||'med').toUpperCase()} · ${s.story_points||2}pts</span>
+        ${pbBadge}
+      </div>`;
+  }).join('');
+  if (storiesSection) storiesSection.style.display = '';
+}
+
+function highlightBacklogItem(pbItemId) {
+  showView('project-detail');
+  setTimeout(() => {
+    const row = document.querySelector(`tr[data-item-id="${pbItemId}"]`);
+    if (row) {
+      row.scrollIntoView({ behavior:'smooth', block:'center' });
+      row.style.background = 'rgba(212,255,58,.08)';
+      setTimeout(() => { row.style.background = ''; }, 2000);
+    }
+  }, 300);
 }
 
 function renderProjectDetail(project, sprints) {
@@ -2375,7 +2543,25 @@ function renderProjectDetail(project, sprints) {
       <span class="proj-counter par">${project.partial_sprint_count || 0} partial</span>
       <span class="proj-counter blk">${project.blocked_sprint_count || 0} blocked</span>
     </div>
-    <div class="pb-panel" id="backlogPanel" data-project-id="${esc(project.project_id)}">
+    <!-- Discovery section — permanent project artifact -->
+    <div class="pb-panel" id="discoveryPanel" style="margin-bottom:0;border-bottom:none;border-radius:6px 6px 0 0;">
+      <div class="pb-hd" style="padding-bottom:12px;">
+        <div>
+          <div class="pb-title" style="display:flex;align-items:center;gap:8px;">
+            🔍 Discovery
+            <span id="discStatusBadge" style="font-size:9px;padding:2px 7px;border-radius:10px;background:var(--bg-elev-3);color:var(--text-faint);font-weight:700;letter-spacing:.04em;">LOADING</span>
+          </div>
+          <div class="pb-sub">Stakeholder Needs → Requirements → Stories → Backlog</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="pb-btn" onclick="seedBacklog('${esc(project.project_id)}', true)">↻ Regenerate</button>
+          <button class="pb-btn primary" id="viewDiscoveryBtn" onclick="openDiscoveryPersisted('${esc(project.project_id)}')">View Discovery →</button>
+        </div>
+      </div>
+      <div id="discoveryPreview" style="padding:0 0 14px;display:flex;flex-wrap:wrap;gap:8px;"></div>
+    </div>
+
+    <div class="pb-panel" id="backlogPanel" data-project-id="${esc(project.project_id)}" style="border-radius:0 0 6px 6px;border-top:1px dashed var(--border);">
       <div class="pb-hd">
         <div>
           <div class="pb-title">Product Backlog</div>
@@ -2545,6 +2731,11 @@ function renderBacklog(projectId, items, readOnly) {
     ${planBar}
     <div id="pbAddSlot"></div>
   `;
+
+  // Apply traceability badges from cached Discovery data
+  if (window._discoveryData && window._discoveryData[projectId]) {
+    _applyBacklogTraceability(projectId, window._discoveryData[projectId]);
+  }
 }
 
 function toggleBacklogSelection(projectId, itemId, checked) {
