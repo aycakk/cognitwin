@@ -70,6 +70,7 @@ DEFAULT_SPRINT_STATE: dict[str, Any] = {
         "velocity": 0,
     },
     "product_goal": "",
+    "technology_stack": {},
     "tasks": [],
     "backlog": [],
     "roadmap": [],
@@ -171,10 +172,12 @@ class SprintStateStore:
 
     def read_context_block(self) -> str:
         """
-        Build a formatted sprint context block for LLM injection.
+        Build a formatted context block for LLM injection.
 
-        Used by DeveloperRunner to inject team state into the LLM prompt
-        without importing or instantiating ScrumMasterAgent.
+        Prepends a TECHNOLOGY STACK block (from the persisted stack selection)
+        before the SPRINT CONTEXT block.  Used by DeveloperRunner to inject
+        both the technology choice and team state into the LLM prompt without
+        importing or instantiating ScrumMasterAgent.
         """
         try:
             sprint_goal = self.get_sprint_goal()
@@ -183,6 +186,17 @@ class SprintStateStore:
         except Exception:
             return ""
 
+        # \u2500\u2500 Technology stack block \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+        stack_block = ""
+        try:
+            from src.core.technology_stack import TechnologyStack
+            with self.state_lock():
+                raw_stack = self.load().get("technology_stack") or {}
+            stack_block = TechnologyStack.from_dict(raw_stack).to_context_block()
+        except Exception:
+            pass
+
+        # \u2500\u2500 Sprint context block \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
         lines = ["=== SPRINT CONTEXT ==="]
         lines.append(f"Sprint Goal: {sprint_goal}")
 
@@ -209,7 +223,9 @@ class SprintStateStore:
             lines.append("  (none)")
 
         lines.append("=== END SPRINT CONTEXT ===")
-        return "\n".join(lines)
+        sprint_block = "\n".join(lines)
+
+        return (stack_block + "\n" + sprint_block) if stack_block else sprint_block
 
     # ─────────────────────────────────────────────────────────────────────
     #  Backlog management (used by ProductOwnerAgent)
@@ -920,6 +936,21 @@ class SprintStateStore:
         with self.state_lock():
             state = self.load()
             state.setdefault("sprint", {})["goal"] = goal[:200]
+            self.save(state)
+
+    def set_technology_stack(self, stack: dict) -> None:
+        """Persist the technology stack selection into sprint state.
+
+        The stack dict is normalised through TechnologyStack.from_dict() so
+        that unknown values are silently coerced to defaults rather than
+        stored raw.  Safe to call before the sprint loop starts (Wave 4
+        calls this from start_sprint() before the background thread runs).
+        """
+        from src.core.technology_stack import TechnologyStack
+        normalised = TechnologyStack.from_dict(stack or {}).to_dict()
+        with self.state_lock():
+            state = self.load()
+            state["technology_stack"] = normalised
             self.save(state)
 
     # ─────────────────────────────────────────────────────────────────────

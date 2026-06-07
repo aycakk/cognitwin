@@ -14,6 +14,7 @@ from src.services.api.student_agent_routes import student_agent_router
 from src.services.api.student_google_routes import student_google_router
 from src.services.api.student_imap_routes import student_imap_router
 from src.services.api.personal_po_routes import personal_po_router
+from src.services.api.generated_project_routes import generated_project_router  # Wave 4
 from src.core.session_store import SESSION_STORE
 
 logger = logging.getLogger("cognitwin.bootstrap")
@@ -79,3 +80,4 @@ app.include_router(student_agent_router)
 app.include_router(student_google_router)
 app.include_router(student_imap_router)
 app.include_router(personal_po_router)
+app.include_router(generated_project_router)  # Wave 4

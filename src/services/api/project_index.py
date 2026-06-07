@@ -84,20 +84,23 @@ def create(
     owner_user_email: str = "",
     workspace: str = "",
     description: str = "",
+    technology_stack: dict = {},
 ) -> dict:
     """Create a new project record. Returns the stored record."""
     entry = {
-        "project_id":       _new_project_id(),
-        "owner_user_id":    owner_user_id or "",
-        "owner_user_name":  owner_user_name or "",
-        "owner_user_email": owner_user_email or "",
-        "workspace":        workspace or "",
-        "title":            title or "Untitled Project",
-        "project_goal":     project_goal or "",
-        "description":      description or "",
-        "status":           "active",
-        "created_at":       _now(),
-        "updated_at":       _now(),
+        "project_id":             _new_project_id(),
+        "owner_user_id":          owner_user_id or "",
+        "owner_user_name":        owner_user_name or "",
+        "owner_user_email":       owner_user_email or "",
+        "workspace":              workspace or "",
+        "title":                  title or "Untitled Project",
+        "project_goal":           project_goal or "",
+        "description":            description or "",
+        "status":                 "active",
+        "created_at":             _now(),
+        "updated_at":             _now(),
+        "technology_stack":       dict(technology_stack) if technology_stack else {},
+        "generated_project_count": 0,
         **_empty_counts(),
     }
     with _lock:
@@ -209,5 +212,8 @@ def recompute_counts(project_id: str) -> dict | None:
             latest_ts        = ts
             latest_sprint_id = s.get("sprint_id") or ""
     counts["latest_sprint_id"] = latest_sprint_id
+
+    from src.services.api import generated_project_store as _gp_store  # local import — avoid cycle
+    counts["generated_project_count"] = _gp_store.count_for_project(project_id)
 
     return update(project_id, counts)

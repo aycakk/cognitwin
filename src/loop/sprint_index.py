@@ -46,7 +46,14 @@ def _save(entries: list[dict]) -> None:
 
 
 def write_entry(entry: dict) -> None:
-    """Insert or update a sprint index record (upsert by sprint_id)."""
+    """Insert or update a sprint index record (upsert by sprint_id).
+
+    New records receive a ``generated_project_id`` field initialised to ""
+    when the caller did not supply one.  This keeps the field present and
+    queryable on all records going forward without requiring a migration of
+    existing index entries (legacy records simply lack the field; callers
+    use .get("generated_project_id", "") defensively).
+    """
     with _lock:
         entries = _load()
         sid = entry.get("sprint_id")
@@ -55,7 +62,11 @@ def write_entry(entry: dict) -> None:
                 existing.update(entry)
                 _save(entries)
                 return
-        entries.insert(0, entry)  # newest first
+        # New record — ensure generated_project_id is present
+        new_entry = dict(entry)
+        if "generated_project_id" not in new_entry:
+            new_entry["generated_project_id"] = ""
+        entries.insert(0, new_entry)  # newest first
         _save(entries)
 
 

@@ -419,6 +419,27 @@ def _run_sprint_background(sprint_id: str, goal: str,
         clean_goal = _clean_goal_for_po(goal)
         store = SprintStateStore.for_sprint(sprint_id)
         store.reset_for_isolated_sprint()
+
+        # ── Wave 4: propagate project technology stack into sprint state ──────
+        # reset_for_isolated_sprint() clears technology_stack to {}.  Read the
+        # project record (canonical source) and snapshot it into the sprint
+        # state so the developer LLM and the materializer use the correct stack.
+        if project_id:
+            try:
+                from src.services.api import project_index as _pi  # noqa: PLC0415
+                _project_rec = _pi.get(project_id)
+                if _project_rec:
+                    store.set_technology_stack(_project_rec.get("technology_stack") or {})
+                    logger.debug(
+                        "cockpit: propagated technology_stack for project=%s sprint=%s",
+                        project_id, sprint_id,
+                    )
+            except Exception as _stack_exc:
+                logger.warning(
+                    "cockpit: failed to propagate technology_stack project=%s: %s",
+                    project_id, _stack_exc,
+                )
+
         seeded = _seed_selected_backlog(store, sprint_id, project_id, selected_item_ids or [])
         if seeded:
             registry.append_event(
@@ -482,6 +503,34 @@ def _run_sprint_background(sprint_id: str, goal: str,
             "agile_compliance":     result.agile_compliance,
         })
         _refresh_project_counts((sprint_index.get_entry(sprint_id) or {}).get("project_id"))
+
+        # ── Wave 4: materialise sprint output into GeneratedProject tree ──────
+        # Only runs when the sprint is associated with a project (project_id set)
+        # and run_sprint() succeeded (we are inside the try block).
+        # The materializer is fail-safe: any I/O error returns None and is logged.
+        if project_id:
+            try:
+                from src.project_materializer.materializer import ProjectMaterializer  # noqa: PLC0415
+                _gp_id = ProjectMaterializer().materialize(sprint_id, project_id)
+                if _gp_id:
+                    sprint_index.update_entry(sprint_id, {"generated_project_id": _gp_id})
+                    registry.append_event(
+                        sprint_id, "system", "generated_project",
+                        f"GeneratedProject ready: {_gp_id}",
+                    )
+                    logger.info(
+                        "cockpit: materialised sprint=%s → generated_project_id=%s",
+                        sprint_id, _gp_id,
+                    )
+                else:
+                    logger.info(
+                        "cockpit: materializer returned None sprint=%s (no files or no project)",
+                        sprint_id,
+                    )
+            except Exception as _mat_exc:
+                logger.warning(
+                    "cockpit: materializer failed sprint=%s: %s", sprint_id, _mat_exc,
+                )
 
         logger.info(
             "cockpit: sprint=%s finished  status=%s  completed=%d  blocked=%d",

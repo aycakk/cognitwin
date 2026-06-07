@@ -30,6 +30,7 @@ services:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
       - cognitwin_data:/app/data
+      - cognitwin_generated_projects:/app/generated_projects
     depends_on:
       ollama-bootstrap:
         condition: service_completed_successfully
@@ -68,9 +69,12 @@ services:
     image: ollama/ollama:latest
     container_name: cognitwin-ollama-bootstrap
     restart: "no"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     environment:
       OLLAMA_HOST: "http://ollama:11434"
-    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.2}"]
+    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.2} || echo 'WARNING: model pull failed — API will start without pre-pulled model'"]
     depends_on:
       ollama:
         condition: service_healthy
@@ -105,3 +109,4 @@ volumes:
   cognitwin_chromadb:
   cognitwin_logs:
   cognitwin_data:
+  cognitwin_generated_projects:
