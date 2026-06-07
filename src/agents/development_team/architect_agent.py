@@ -432,51 +432,19 @@ class ArchitectAgent:
     ) -> list[str]:
         """
         Build the ontology constraint list for *task_type*.
-        Source: developer_orchestrator.py:170  retrieve_ontology_constraints()
+
+        Previously read developer_ontology.ttl with regex pattern matching.
+        Now delegates to get_arch_ontology_constraints() in src.ontology.loader,
+        which queries software_architect.ttl via rdflib/SPARQL.
+
+        Output is list[str] — same shape as before so _generate_design_sections()
+        receives the same type without modification.
         """
-        missing_files = missing_files or []
-        constraints: list[str] = [
-            "Reuse existing ontology concepts before adding new ones.",
-            "Keep the MVP minimal, testable, and role-aligned.",
-        ]
-
-        normalized = self._normalize_task_type(task_type)
-        required_list = list(REQUIRED_FILES[normalized])
-        if required_list:
-            constraints.append(
-                "Required files for this task: " + ", ".join(required_list)
-            )
-
-        if missing_files:
-            constraints.append(
-                "File gate warning — missing required files: "
-                + ", ".join(missing_files)
-            )
-
-        if self.ontology_path.exists():
-            try:
-                text = self.ontology_path.read_text(encoding="utf-8")
-                classes = self._collect_ontology_terms(text, "Class")
-                props   = self._collect_ontology_terms(text, "Property")
-                if classes:
-                    constraints.append(
-                        "Available ontology classes: " + ", ".join(classes[:6])
-                    )
-                if props:
-                    constraints.append(
-                        "Available ontology properties: " + ", ".join(props[:6])
-                    )
-            except Exception:
-                constraints.append(
-                    "Developer ontology file exists but could not be parsed."
-                )
-        else:
-            constraints.append(
-                "Developer ontology file not found; "
-                "follow existing role library constraints."
-            )
-
-        return constraints
+        from src.ontology.loader import get_arch_ontology_constraints
+        return get_arch_ontology_constraints(
+            task_type=task_type,
+            missing_files=list(missing_files or []),
+        )
 
     def _collect_ontology_terms(self, text: str, term_type: str) -> list[str]:
         """

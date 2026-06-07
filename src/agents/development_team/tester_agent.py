@@ -119,6 +119,7 @@ from src.agents.development_team.contracts import (
 from src.core.llm_config import DEFAULT_MODEL
 from src.gates.evaluator import evaluate_all_gates as _default_evaluate_all_gates
 from src.pipeline.redo import run_redo_loop
+from src.ontology.loader import build_tester_ontology_context
 
 logger = logging.getLogger(__name__)
 
@@ -309,6 +310,16 @@ class TesterAgent:
 
         redo_log: list[dict] = []
 
+        # Fetch tester ontology context BEFORE validation — makes TesterAgent ontology-driven.
+        # build_tester_ontology_context() queries tester.ttl via rdflib/SPARQL for:
+        # TestType individuals, TestCase BDD format, ValidationReport/DefectReport vocabulary.
+        # Result is injected into REDO base_messages so LLM revisions are ontology-informed.
+        # Silent on failure — returns "[TEST-ONTOLOGY: unavailable]" which is filtered below.
+        _tester_onto_raw = build_tester_ontology_context()
+        _tester_onto_ctx = (
+            "" if _tester_onto_raw.startswith("[TEST-ONTOLOGY:") else _tester_onto_raw
+        )
+
         # Step 1 — Prepare annotated draft
         annotated_draft = self._prepare_test_draft(test_case)
 
@@ -332,11 +343,16 @@ class TesterAgent:
                 redo_log, False, annotated_draft,
             )
 
-        # Build base_messages from TestCase.system_prompt (TA-D1: Option A)
+        # Build base_messages from TestCase.system_prompt (TA-D1: Option A).
+        # Append tester ontology context so LLM REDO revisions are grounded in
+        # tester.ttl vocabulary (TestType, BDD format, DefectReport severity).
+        _system_content = test_case.system_prompt or _TESTER_REDO_FALLBACK_PROMPT
+        if _tester_onto_ctx:
+            _system_content = _system_content + "\n\n" + _tester_onto_ctx
         base_messages = [
             {
                 "role":    "system",
-                "content": test_case.system_prompt or _TESTER_REDO_FALLBACK_PROMPT,
+                "content": _system_content,
             },
             {
                 "role":    "user",

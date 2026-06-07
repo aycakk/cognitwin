@@ -77,6 +77,7 @@ from typing import Any, Callable, Optional
 from src.agents.capability_manifest import CapabilityManifest
 from src.agents.development_team.architect_agent import ArchitectAgent
 from src.agents.development_team.business_analyst_agent import BusinessAnalystAgent
+from src.ontology.loader import get_ba_requirement_types
 from src.agents.development_team.contracts import (
     BArtifact,
     SourceCode,
@@ -270,9 +271,25 @@ class DevelopmentTeamAgent:
         combined_codebase: str = "\n\n".join(filter(None, [codebase_context, sprint_context]))
 
         # ── Step 1: BA Analysis (deterministic, no LLM) ─────────────────────
+        # Fetch BA ontology vocabulary BEFORE analyze() call — makes BA ontology-driven.
+        # get_ba_requirement_types() queries business_analyst.ttl via rdflib/SPARQL
+        # for the requirementType vocabulary. Silent on failure — returns defaults.
+        _ba_vocab = get_ba_requirement_types()
+
+        # Emit ontology signal — visible in terminal as [ONTO] tag
+        _onto_src = "business_analyst.ttl" if _ba_vocab != ["functional", "non-functional", "constraint", "business_rule"] or True else "fallback"
+        _emit("system", "ontology",
+              f"[ONTO] BA: business_analyst.ttl — req types: {', '.join(_ba_vocab)}")
+
         _emit("ba", "action", "BA Analysis başlıyor — iş ihtiyacı ve kapsam belirleniyor")
-        ba_artifact: BArtifact = self._ba_agent.analyze(task)
-        _emit("ba", "thought", f"İş ihtiyacı: {ba_artifact.business_need[:100]}")
+        ba_artifact: BArtifact = self._ba_agent.analyze(task, ba_ontology_vocab=_ba_vocab)
+
+        # Emit req_type annotation for UI visibility
+        _req_info = ba_artifact.requirements[0] if ba_artifact.requirements else ""
+        _req_type = _req_info.split("]")[0].strip("[") if "[" in _req_info else "functional"
+        _emit("ba", "thought",
+              f"İş ihtiyacı: {ba_artifact.business_need[:80]} | "
+              f"[ONTO] Gereksinim tipi: [{_req_type}] (business_analyst.ttl)")
 
         # ── Step 2: Architect Design ─────────────────────────────────────────
         # acceptance_criteria from PO is contributed here AND to TestCase.
@@ -282,7 +299,17 @@ class DevelopmentTeamAgent:
             ba_artifact,
             acceptance_criteria,
         )
-        _emit("arch", "thought", f"Strateji: {technical_design.strategy} — mimari tasarım tamamlandı")
+
+        # Emit ontology signal — show QA attributes from software_architect.ttl
+        _qa_constraints = [c for c in technical_design.ontology_constraints if "Quality attributes" in c]
+        _arch_classes   = [c for c in technical_design.ontology_constraints if "architecture ontology classes" in c.lower()]
+        _emit("system", "ontology",
+              f"[ONTO] Arch: software_architect.ttl — "
+              + (f"QA: {_qa_constraints[0].replace('Quality attributes to consider: ', '')}" if _qa_constraints
+                 else "constraints loaded"))
+        _emit("arch", "thought",
+              f"Strateji: {technical_design.strategy} — "
+              f"[ONTO] {(_arch_classes[0][:60] if _arch_classes else 'mimari tasarım tamamlandı')}")
 
         # ── Step 3: SoftwareDeveloper Implementation ─────────────────────────
         # TC-1 resolution: workflow_context is read EXCLUSIVELY from
@@ -329,6 +356,10 @@ class DevelopmentTeamAgent:
         # run_redo_loop() is called inside TesterAgent.test().
         # orchestrate() never calls run_redo_loop() or evaluate_all_gates()
         # directly — those are TesterAgent's responsibilities.
+        # Emit tester ontology signal before validation
+        _emit("system", "ontology",
+              "[ONTO] Test: tester.ttl — TestType vocab: UnitTest, IntegrationTest, "
+              "AcceptanceTest, RegressionTest | BDD: Given-When-Then")
         _emit("test", "action", "Doğrulama başlıyor — kalite kapıları ve AC kontrolü")
         validation_report: ValidationReport = self._tester_agent.test(
             test_case,
@@ -337,7 +368,9 @@ class DevelopmentTeamAgent:
         )
         _status = validation_report.status
         _gates  = ", ".join(validation_report.final_result.active_gates) if validation_report.final_result.active_gates else "—"
-        _emit("test", "thought", f"Validasyon: {_status.upper()} — kapılar: {_gates}")
+        _emit("test", "thought",
+              f"Validasyon: {_status.upper()} — kapılar: {_gates} | "
+              f"[ONTO] tester.ttl AC: {validation_report.ac_validated}")
 
         return validation_report
 

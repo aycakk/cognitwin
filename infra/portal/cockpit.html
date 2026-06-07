@@ -369,7 +369,9 @@
     .log-tag.test  { color:var(--test); }
     .log-tag.gate  { color:var(--done); }
     .log-tag.system{ color:#fbbf24;     }
+    .log-tag.onto  { color:#7dd3fc; letter-spacing:.02em; }   /* ontology events — light blue */
     .log-msg { color:#8899aa; }
+    .log-msg.onto-msg { color:#7dd3fc; opacity:.85; font-style:italic; }
     .term-body::-webkit-scrollbar { width:5px; }
     .term-body::-webkit-scrollbar-thumb { background:var(--bg-elev-3); border-radius:5px; }
 
@@ -1467,6 +1469,12 @@
 
             <!-- Hidden: dev strategy (JS compat, not shown in new layout) -->
             <div style="display:none;"><div id="pvStrategy"></div></div>
+
+            <!-- Ontology Sources — shown when [ONTO] events are present -->
+            <div id="pvOntoBlock" style="display:none;grid-column:1/-1;border-top:1px solid rgba(125,211,252,.18);padding-top:10px;margin-top:2px;">
+              <div class="pv-k" style="color:#7dd3fc;">📖 Ontology Sources <span style="font-size:9px;opacity:.6;font-weight:400;letter-spacing:0;">· SPARQL-grounded generation</span></div>
+              <div id="pvOntoList" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;"></div>
+            </div>
           </div>
 
           <div class="review-actions">
@@ -2450,10 +2458,15 @@ async function openDiscoveryPersisted(projectId) {
     const stream = document.getElementById('discStream');
 
     if (!needs.length && !stories.length) {
-      // No discovery yet — show prompt
-      if (stream) stream.innerHTML = `<div style="padding:8px 0;color:var(--text-faint);font-size:11px;">No Discovery artifacts found.<br>Click <b>↻ Regenerate</b> to run Discovery for this project.</div>`;
+      // No discovery yet — show inline "Run Discovery" prompt
       const needsList = document.getElementById('discNeedsList');
-      if (needsList) needsList.innerHTML = `<div style="color:var(--text-faint);font-size:12px;font-style:italic;">Discovery has not been run yet.</div>`;
+      if (needsList) needsList.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:12px;padding:20px 0;">
+          <div style="color:var(--text-dim);font-size:13px;">Discovery has not been run for this project yet.</div>
+          <div style="color:var(--text-faint);font-size:12px;">The Product Owner will analyse the goal and generate stakeholder needs, requirements, and stories.</div>
+          <button onclick="seedBacklog('${esc(projectId)}', true)" style="align-self:flex-start;padding:9px 20px;background:var(--sm);border:none;border-radius:4px;color:#0c0e14;font-weight:700;cursor:pointer;font-size:13px;">Run Discovery →</button>
+        </div>`;
+      if (stream) stream.innerHTML = '';
       return;
     }
 
@@ -3963,13 +3976,25 @@ function renderEvents(data) {
     const tag = isCer ? '[CEREMONY]' : (TAG_MAP[agent] || '[SYSTEM]');
     const cls = isCer ? 'system' : agent;
 
+    // Ontology events — emitted with type="ontology" and message starting "[ONTO]"
+    const isOnto = (ev.type === 'ontology') || msg.startsWith('[ONTO]');
+
     const line = document.createElement('div');
     line.className = 'log-line';
-    line.innerHTML =
-      `<span class="log-ts">${ts}</span>` +
-      `<span class="log-tag ${cls}">${tag}</span>` +
-      `<span class="log-msg"></span>`;
-    line.querySelector('.log-msg').textContent = msg;
+    if (isOnto) {
+      // Render ontology events with dedicated [ONTO] tag and light-blue styling
+      line.innerHTML =
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag onto">[ONTO]</span>` +
+        `<span class="log-msg onto-msg"></span>`;
+      line.querySelector('.log-msg').textContent = msg.replace(/^\[ONTO\]\s*/,'');
+    } else {
+      line.innerHTML =
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag ${cls}">${tag}</span>` +
+        `<span class="log-msg"></span>`;
+      line.querySelector('.log-msg').textContent = msg;
+    }
     body.appendChild(line);
   });
 
@@ -3990,18 +4015,46 @@ const _HERO_AGENT_COLORS = { ba:'var(--ba)', arch:'var(--arch)', dev:'var(--dev)
 function _updateArtifactPanel(events) {
   if (!state._planApproved) return;
 
-  // BA: business need from "İş ihtiyacı:" thought event
-  const baThought = [...events].reverse().find(e => e.agent === 'ba' && e.type === 'thought');
-  if (baThought) {
-    const content = (baThought.message || '').replace(/^iş ihtiyacı:\s*/i, '');
-    _setArtifact('BA', `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Business Need</div>${esc(content)}`);
+  // ── Ontology source chips (reused from Planning Preview) ─────────────────
+  // Build a small ontology badge string to append when [ONTO] is present in
+  // the thought message — gives the artifact panel ontology attribution.
+  function _ontoChip(ttlName) {
+    return `<span style="display:inline-block;margin-left:6px;padding:1px 5px;` +
+           `border-radius:2px;border:1px solid rgba(125,211,252,.3);` +
+           `background:rgba(125,211,252,.06);color:#7dd3fc;font-size:8px;` +
+           `font-weight:700;letter-spacing:.04em;">📖 ${ttlName}</span>`;
   }
 
-  // ARCH: strategy from "Strateji:" thought event
+  // BA: business need + req_type annotation from "[ONTO]" in thought
+  const baThought = [...events].reverse().find(e => e.agent === 'ba' && e.type === 'thought');
+  if (baThought) {
+    const raw = baThought.message || '';
+    // Extract: "İş ihtiyacı: <need> | [ONTO] Gereksinim tipi: [TYPE] (ttl)"
+    const needPart = raw.split('|')[0].replace(/^iş ihtiyacı:\s*/i, '').trim();
+    const reqMatch = raw.match(/\[ONTO\].*?\[([A-Z_-]+)\]/i);
+    const reqType  = reqMatch ? reqMatch[1] : null;
+    const reqBadge = reqType
+      ? `<span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:2px;` +
+        `background:rgba(167,139,250,.15);border:1px solid rgba(167,139,250,.3);` +
+        `color:var(--ba);font-size:8px;font-weight:800;">${reqType}</span>`
+      : '';
+    const ontoChip = raw.includes('[ONTO]') ? _ontoChip('business_analyst.ttl') : '';
+    _setArtifact('BA',
+      `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Business Need ${ontoChip}</div>` +
+      `${esc(needPart)}${reqBadge}`);
+  }
+
+  // ARCH: strategy + ontology classes from "[ONTO]" in thought
   const archThought = [...events].reverse().find(e => e.agent === 'arch' && e.type === 'thought');
   if (archThought) {
-    const content = (archThought.message || '').replace(/^strateji:\s*/i, '').replace(/\s*—.*$/, '');
-    _setArtifact('ARCH', `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Technical Decision</div>${esc(content)}`);
+    const raw = archThought.message || '';
+    const stratPart = raw.split(' — ')[0].replace(/^strateji:\s*/i, '').trim();
+    const ontoPart  = raw.includes('[ONTO]') ? raw.split('[ONTO]').pop().trim() : '';
+    const ontoChip  = raw.includes('[ONTO]') ? _ontoChip('software_architect.ttl') : '';
+    _setArtifact('ARCH',
+      `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Technical Decision ${ontoChip}</div>` +
+      `<span style="font-weight:600;">${esc(stratPart)}</span>` +
+      (ontoPart ? `<div style="font-size:9px;color:#7dd3fc;margin-top:4px;opacity:.8;">${esc(ontoPart)}</div>` : ''));
   }
 
   // DEV: last dev action event
@@ -4010,13 +4063,18 @@ function _updateArtifactPanel(events) {
     _setArtifact('DEV', `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Implementation</div>${esc(devAction.message || '')}`);
   }
 
-  // TEST: validation result from thought event
+  // TEST: validation result + ontology attribution from "[ONTO]" in thought
   const testThought = [...events].reverse().find(e => e.agent === 'test' && e.type === 'thought');
   if (testThought) {
-    const msg = testThought.message || '';
+    const msg    = testThought.message || '';
     const passed = msg.toLowerCase().includes('passed') || msg.toLowerCase().includes('pass');
-    const color = passed ? 'var(--done)' : 'var(--danger)';
-    _setArtifact('TEST', `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Validation Result</div><span style="color:${color};font-weight:700;">${passed ? '✓ PASSED' : '✗ FAILED'}</span> <span style="font-size:10px;color:var(--text-dim);">${esc(msg.replace(/^validasyon:\s*/i,''))}</span>`);
+    const color  = passed ? 'var(--done)' : 'var(--danger)';
+    const displayMsg = msg.replace(/^validasyon:\s*/i,'').replace(/\s*\|\s*\[ONTO\].*/i,'');
+    const ontoChip   = msg.includes('[ONTO]') ? _ontoChip('tester.ttl') : '';
+    _setArtifact('TEST',
+      `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Validation Result ${ontoChip}</div>` +
+      `<span style="color:${color};font-weight:700;">${passed ? '✓ PASSED' : '✗ FAILED'}</span> ` +
+      `<span style="font-size:10px;color:var(--text-dim);">${esc(displayMsg)}</span>`);
   }
 }
 
@@ -5104,6 +5162,52 @@ function updatePlanningPreview(events) {
     else if (pts2 > 10) reasons.push('⚠ Exceeds typical capacity (10 pts)');
     why.innerHTML = reasons.map(r => `<div style="padding:2px 0;">${esc(r)}</div>`).join('');
   }
+
+  // ── Ontology Sources Panel — extract [ONTO] events and show in Planning Preview ─
+  // Collects distinct ontology source labels from events typed "ontology"
+  // or messages starting with "[ONTO]" and renders them as chips.
+  const ontoEvs = events.filter(e =>
+    e.type === 'ontology' || (e.message || '').startsWith('[ONTO]')
+  );
+  if (ontoEvs.length) {
+    const pvOntoBlock = document.getElementById('pvOntoBlock');
+    const pvOntoList  = document.getElementById('pvOntoList');
+    if (pvOntoBlock) pvOntoBlock.style.display = '';
+    if (pvOntoList) {
+      // Extract source TTL name and concept summary from message
+      // Message format: "[ONTO] <Role>: <ttl1> + <ttl2> — <summary>"
+      const seen = new Set();
+      const chips = [];
+      ontoEvs.forEach(e => {
+        const raw = (e.message || '').replace(/^\[ONTO\]\s*/, '');
+        // Extract role prefix (e.g. "PO:", "BA:", "Arch:")
+        const roleMatch = raw.match(/^([A-Za-z]+):\s*/);
+        const role = roleMatch ? roleMatch[1] : 'SYS';
+        // Extract TTL names (before the " — " separator)
+        const ttlPart = raw.replace(/^[A-Za-z]+:\s*/, '').split(' — ')[0];
+        const summary = raw.includes(' — ') ? raw.split(' — ').slice(1).join(' — ') : '';
+        const key = role + ':' + ttlPart;
+        if (!seen.has(key)) {
+          seen.add(key);
+          // Role color map
+          const roleColors = {
+            PO:'var(--po)', SM:'var(--sm)', BA:'var(--ba)',
+            Arch:'var(--arch)', Test:'var(--test)', SYS:'#fbbf24'
+          };
+          const col = roleColors[role] || '#7dd3fc';
+          chips.push(
+            `<div title="${esc(summary)}" style="display:inline-flex;align-items:center;gap:4px;` +
+            `padding:2px 8px;border-radius:3px;border:1px solid rgba(125,211,252,.25);` +
+            `background:rgba(125,211,252,.06);cursor:default;">` +
+            `<span style="color:${col};font-size:9px;font-weight:800;">${esc(role)}</span>` +
+            `<span style="color:#7dd3fc;font-size:9px;">${esc(ttlPart)}</span>` +
+            `</div>`
+          );
+        }
+      });
+      pvOntoList.innerHTML = chips.join('');
+    }
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -5138,6 +5242,11 @@ document.getElementById('resetBtn').onclick = () => {
   ['mr-done','mr-total','mr-blocked'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '0'; });
   const mrConf = document.getElementById('mr-conf'); if (mrConf) mrConf.textContent = '—';
   ['hs-healthy','hs-at_risk','hs-critical'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('hs-on'); });
+  // Reset Ontology Sources panel
+  const pvOntoBlockReset = document.getElementById('pvOntoBlock');
+  const pvOntoListReset  = document.getElementById('pvOntoList');
+  if (pvOntoBlockReset) pvOntoBlockReset.style.display = 'none';
+  if (pvOntoListReset)  pvOntoListReset.innerHTML = '';
   // Reset sidebar phase steps
   document.querySelectorAll('.phase-step').forEach(el => el.classList.remove('ps-done','ps-active'));
   document.querySelectorAll('.ps-ic').forEach((ic, i) => { if (!ic.textContent.match(/[0-9★]/)) ic.textContent = i + 1; });

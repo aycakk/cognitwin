@@ -112,13 +112,28 @@ class BusinessAnalystAgent:
     # Public entry point
     # ------------------------------------------------------------------
 
-    def analyze(self, task: AgentTask) -> BArtifact:
+    def analyze(
+        self,
+        task: AgentTask,
+        ba_ontology_vocab: "list[str] | None" = None,
+    ) -> BArtifact:
         """
         Consume an AgentTask and produce a BArtifact.
 
         Pure and deterministic — no LLM call, no side effects, no sprint
         state writes.  Always returns a BArtifact; never raises for missing
         or empty fields.
+
+        Parameters
+        ----------
+        task              : the full AgentTask to analyze
+        ba_ontology_vocab : optional list of requirement type strings from
+                            get_ba_requirement_types() in src.ontology.loader.
+                            When provided, the requirements tuple is annotated
+                            with an ontology-validated requirement type prefix
+                            (e.g. "[FUNCTIONAL] goal snapshot text") — resolving
+                            TD-BA-001 placeholder with ontology-derived typing.
+                            Defaults to None for backward compatibility.
         """
         source_request  = task.masked_input or ""
         task_ctx        = task.context  or {}
@@ -143,15 +158,19 @@ class BusinessAnalystAgent:
         workflow_ctx    = self._assemble_workflow_context(task_ctx)
         missing_files   = self._check_missing_files(uploaded_files, task_type)
 
-        # TD-BA-001: temporary placeholder — see contracts.py for full debt record.
-        # This is a single-item tuple paraphrasing the request intent.
-        # Replace with NLU-based requirement extraction before ArchitectAgent
-        # consumes this field in a meaningful way (Step 2+).
-        requirements = (
-            (goal_snapshot,)
-            if goal_snapshot and goal_snapshot != "No explicit goal provided."
-            else ()
-        )
+        # TD-BA-001: resolved with ontology-derived requirement type classification.
+        # When ba_ontology_vocab is provided (from get_ba_requirement_types() via
+        # the loader's SPARQL query on business_analyst.ttl), the requirement type
+        # is matched from the ontology vocabulary and prefixed to the goal snapshot.
+        # Falls back to plain goal snapshot when vocab is unavailable (backward compat).
+        if goal_snapshot and goal_snapshot != "No explicit goal provided.":
+            req_type = self._classify_to_requirement_type(
+                source_request, ba_ontology_vocab or []
+            )
+            req_label = f"[{req_type.upper()}] {goal_snapshot}"
+            requirements = (req_label,)
+        else:
+            requirements = ()
 
         return BArtifact(
             source_request     = source_request,
@@ -172,6 +191,59 @@ class BusinessAnalystAgent:
     # ------------------------------------------------------------------
     # Private helpers — all deterministic, no LLM
     # ------------------------------------------------------------------
+
+    def _classify_to_requirement_type(
+        self,
+        source_request: str,
+        vocab: "list[str]",
+    ) -> str:
+        """Map request text to the nearest ba:requirementType vocabulary value.
+
+        Uses keyword signals to select from the ontology-validated vocabulary
+        list (e.g. ["functional", "non-functional", "constraint", "business_rule"]).
+        Falls back to "functional" when vocab is empty or no signal matches.
+
+        This replaces the TD-BA-001 plain goal_snapshot with an ontology-annotated
+        requirement type derived from business_analyst.ttl via SPARQL.
+        """
+        text = (source_request or "").lower()
+
+        _NFR_HINTS = (
+            "performance", "security", "scalability", "reliability",
+            "availability", "maintainability", "usability", "portability",
+            # Response time / latency patterns
+            "response time", "latency", "throughput", "under load", "respond within",
+            "ms", "millisecond", "requests per second", "concurrent",
+            # Turkish equivalents
+            "güvenlik", "performans", "ölçeklenebilirlik", "güvenilirlik",
+            "yanıt süresi", "gecikme", "yük altında",
+        )
+        _RULE_HINTS = (
+            "rule", "policy", "regulation", "compliance", "constraint", "standard",
+            "kural", "politika", "düzenleme", "uyumluluk",
+        )
+
+        if any(h in text for h in _NFR_HINTS):
+            target = "non-functional"
+        elif any(h in text for h in _RULE_HINTS):
+            target = "business_rule"
+        else:
+            target = "functional"
+
+        # Validate against ontology vocab (case-insensitive match)
+        if vocab:
+            vocab_lower = [v.lower() for v in vocab]
+            if target in vocab_lower:
+                return target
+            # Partial match fallback
+            for v in vocab_lower:
+                if target in v or v in target:
+                    return v
+            # Default to first vocab entry
+            return vocab[0].lower() if vocab else "functional"
+
+        return target
+
 
     def _describe_intent(
         self,

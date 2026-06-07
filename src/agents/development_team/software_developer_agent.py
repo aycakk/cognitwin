@@ -418,10 +418,21 @@ class SoftwareDeveloperAgent:
         else:
             scope_block = ""
 
+        # Ontology constraints from ArchitectAgent via TechnicalDesign.
+        # These are pre-generation constraints queried from software_architect.ttl
+        # via rdflib/SPARQL. Injected into the user prompt so the LLM generation
+        # is grounded in the architect ontology vocabulary.
+        onto_block = ""
+        if technical_design.ontology_constraints:
+            onto_block = "\nONTOLOJİ KISITLARI (Mimar Ontoloji):\n" + "\n".join(
+                f"- {c}" for c in technical_design.ontology_constraints
+            ) + "\n"
+
         user_prompt = (
             f"{workflow_context}"
             f"{scope_block}\n\n"
             f"PROJE İSTEĞİ: {original}\n\n"
+            f"{onto_block}"
             "GÖREV: Yukarıdaki Scrum Master sprint planındaki Sprint-1 hikayelerini "
             "(SM planının ana hikaye listesindeki S-NNN ID'leri) kullanarak her biri için "
             "somut teknik uygulama adımları üret.\n"
@@ -581,10 +592,20 @@ class SoftwareDeveloperAgent:
         # ── Prose response path ─────────────────────────────────────────────
         base_system = technical_design.system_prompt or _CODEBASE_SYSTEM_PROMPT
 
+        # Ontology constraints from ArchitectAgent via TechnicalDesign.
+        # Queried from software_architect.ttl before this call. Injected into
+        # the user prompt to ground implementation in architect ontology vocabulary.
+        onto_block_direct = ""
+        if technical_design.ontology_constraints:
+            onto_block_direct = "\nONTOLOJİ KISITLARI (Mimar Ontoloji):\n" + "\n".join(
+                f"- {c}" for c in technical_design.ontology_constraints
+            ) + "\n\n"
+
         if language == "tr":
             user_prompt = (
                 "Asagidaki istege dogrudan teknik cevap ver.\n\n"
                 f"ISTEK:\n{request}{design_ref}\n\n"
+                f"{onto_block_direct}"
                 "CODEBASE BAGLAMI:\n"
                 f"{codebase_context}"
             )
@@ -592,6 +613,7 @@ class SoftwareDeveloperAgent:
             user_prompt = (
                 "Provide a direct technical response for this request.\n\n"
                 f"REQUEST:\n{request}{design_ref}\n\n"
+                f"{onto_block_direct}"
                 "CODEBASE CONTEXT:\n"
                 f"{codebase_context}"
             )

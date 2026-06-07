@@ -80,6 +80,7 @@ from src.agents.composer_orchestrator import (
 )
 from src.agents.po_llm_agent import POLLMAgent
 from src.agents.scrum_master_agent import ScrumMasterAgent
+from src.ontology.loader import build_po_sprint_context
 from src.core.schemas import AgentTask, AgentRole
 from src.gates.evaluator import evaluate_all_gates
 from src.gates.gate_result import build_gate_result
@@ -386,7 +387,25 @@ def run_sprint(
         )
         extra_context_parts.append(f"Current roadmap packages: {roadmap_summary}")
     plan_context = "\n\n".join(extra_context_parts)
-    epics = po_agent.decompose_goal(goal, plan_context)
+    # Fetch PO ontology context BEFORE LLM calls — makes POLLMAgent ontology-driven.
+    # build_po_sprint_context() queries product_owner.ttl + agile_core.ttl via rdflib/SPARQL
+    # (Priority vocabulary, RoadmapTier individuals, Epic hierarchy, AC format).
+    # Silent on failure — returns "[PO-SPRINT-ONTOLOGY: unavailable]" which is filtered below.
+    _po_onto_raw = build_po_sprint_context()
+    po_onto_ctx  = "" if _po_onto_raw.startswith("[PO-SPRINT-ONTOLOGY:") else _po_onto_raw
+
+    # Emit ontology signal so the terminal log shows which TTLs shaped generation.
+    if po_onto_ctx:
+        _onto_concepts = [l.strip().lstrip("•").strip() for l in po_onto_ctx.split("\n")
+                          if l.strip().startswith("•")]
+        _emit("system", "ontology",
+              f"[ONTO] PO: product_owner.ttl + agile_core.ttl — "
+              f"{len(_onto_concepts)} concepts loaded "
+              f"(Priority levels, RoadmapTier, AC format)")
+    else:
+        _emit("system", "ontology", "[ONTO] PO: ontology unavailable — using static prompts")
+
+    epics = po_agent.decompose_goal(goal, plan_context, ontology_context=po_onto_ctx)
     step_count += 1
     _emit("po", "action", f"Decomposed into {len(epics)} epic(s) — generating user stories")
 
@@ -400,7 +419,7 @@ def run_sprint(
             prefix="[STEP LIMIT — PLAN/epics] ",
         )
 
-    stories = po_agent.generate_stories(epics)
+    stories = po_agent.generate_stories(epics, ontology_context=po_onto_ctx)
     step_count += 1
     _emit("po", "action", f"{len(stories)} user story/stories generated — adding to backlog")
 
