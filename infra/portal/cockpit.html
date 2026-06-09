@@ -2088,8 +2088,11 @@ function refreshUserStrips() {
 async function loadProjects() {
   const container = document.getElementById('projContent');
   if (container) container.innerHTML = '<div class="dash-empty" style="padding:40px 0;text-align:center;">Loading…</div>';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch('/api/projects', { headers: userHeader() });
+    const res = await fetch('/api/projects', { headers: userHeader(), signal: ctrl.signal });
+    clearTimeout(timer);
     if (!res.ok) {
       renderProjects([], false, `API error ${res.status} — could not load projects.`);
       return;
@@ -2097,8 +2100,28 @@ async function loadProjects() {
     const data = await res.json();
     renderProjects(data.projects || [], data.user_is_admin || false);
   } catch (e) {
-    renderProjects([], false, 'Could not reach the API. Is cognitwin-api running?');
+    clearTimeout(timer);
+    const msg = e.name === 'AbortError'
+      ? 'Backend did not respond (8 s timeout). Is cognitwin-api running?'
+      : 'Could not reach the API. Is cognitwin-api running?';
+    renderProjectsError(msg);
   }
+}
+
+function renderProjectsError(msg) {
+  const container = document.getElementById('projContent');
+  if (!container) return;
+  container.innerHTML = `
+    <div style="max-width:480px;margin:60px auto 0;text-align:center;">
+      <div style="font-size:28px;margin-bottom:12px;">⚠️</div>
+      <div style="font-family:'Fraunces',serif;font-size:20px;color:var(--text);margin-bottom:8px;">Backend unavailable</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:20px;line-height:1.6;">${esc(msg)}</div>
+      <button onclick="loadProjects()"
+        style="background:var(--accent);color:#fff;border:none;border-radius:6px;padding:9px 22px;
+               font-size:12px;cursor:pointer;font-weight:500;">
+        Retry
+      </button>
+    </div>`;
 }
 
 function renderProjects(projects, isAdmin, errorMsg) {
@@ -2319,11 +2342,14 @@ async function reopenProject(projectId, ev) {
 async function loadProjectDetail(projectId) {
   const container = document.getElementById('pdContent');
   if (container) container.innerHTML = '<div class="dash-empty" style="padding:40px 0;text-align:center;">Loading…</div>';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const [pRes, sRes] = await Promise.all([
-      fetch(`/api/projects/${encodeURIComponent(projectId)}`, { headers: userHeader() }),
-      fetch(`/api/projects/${encodeURIComponent(projectId)}/sprints?archived=true`, { headers: userHeader() }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}`, { headers: userHeader(), signal: ctrl.signal }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/sprints?archived=true`, { headers: userHeader(), signal: ctrl.signal }),
     ]);
+    clearTimeout(timer);
     if (!pRes.ok) {
       const code = pRes.status;
       const msg = code === 403 ? 'Access denied: you do not own this project.'
@@ -2344,7 +2370,9 @@ async function loadProjectDetail(projectId) {
     // Load Discovery artifacts (non-blocking — fills discoveryPanel after render)
     loadDiscoveryArtifacts(projectId);
   } catch (e) {
-    container.innerHTML = `<div class="pd-err">Could not reach the API.</div>`;
+    clearTimeout(timer);
+    const msg = e.name === 'AbortError' ? 'Backend did not respond (8 s timeout).' : 'Could not reach the API.';
+    container.innerHTML = `<div class="pd-err">${esc(msg)} <button onclick="loadProjectDetail('${esc(projectId)}')" style="margin-left:10px;background:var(--accent);color:#fff;border:none;border-radius:4px;padding:4px 12px;font-size:11px;cursor:pointer;">Retry</button></div>`;
   }
 }
 
@@ -3096,8 +3124,11 @@ function cancelSprintFlow() {
 async function loadDashboard() {
   const container = document.getElementById('dashContent');
   if (container) container.innerHTML = '<div class="dash-empty" style="padding:40px 0;text-align:center;">Loading…</div>';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch('/api/sprints', { headers: userHeader() });
+    const res = await fetch('/api/sprints', { headers: userHeader(), signal: ctrl.signal });
+    clearTimeout(timer);
     if (res.ok) {
       const data = await res.json();
       renderDashboard(data.sprints || [], data.user_is_admin || false);
@@ -3105,7 +3136,11 @@ async function loadDashboard() {
       renderDashboard([], false, `API error ${res.status} — could not load sprints.`);
     }
   } catch (e) {
-    renderDashboard([], false, 'Could not reach the API. Is cognitwin-api running?');
+    clearTimeout(timer);
+    const msg = e.name === 'AbortError'
+      ? 'Backend did not respond (8 s timeout). Is cognitwin-api running?'
+      : 'Could not reach the API. Is cognitwin-api running?';
+    renderDashboard([], false, msg);
   }
 }
 
