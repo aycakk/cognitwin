@@ -33,8 +33,13 @@ from src.pipeline.hr.audit_logger import (
     log_automation_event,
     read_candidate_events,
     read_automation_events,
+    log_evaluation_event,
+    log_pipeline_event,
 )
-from src.pipeline.hr.recruiter_profile_store import load_profile, save_profile, update_preferences
+from src.pipeline.hr.recruiter_profile_store import (
+    load_profile, save_profile, update_preferences,
+    update_from_feedback, record_shortlist_feedback, build_profile_summary,
+)
 from src.pipeline.hr.token_ledger import load_ledger
 from src.pipeline.hr_runner import run_hr_pipeline
 from src.pipeline.hr.job_package_store import save_package, load_packages, get_package
@@ -139,7 +144,6 @@ async def agent_run(
     if meta.get("intent_type") == "operational" and candidate_name and decision:
         log_candidate_event(
             recruiter_id,
-            session_id=session_id,
             candidate_name=candidate_name,
             job_title=job_title,
             decision=decision,
@@ -151,9 +155,10 @@ async def agent_run(
     if n8n_triggered:
         log_automation_event(
             recruiter_id,
-            session_id=session_id,
-            actions=n8n_triggered,
-            sub_intent=meta.get("sub_intent", ""),
+            action_type=n8n_triggered[0],
+            candidate_name=candidate_name,
+            job_title=job_title,
+            status="triggered",
         )
 
     return {
@@ -831,9 +836,25 @@ async def contact_sales(
 _cv_sessions: dict[str, dict] = {}
 
 _CANDIDATE_NAME_RE = re.compile(
-    r"^([A-ZÇŞÜÖĞİ][a-zçşüöğı]+(?:\s[A-ZÇŞÜÖĞİ][a-zçşüöğı]+){1,3})\s*$",
+    # [ \t] (not \s) for inter-word spacing — \s matches \n and let this
+    # regex span line breaks, e.g. "Teknik Yetkinlikler\nJohn Smith" matched
+    # as a single 4-word "name", which is the dominant false-positive source.
+    r"^([A-ZÇŞÜÖĞİ][a-zçşüöğı]+(?:[ \t]+[A-ZÇŞÜÖĞİ][a-zçşüöğı]+){1,3})[ \t]*$",
     re.MULTILINE,
 )
+
+# Section-header phrases that false-positive against _CANDIDATE_NAME_RE
+# (capitalized 2-4 word lines that are headers, not the candidate's name).
+_CV_SECTION_HEADERS: frozenset[str] = frozenset({
+    "özgeçmiş", "iletişim bilgileri", "kişisel bilgiler", "iş deneyimi",
+    "çalışma deneyimi", "eğitim bilgileri", "teknik yetkinlikler",
+    "teknik beceriler", "yetkinlikler", "projeler", "referanslar",
+    "diller", "sertifikalar", "hakkımda", "profil özeti", "deneyimler",
+    "curriculum vitae", "contact information", "personal information",
+    "work experience", "professional experience", "education",
+    "technical skills", "skills", "projects", "references",
+    "languages", "certifications", "about me", "summary", "profile",
+})
 
 # Detects messages that need candidate data to answer meaningfully.
 _NEEDS_CV_RE = re.compile(
@@ -870,9 +891,16 @@ _EXPLICIT_AUTOMATION_RE = re.compile(
 
 
 def _detect_candidate_name(text: str) -> str:
-    """Return the first proper-name-looking line from the first 2 KB of text."""
-    m = _CANDIDATE_NAME_RE.search(text[:2000])
-    return m.group(1).strip()[:60] if m else ""
+    """Return the first proper-name-looking line from the CV header that
+    isn't a known section-header phrase ("Technical Skills", "İş Deneyimi",
+    ...) — those are the dominant false-positive source for the bare
+    capitalized-words pattern. Pure function of `text`, so the same CV
+    always yields the same extracted name (stable identity)."""
+    for m in _CANDIDATE_NAME_RE.finditer(text[:2000]):
+        candidate = m.group(1).strip()
+        if candidate.lower() not in _CV_SECTION_HEADERS:
+            return candidate[:60]
+    return ""
 
 
 # ── POST /api/hr/session/upload-cv ────────────────────────────────────────────
@@ -941,13 +969,17 @@ async def session_upload_cv(
     }
     print("DEBUG: CV_UPLOAD_CONTEXT_ONLY no_automation=True", flush=True)
 
-    # ── Create ATS candidate record ───────────────────────────────────────────
-    from src.pipeline.hr.ats_store import create_candidate as _ats_create   # noqa: PLC0415
+    # ── Create-or-reuse ATS candidate record ──────────────────────────────────
+    # get_or_create_candidate matches on email / CV content hash / GitHub URL
+    # so the same CV uploaded twice resolves to the same candidate_id instead
+    # of creating a duplicate ATS record.
+    from src.pipeline.hr.ats_store import get_or_create_candidate as _ats_get_or_create  # noqa: PLC0415
     from src.pipeline.hr.ats_scoring import extract_email_from_cv as _ats_extract_email  # noqa: PLC0415
     _ats_email = _ats_extract_email(cv_text)
-    _ats_record = _ats_create(
+    _ats_record = _ats_get_or_create(
         recruiter_id=recruiter_id,
         session_id=session_id,
+        cv_text=cv_text,
         tenant_id=tenant_id,
         name=candidate_name,
         email=_ats_email,
@@ -1258,13 +1290,116 @@ async def update_ats_stage(
     Valid stages: applied | screening | ai_screening | technical_review |
                   interview_recommended | rejected | hired
     """
-    _, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
     from src.pipeline.hr.ats_store import get_candidate as _ats_get, update_candidate as _ats_upd  # noqa: PLC0415
     record = _ats_get(candidate_id, tenant_id=tenant_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Candidate not found.")
+    from_stage = record.get("stage", "")
     updated = _ats_upd(candidate_id, tenant_id=tenant_id, stage=body.stage)
+
+    # ── Footprint (B.2.2): raw pipeline-transition capture ────────────────────
+    # Records only the literal from→to stage transition. This is the minimum
+    # raw fact needed for footprint_engine to later compute time-in-stage
+    # durations and bottleneck statistics — no judgment is made here.
+    log_pipeline_event(
+        recruiter_id,
+        candidate_id=candidate_id,
+        candidate_name=record.get("name", ""),
+        job_id=record.get("job_id", "") or record.get("requisition_id", ""),
+        job_title=record.get("job_title", ""),
+        from_stage=from_stage,
+        to_stage=body.stage,
+        candidate_score=float((record.get("scores") or {}).get("final_score", 0.0)),
+    )
     return updated
+
+
+# Recruiter decision string -> ATS pipeline stage (only for decisions that map
+# cleanly onto a stage transition; "review" leaves the stage untouched).
+_FEEDBACK_STAGE_MAP = {
+    "accepted":    "hired",
+    "rejected":    "rejected",
+    "shortlisted": "interview_recommended",
+}
+
+
+class RecruiterFeedbackRequest(BaseModel):
+    candidate_id: str
+    decision:     str                    # accepted | rejected | shortlisted | review
+    reason:       str = ""
+    job_title:    str = ""
+    score:        Optional[float] = None
+
+
+@hr_router.post("/recruiter-feedback")
+async def recruiter_feedback(
+    body:           RecruiterFeedbackRequest,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """
+    Record a recruiter's confirmed decision on a candidate (tenant-scoped).
+
+    Writes the raw recruiter-behavior signals that the future digital
+    footprint engine will read from: decision_history, shortlist_feedback
+    (for shortlist/accept/reject decisions), and the candidate event log.
+    Does not overwrite the AI-generated `decision` field on the ATS record
+    (POSITIVE/REVIEW/NEGATIVE) — that is a distinct vocabulary from the
+    recruiter's confirmed decision (accepted/rejected/shortlisted/review).
+    """
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.ats_store import get_candidate as _ats_get, update_candidate as _ats_upd  # noqa: PLC0415
+
+    record = _ats_get(body.candidate_id, tenant_id=tenant_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Candidate not found.")
+
+    candidate_name = record.get("name") or ""
+    job_title      = body.job_title or ""
+    final_score    = body.score if body.score is not None else float(
+        (record.get("scores") or {}).get("final_score", 0.0)
+    )
+
+    new_stage = _FEEDBACK_STAGE_MAP.get(body.decision)
+    if new_stage:
+        record = _ats_upd(body.candidate_id, tenant_id=tenant_id, stage=new_stage) or record
+
+    profile = load_profile(recruiter_id)
+    profile = update_from_feedback(
+        profile,
+        candidate_name=candidate_name,
+        decision=body.decision,
+        reason=body.reason,
+        req_title=job_title,
+    )
+
+    if body.decision in ("accepted", "shortlisted", "rejected"):
+        accepted_ids = [body.candidate_id] if body.decision in ("accepted", "shortlisted") else []
+        rejected_ids = [body.candidate_id] if body.decision == "rejected" else []
+        profile = record_shortlist_feedback(
+            profile,
+            shortlist_id=f"single-{uuid.uuid4().hex[:10]}",
+            accepted_ids=accepted_ids,
+            rejected_ids=rejected_ids,
+            comment=body.reason,
+        )
+
+    log_candidate_event(
+        recruiter_id,
+        candidate_name=candidate_name,
+        job_title=job_title,
+        decision=body.decision,
+        score=final_score,
+        action_type="recruiter_feedback",
+    )
+
+    return {
+        "candidate":       record,
+        "profile_summary": build_profile_summary(profile),
+        "decision_count":  len(profile.decision_history),
+        "shortlist_count": len(profile.shortlist_feedback),
+    }
 
 
 class ATSSendEmailRequest(BaseModel):
@@ -1315,6 +1450,40 @@ async def ats_send_email(
         "recommendation": sv.recommendation,
         "issues":         sv.issues,
     }
+
+
+# ── Recruiter Digital Footprint (Phase B.1) ──────────────────────────────────
+#
+# Deterministic, evidence-bounded summary of a recruiter's recorded decisions.
+# No LLM, no persona inference, no candidate identity/protected-attribute data
+# — see footprint_engine.py for the full guardrail rationale.
+
+@hr_router.get("/recruiter-footprint/summary")
+async def get_recruiter_footprint_summary(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return the current deterministic footprint summary for this recruiter."""
+    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.footprint_engine import compute_footprint_summary  # noqa: PLC0415
+    return compute_footprint_summary(recruiter_id).to_dict()
+
+
+@hr_router.post("/recruiter-footprint/recompute")
+async def recompute_recruiter_footprint_summary(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Recompute the footprint summary on demand.
+
+    Phase B.1: the summary is already computed fresh on every read (pure
+    function of on-disk state, no caching), so this calls the same
+    deterministic engine. Kept as a separate endpoint so a future caching
+    layer can be introduced without an API shape change.
+    """
+    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.footprint_engine import compute_footprint_summary  # noqa: PLC0415
+    return compute_footprint_summary(recruiter_id).to_dict()
 
 
 # ── n8n tenant configuration endpoints ───────────────────────────────────────
@@ -1581,6 +1750,21 @@ async def run_interview_evaluation_endpoint(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     save_evaluation(result, tenant_id)
+
+    # ── Footprint (B.2.2): raw evaluation-event capture ───────────────────────
+    # Records the literal strengths/weaknesses/recommendation produced by the
+    # (human-supervised) evaluation flow exactly as-is — no derived
+    # "communication style" or personality classification is stored here.
+    log_evaluation_event(
+        recruiter_id,
+        candidate_id=result.candidate_id,
+        job_id=candidate_data.get("job_id", "") or candidate_data.get("requisition_id", ""),
+        job_title=candidate_data.get("job_title", "") or (body.job_context or ""),
+        strengths=result.strengths,
+        weaknesses=result.development_areas,
+        recommendation=result.recommendation,
+        candidate_score=float((candidate_data.get("scores") or {}).get("final_score", 0.0)),
+    )
     return result.to_dict()
 
 

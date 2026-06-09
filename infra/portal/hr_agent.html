@@ -237,6 +237,83 @@
     .session-row .val.ok     { color: var(--success); }
     .session-row .val.empty  { color: var(--text-faint); font-style: italic; }
 
+    .confidence-badge {
+      display: inline-block; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .confidence-badge.low    { background: rgba(239,68,68,.15);  color: #ef4444; }
+    .confidence-badge.medium { background: rgba(245,158,11,.15); color: #f59e0b; }
+    .confidence-badge.high   { background: rgba(34,197,94,.15);  color: #22c55e; }
+
+    .footprint-explain {
+      font-size: 11px; line-height: 1.5; color: var(--text-faint);
+      padding: 8px 12px; border-top: 1px solid var(--border);
+      background: rgba(0,0,0,.15);
+    }
+
+    /* ── Phase B.2.3 — Expanded footprint sub-sections ──────────────── */
+    .fp-subsection {
+      border-top: 1px solid var(--border);
+    }
+    .fp-subsection:first-child { border-top: none; }
+
+    .fp-sub-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 12px; cursor: pointer; user-select: none;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--text-dim);
+      background: rgba(0,0,0,.10);
+    }
+    .fp-sub-head:hover { background: rgba(167,139,250,.08); }
+
+    .fp-sub-meta {
+      display: flex; align-items: center; gap: 5px;
+    }
+    .fp-sample-chip {
+      font-size: 9px; font-weight: 600; letter-spacing: 0.05em;
+      padding: 1px 6px; border-radius: 999px;
+      background: rgba(167,139,250,.12); color: var(--accent);
+    }
+    .fp-chevron {
+      font-size: 10px; color: var(--text-faint);
+      transition: transform 0.18s;
+      display: inline-block;
+    }
+    .fp-subsection.open .fp-chevron { transform: rotate(0deg); }
+    .fp-subsection:not(.open) .fp-chevron { transform: rotate(-90deg); }
+
+    .fp-sub-body {
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 0.22s ease;
+    }
+    .fp-subsection.open .fp-sub-body {
+      max-height: 600px;  /* enough for any section */
+    }
+    .fp-no-data {
+      padding: 8px 12px; font-size: 11px;
+      color: var(--text-faint); font-style: italic;
+    }
+    .fp-bar-row {
+      display: flex; align-items: center; gap: 6px;
+      padding: 2px 12px;
+    }
+    .fp-bar-label {
+      font-size: 10px; color: var(--text-faint); width: 100px; flex-shrink: 0;
+    }
+    .fp-bar-track {
+      flex: 1; height: 4px; border-radius: 999px;
+      background: rgba(255,255,255,.06);
+    }
+    .fp-bar-fill {
+      height: 100%; border-radius: 999px;
+      background: var(--accent); transition: width 0.4s;
+    }
+    .fp-bar-pct {
+      font-size: 10px; color: var(--text-dim); width: 28px; text-align: right;
+    }
+
     .cv-card {
       border: 1px solid var(--border); border-radius: 8px; padding: 10px;
       font-size: 12px; display: none; flex-direction: column; gap: 5px;
@@ -946,6 +1023,108 @@
         </div>
       </div>
 
+      <div class="session-section" id="footprint-section">
+        <div class="session-section-head">Dijital Ayak İzi</div>
+
+        <!-- ── 1. Karar Stili (Decision footprint, existing B.1 metrics) ── -->
+        <div class="fp-subsection open" id="fp-sub-decision">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-decision')">
+            <span>Karar Stili</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-dec-n">—</span>
+              <span class="confidence-badge low" id="fp-confidence">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body">
+            <div class="session-section-body" style="padding-top:6px;padding-bottom:6px">
+              <div class="session-row">
+                <span class="key">Toplam karar</span>
+                <span class="val" id="fp-total">—</span>
+              </div>
+              <div class="session-row">
+                <span class="key">Shortlist oranı</span>
+                <span class="val" id="fp-shortlist-rate">—</span>
+              </div>
+              <div class="session-row">
+                <span class="key">Ort. puan (kabul)</span>
+                <span class="val" id="fp-avg-accepted">—</span>
+              </div>
+              <div class="session-row">
+                <span class="key">Ort. puan (red)</span>
+                <span class="val" id="fp-avg-rejected">—</span>
+              </div>
+              <div class="session-row">
+                <span class="key">Tahmini eşikler</span>
+                <span class="val" id="fp-thresholds">—</span>
+              </div>
+            </div>
+            <div class="footprint-explain" id="footprint-explain">—</div>
+          </div>
+        </div>
+
+        <!-- ── 2. İletişim Stili (Communication footprint) ─────────────── -->
+        <div class="fp-subsection" id="fp-sub-comm">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-comm')">
+            <span>İletişim Stili</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-comm-n">—</span>
+              <span class="confidence-badge low" id="fp-comm-conf">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body" id="fp-comm-body">
+            <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
+          </div>
+        </div>
+
+        <!-- ── 3. Mülakat Stili (Interview footprint) ─────────────────── -->
+        <div class="fp-subsection" id="fp-sub-iv">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-iv')">
+            <span>Mülakat Stili</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-iv-n">—</span>
+              <span class="confidence-badge low" id="fp-iv-conf">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body" id="fp-iv-body">
+            <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
+          </div>
+        </div>
+
+        <!-- ── 4. Değerlendirme Stili (Evaluation footprint) ──────────── -->
+        <div class="fp-subsection" id="fp-sub-eval">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-eval')">
+            <span>Değerlendirme Stili</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-eval-n">—</span>
+              <span class="confidence-badge low" id="fp-eval-conf">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body" id="fp-eval-body">
+            <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
+          </div>
+        </div>
+
+        <!-- ── 5. Pipeline Stili (Pipeline footprint) ─────────────────── -->
+        <div class="fp-subsection" id="fp-sub-pipe">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-pipe')">
+            <span>Pipeline Stili</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-pipe-n">—</span>
+              <span class="confidence-badge low" id="fp-pipe-conf">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body" id="fp-pipe-body">
+            <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
+          </div>
+        </div>
+
+      </div>
+
       <div class="instructions">
         <strong>Nasıl kullanılır?</strong><br><br>
         1. <strong>📎</strong> ile PDF CV seçin<br>
@@ -1552,6 +1731,266 @@ async function fetchProfile() {
     applyProfileToUI(data);
   } catch (_) {}
 }
+
+/* ── Digital Footprint panel (Phase B.2.3 — expanded) ───────────────
+   Deterministic, evidence-bounded summary — see footprint_engine.py.
+   Renders exactly what the API returns; no client-side persona inference.
+   Five collapsible sub-sections: Decision / Communication / Interview /
+   Evaluation / Pipeline. Each section is independently confidence-gated. */
+
+const _FP_INSUFFICIENT_TR =
+  'Bu recruiter için henüz yeterli karar geçmişi yok. ' +
+  'Daha fazla shortlist/reject kararı geldikçe kişiselleştirme güçlenecek.';
+const _FP_NO_DATA_TR = 'Bu alan için yeterli veri bulunmuyor.';
+
+function _fpFmtPct(x) {
+  return (x === null || x === undefined) ? '—' : `%${Math.round(x * 100)}`;
+}
+function _fpFmtNum(x) {
+  return (x === null || x === undefined) ? '—' : String(x);
+}
+function _fpFmtLen(x) {
+  return (x === null || x === undefined) ? '—' : `${Math.round(x)} karakter`;
+}
+
+function _fpToggle(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('open');
+}
+
+function _fpConfBadge(conf) {
+  return `<span class="confidence-badge ${conf || 'low'}">${(conf || 'low').toUpperCase()}</span>`;
+}
+
+function _fpRow(label, val) {
+  return `<div class="session-row"><span class="key">${label}</span><span class="val">${val}</span></div>`;
+}
+
+function _fpBarRow(label, ratio) {
+  const pct = (ratio === null || ratio === undefined) ? 0 : Math.round(ratio * 100);
+  const txt = (ratio === null || ratio === undefined) ? '—' : `%${pct}`;
+  return `
+    <div class="fp-bar-row">
+      <span class="fp-bar-label">${label}</span>
+      <div class="fp-bar-track"><div class="fp-bar-fill" style="width:${pct}%"></div></div>
+      <span class="fp-bar-pct">${txt}</span>
+    </div>`;
+}
+
+async function fetchAndRenderFootprint() {
+  try {
+    const resp = await fetch('/api/hr/recruiter-footprint/summary', {
+      headers: _authFetchHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    _renderFootprint(data);
+  } catch (_) {}
+}
+
+function _renderFootprint(data) {
+  const m          = data.metrics || {};
+  const confidence = data.confidence || 'low';
+
+  /* ── 1. Decision Style (B.1 metrics — always rendered) ─────────── */
+  const $total    = document.getElementById('fp-total');
+  const $slRate   = document.getElementById('fp-shortlist-rate');
+  const $avgAcc   = document.getElementById('fp-avg-accepted');
+  const $avgRej   = document.getElementById('fp-avg-rejected');
+  const $thr      = document.getElementById('fp-thresholds');
+  const $conf     = document.getElementById('fp-confidence');
+  const $explain  = document.getElementById('footprint-explain');
+  const $decN     = document.getElementById('fp-dec-n');
+
+  if ($total)   $total.textContent   = _fpFmtNum(m.total_decisions);
+  if ($slRate)  $slRate.textContent  = _fpFmtPct(m.shortlist_rate);
+  if ($avgAcc)  $avgAcc.textContent  = _fpFmtNum(m.average_score_accepted);
+  if ($avgRej)  $avgRej.textContent  = _fpFmtNum(m.average_score_rejected);
+  if ($decN)    $decN.textContent    = `n=${data.sample_size || 0}`;
+
+  const thrShort = m.estimated_shortlist_threshold;
+  const thrRej   = m.estimated_reject_threshold;
+  if ($thr) $thr.textContent =
+    (thrShort == null && thrRej == null)
+      ? '—'
+      : `shortlist ~${_fpFmtNum(thrShort)} · red ~${_fpFmtNum(thrRej)}`;
+
+  if ($conf) {
+    $conf.textContent = confidence.toUpperCase();
+    $conf.className   = `confidence-badge ${confidence}`;
+  }
+  if ($explain) {
+    $explain.textContent = (!data.sample_size || data.sample_size < 1)
+      ? _FP_INSUFFICIENT_TR
+      : (data.safe_explanation_tr || _FP_INSUFFICIENT_TR);
+  }
+
+  /* ── 2. Communication Style ─────────────────────────────────────── */
+  _renderCommSection(data.communication_metrics);
+
+  /* ── 3. Interview Style ─────────────────────────────────────────── */
+  _renderIvSection(data.interview_metrics);
+
+  /* ── 4. Evaluation Style ────────────────────────────────────────── */
+  _renderEvalSection(data.evaluation_metrics);
+
+  /* ── 5. Pipeline Style ──────────────────────────────────────────── */
+  _renderPipeSection(data.pipeline_metrics);
+}
+
+function _setSubHeader(sectionId, nLabel, conf) {
+  const nEl   = document.getElementById(`fp-${sectionId}-n`);
+  const confEl = document.getElementById(`fp-${sectionId}-conf`);
+  if (nEl) nEl.textContent = nLabel;
+  if (confEl) {
+    confEl.textContent = (conf || 'low').toUpperCase();
+    confEl.className   = `confidence-badge ${conf || 'low'}`;
+  }
+}
+
+function _renderCommSection(cm) {
+  const bodyEl = document.getElementById('fp-comm-body');
+  if (!bodyEl) return;
+  if (!cm || cm.total_emails === 0) {
+    _setSubHeader('comm', 'n=0', 'low');
+    bodyEl.innerHTML = `<div class="fp-no-data">${_FP_NO_DATA_TR}</div>`;
+    return;
+  }
+  _setSubHeader('comm', `n=${cm.total_emails}`, cm.confidence);
+  bodyEl.innerHTML = `
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Toplam e-posta', cm.total_emails)}
+      ${_fpRow('Ort. uzunluk', _fpFmtLen(cm.average_email_length))}
+      ${_fpRow('Medyan uzunluk', _fpFmtLen(cm.median_email_length))}
+    </div>
+    ${_fpBarRow('Selamlama içeren', cm.contains_greeting_rate)}
+    ${_fpBarRow('Sonraki adım içeren', cm.contains_next_steps_rate)}
+    ${_fpBarRow('Takvim/randevu içeren', cm.contains_schedule_rate)}
+    ${_fpBarRow('Geri bildirim içeren', cm.contains_feedback_rate)}
+    <div style="padding:4px 12px 6px">
+      <span style="font-size:9px;color:var(--text-faint)">Bu metrikler yalnızca mesaj içeriğindeki gözlemlenebilir işaretlere dayanır. Ton veya kişilik çıkarımı içermez.</span>
+    </div>`;
+}
+
+function _renderIvSection(im) {
+  const bodyEl = document.getElementById('fp-iv-body');
+  if (!bodyEl) return;
+  if (!im || im.total_interviews === 0) {
+    _setSubHeader('iv', 'n=0', 'low');
+    bodyEl.innerHTML = `<div class="fp-no-data">${_FP_NO_DATA_TR}</div>`;
+    return;
+  }
+  _setSubHeader('iv', `n=${im.total_interviews}`, im.confidence);
+  const avgQ = im.average_question_count != null ? `${im.average_question_count}` : '—';
+  bodyEl.innerHTML = `
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Toplam görüşme', im.total_interviews)}
+      ${_fpRow('Ort. soru sayısı', avgQ)}
+    </div>
+    ${_fpBarRow('Teknik sorular', im.technical_ratio)}
+    ${_fpBarRow('Davranışsal sorular', im.behavioral_ratio)}
+    ${_fpBarRow('Proje bazlı', im.project_based_ratio)}
+    ${_fpBarRow('STAR formatı', im.star_ratio)}
+    ${_fpBarRow('Boşluk sondaj', im.gap_probe_ratio)}
+    <div style="padding:4px 12px 6px">
+      <span style="font-size:9px;color:var(--text-faint)">Soru sınıflandırması kural tabanlıdır. Oran hedefleri yansıtmaz, yalnızca kayıtlı soruları özetler.</span>
+    </div>`;
+}
+
+function _renderEvalSection(em) {
+  const bodyEl = document.getElementById('fp-eval-body');
+  if (!bodyEl) return;
+  if (!em || em.sample_size === 0) {
+    _setSubHeader('eval', 'n=0', 'low');
+    bodyEl.innerHTML = `<div class="fp-no-data">${_FP_NO_DATA_TR}</div>`;
+    return;
+  }
+  _setSubHeader('eval', `n=${em.sample_size}`, em.confidence);
+
+  const _catLabel = {
+    technical_depth: 'Teknik Derinlik', communication: 'İletişim',
+    teamwork: 'Takım Çalışması', leadership: 'Liderlik',
+    learning_agility: 'Öğrenme Esnekliği', problem_solving: 'Problem Çözme',
+    other: 'Diğer',
+  };
+  const _recLabel = {
+    proceed_to_next_round: 'Devam Et', recruiter_review_required: 'İnceleme Gerekli',
+    not_currently_recommended: 'Önerilmiyor',
+  };
+
+  const sf = em.strength_category_frequencies || {};
+  const wf = em.weakness_category_frequencies || {};
+  const rf = em.recommendation_distribution  || {};
+
+  const topStr = em.most_common_strength_category;
+  const topWk  = em.most_common_weakness_category;
+  const topRec = em.most_common_recommendation;
+
+  const strBars = Object.keys(sf)
+    .filter(k => k !== 'other' && sf[k] > 0)
+    .sort((a, b) => sf[b] - sf[a])
+    .map(k => _fpBarRow(_catLabel[k] || k, sf[k])).join('');
+
+  const wkBars = Object.keys(wf)
+    .filter(k => k !== 'other' && wf[k] > 0)
+    .sort((a, b) => wf[b] - wf[a])
+    .map(k => _fpBarRow(_catLabel[k] || k, wf[k])).join('');
+
+  const recBars = Object.keys(rf)
+    .filter(k => rf[k] > 0)
+    .sort((a, b) => rf[b] - rf[a])
+    .map(k => _fpBarRow(_recLabel[k] || k, rf[k])).join('');
+
+  bodyEl.innerHTML = `
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Toplam değerlendirme', em.sample_size)}
+      ${topStr ? _fpRow('En sık güçlü yan', _catLabel[topStr] || topStr) : ''}
+      ${topWk  ? _fpRow('En sık gelişim alanı', _catLabel[topWk] || topWk) : ''}
+      ${topRec ? _fpRow('En sık öneri', _recLabel[topRec] || topRec) : ''}
+    </div>
+    ${strBars ? `<div style="padding:2px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Güçlü Yönler</div>${strBars}` : ''}
+    ${wkBars  ? `<div style="padding:6px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Gelişim Alanları</div>${wkBars}` : ''}
+    ${recBars ? `<div style="padding:6px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Öneri Dağılımı</div>${recBars}` : ''}
+    <div style="padding:4px 12px 6px">
+      <span style="font-size:9px;color:var(--text-faint)">Sınıflandırma anahtar kelime eşlemesiyle yapılır. Aday hakkında kişisel çıkarım içermez.</span>
+    </div>`;
+}
+
+function _renderPipeSection(pm) {
+  const bodyEl = document.getElementById('fp-pipe-body');
+  if (!bodyEl) return;
+  if (!pm || pm.total_transitions === 0) {
+    _setSubHeader('pipe', 'n=0', 'low');
+    bodyEl.innerHTML = `<div class="fp-no-data">${_FP_NO_DATA_TR}</div>`;
+    return;
+  }
+  _setSubHeader('pipe', `n=${pm.total_transitions}`, pm.confidence);
+
+  const _fmtTime = v =>
+    (v === 'insufficient_timing_data' || v === null || v === undefined)
+      ? 'yetersiz veri' : `${v} dk`;
+
+  const tc = pm.transition_counts || {};
+  const topTransitions = Object.keys(tc)
+    .sort((a, b) => tc[b] - tc[a])
+    .slice(0, 5);
+
+  const transBars = topTransitions.map(t => {
+    const total = Object.values(tc).reduce((s, x) => s + x, 0) || 1;
+    return _fpBarRow(t.replace('→', ' → '), tc[t] / total);
+  }).join('');
+
+  bodyEl.innerHTML = `
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Toplam geçiş', pm.total_transitions)}
+      ${_fpRow('Ekranlama süresi', _fmtTime(pm.average_time_to_screened_minutes))}
+      ${_fpRow('Shortlist süresi', _fmtTime(pm.average_time_to_shortlist_minutes))}
+      ${_fpRow('Red süresi', _fmtTime(pm.average_time_to_reject_minutes))}
+    </div>
+    ${transBars ? `<div style="padding:2px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Sık Geçişler</div>${transBars}` : ''}
+    <div style="padding:4px 12px 6px">
+      <span style="font-size:9px;color:var(--text-faint)">Zamanlama metrikleri yalnızca yeterli aralıkta kaydedilmiş geçişler için hesaplanır.</span>
+    </div>`;
 
 /* ── Apply profile data to all modal sections ────────────────────── */
 function applyProfileToUI(data) {
@@ -2566,6 +3005,7 @@ async function _handleRegisterClick() {
 _bootAuth().then(() => {
   if (!_authEnabled) fetchProfile();
   // if auth enabled, fetchProfile() is called inside _bootAuth after login succeeds
+  fetchAndRenderFootprint();
 });
 
 /* ═══════════════════════════════════════════════════════════════════

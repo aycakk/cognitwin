@@ -1,7 +1,8 @@
 """pipeline/hr/ats_scoring.py — Heuristic ATS scoring.
 
 No extra LLM call — scoring runs in < 10 ms after CV analysis.
-Input: raw CV text + LLM analysis text.
+Input: raw CV text only (deterministic — no LLM analysis text is consulted,
+so the same CV always produces the same score and decision).
 
 Score dimensions (all 0-100):
   technical_score     breadth / depth of tech stack
@@ -139,18 +140,19 @@ def _comm_score(cv: str) -> float:
     return min(score, 100.0)
 
 
-def _fit_score(cv: str, analysis: str, job_title: str = "") -> float:
+def _fit_score(cv: str, job_title: str = "") -> float:
+    """Deterministic role-fit score — derived only from CV text and job title.
+
+    Deliberately does NOT read LLM-generated analysis text: that text varies
+    between runs for an identical CV, which made final_score/decision
+    non-reproducible (same CV uploaded twice could land in different
+    POSITIVE/REVIEW/NEGATIVE buckets).
+    """
     score = 60.0
-    pos = re.search(r"\buygun\b|\bgüçlü\b|\bbaşarılı\b|\büstün\b|\boldukça\s+iyi\b", analysis, re.I | re.UNICODE)
-    neg = re.search(r"\beksik\b|\byetersiz\b|\buygunsuz\b|\bzayıf\b", analysis, re.I | re.UNICODE)
-    if pos:
-        score += 15
-    if neg:
-        score -= 10
     if job_title:
         words = [w for w in job_title.lower().split() if len(w) > 3]
-        hits  = sum(1 for w in words if w in cv.lower() or w in analysis.lower())
-        score += min(hits * 5, 15)
+        hits  = sum(1 for w in words if w in cv.lower())
+        score += min(hits * 8, 30)
     return min(max(score, 20.0), 100.0)
 
 
@@ -179,16 +181,20 @@ class ATSScoreResult:
 
 def score_candidate(
     cv_text:        str,
-    analysis_text:  str  = "",
     job_title:      str  = "",
     candidate_name: str  = "",
     candidate_email: str = "",
 ) -> ATSScoreResult:
-    """Compute ATS scores from CV text and optional LLM analysis output."""
+    """Compute ATS scores deterministically from CV text alone.
+
+    Scores depend only on (cv_text, job_title, candidate_name, candidate_email)
+    so that uploading the same CV twice always yields the same final_score and
+    decision — no LLM-generated text is consulted.
+    """
 
     tech = _tech_score(cv_text)
     exp  = _exp_score(cv_text)
-    fit  = _fit_score(cv_text, analysis_text, job_title)
+    fit  = _fit_score(cv_text, job_title)
     comm = _comm_score(cv_text)
     proj = _project_score(cv_text)
     gh   = _github_score(cv_text)

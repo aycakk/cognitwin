@@ -16,6 +16,7 @@ Each record:
   email                 str
   github_url            str
   uploaded_cv_filename  str
+  cv_hash               str   (NEW — content fingerprint for dedup, JSON backend only)
   stage                 str   (applied → screening → ai_screening →
                                 technical_review → interview_recommended →
                                 rejected | hired)
@@ -32,8 +33,10 @@ Each record:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import pathlib
+import re
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -55,6 +58,14 @@ def _use_db() -> bool:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def compute_cv_hash(cv_text: str) -> str:
+    """Stable content fingerprint for a CV — used to recognise a re-uploaded
+    CV that has no extractable email (whitespace-insensitive, case-folded so
+    re-exported / re-saved copies of the same CV still match)."""
+    normalized = re.sub(r"\s+", " ", cv_text).strip().lower()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 def _tenant_dir(tenant_id: str) -> pathlib.Path:
@@ -132,8 +143,15 @@ def create_candidate(
     email:        str = "",
     github_url:   str = "",
     filename:     str = "",
+    cv_hash:      str = "",
 ) -> dict:
-    """Create a new ATS candidate record and return it."""
+    """Create a new ATS candidate record and return it.
+
+    cv_hash is persisted in the JSON backend only (used by find_duplicate to
+    recognise a re-uploaded CV that has no extractable email). The SQL schema
+    has no such column, so DB-backend mode falls back to email/github_url
+    matching — see find_duplicate.
+    """
     candidate_id = str(uuid.uuid4())
     if _use_db():
         from src.pipeline.hr.db_repositories import create_candidate as _db  # noqa: PLC0415
@@ -161,6 +179,7 @@ def create_candidate(
             "email":                email,
             "github_url":           github_url,
             "uploaded_cv_filename": filename,
+            "cv_hash":              cv_hash,
             "stage":                "applied",
             "scores": {
                 "technical_score":     0.0,
@@ -217,6 +236,87 @@ def get_by_session(
             return None
         matches.sort(key=lambda r: r.get("created_at", ""), reverse=True)
         return matches[0]
+
+
+def find_duplicate(
+    tenant_id: str = _DEFAULT_TENANT,
+    *,
+    email:      str = "",
+    cv_hash:    str = "",
+    github_url: str = "",
+) -> Optional[dict]:
+    """Look up an existing candidate by stable identity within a tenant.
+
+    Match priority — email > cv_hash > github_url:
+      - email is the strongest cross-session identity signal (one person,
+        one inbox);
+      - cv_hash catches the exact same CV re-uploaded when no email could
+        be extracted;
+      - github_url is the weakest signal (can be shared across an
+        organisation's members), used only as a last resort.
+
+    Returns None if nothing matches — the caller should then create a new
+    record.
+    """
+    rows = list_candidates(tenant_id=tenant_id, limit=10_000)
+
+    norm_email = email.strip().lower()
+    if norm_email:
+        for r in rows:
+            if (r.get("email") or "").strip().lower() == norm_email:
+                return r
+
+    if cv_hash:
+        for r in rows:
+            if r.get("cv_hash") and r["cv_hash"] == cv_hash:
+                return r
+
+    norm_github = github_url.strip().lower()
+    if norm_github:
+        for r in rows:
+            if (r.get("github_url") or "").strip().lower() == norm_github:
+                return r
+
+    return None
+
+
+def get_or_create_candidate(
+    *,
+    recruiter_id: str,
+    session_id:   str,
+    cv_text:      str,
+    tenant_id:    str = _DEFAULT_TENANT,
+    name:         str = "",
+    email:        str = "",
+    github_url:   str = "",
+    filename:     str = "",
+) -> dict:
+    """Return the existing candidate for this CV/identity, or create one.
+
+    Prevents duplicate ATS records when the same person uploads the same (or
+    a near-identical) CV more than once: matches first on email, then on CV
+    content hash, then on GitHub URL (see find_duplicate). On a match, the
+    session_id is updated so follow-up turns resolve to the same
+    candidate_id — no new record is written and existing scores/decision are
+    left untouched.
+    """
+    cv_hash  = compute_cv_hash(cv_text)
+    existing = find_duplicate(tenant_id, email=email, cv_hash=cv_hash, github_url=github_url)
+    if existing:
+        candidate_id = existing["candidate_id"]
+        update_candidate(candidate_id, tenant_id=tenant_id, session_id=session_id, cv_hash=cv_hash)
+        print(
+            f"DEBUG: ATS_CANDIDATE_REUSED id={candidate_id!r} "
+            f"tenant={tenant_id!r} session={session_id!r} (duplicate CV detected)",
+            flush=True,
+        )
+        return get_candidate(candidate_id, tenant_id=tenant_id) or existing
+
+    return create_candidate(
+        recruiter_id=recruiter_id, session_id=session_id, tenant_id=tenant_id,
+        name=name, email=email, github_url=github_url, filename=filename,
+        cv_hash=cv_hash,
+    )
 
 
 def update_candidate(

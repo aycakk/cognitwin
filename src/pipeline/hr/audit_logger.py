@@ -166,3 +166,223 @@ def read_automation_events(recruiter_id: str, n: int = 50) -> list[dict]:
     """Return the last n automation events for a recruiter."""
     path = _recruiter_dir(recruiter_id) / "automation_log.jsonl"
     return _read_jsonl_tail(path, n)
+
+
+# ── Phase B.2 — Digital Footprint raw-event stores ───────────────────────────
+#
+# Philosophy (binding for every function below): STORE RAW FACTS, NOT
+# INTERPRETATIONS. e.g. {email_length: 420, contains_next_steps: true} is
+# correct; {tone: "warm"} is not. Tone/style/ratio classifications are
+# computed later, deterministically, by footprint_engine — never here.
+#
+# Every event additionally carries `job_id` / `job_title` (and, where known,
+# `candidate_score`) because recruiter behavior is role-dependent: mixing a
+# Backend-shortlist pattern with an HR-Specialist-shortlist pattern would
+# corrupt any future per-role footprint analysis.
+#
+# All four stores reuse the exact same _recruiter_dir / _append_jsonl /
+# _read_jsonl_tail helpers as log_candidate_event — no parallel storage
+# format is introduced.
+
+def log_communication_event(
+    recruiter_id: str,
+    *,
+    candidate_id: str = "",
+    candidate_name: str = "",
+    job_id: str = "",
+    job_title: str = "",
+    email_type: str = "",
+    email_length: int = 0,
+    contains_greeting: bool = False,
+    contains_next_steps: bool = False,
+    contains_schedule: bool = False,
+    contains_feedback: bool = False,
+    candidate_score: float = 0.0,
+) -> None:
+    """Append one raw communication-event record to <recruiter_id>/communication_events.jsonl.
+
+    Stores only observable facts about the message that was sent (its type,
+    length, and the presence/absence of certain content markers). It does
+    NOT store any inferred tone or personality reading — those are computed
+    later by footprint_engine from these raw facts.
+    """
+    record = {
+        "created_at":          datetime.now(timezone.utc).isoformat(),
+        "recruiter_id":        recruiter_id,
+        "candidate_id":        candidate_id,
+        "candidate_name":      candidate_name,
+        "job_id":              job_id,
+        "job_title":           job_title,
+        "email_type":          email_type,
+        "email_length":        email_length,
+        "contains_greeting":   bool(contains_greeting),
+        "contains_next_steps": bool(contains_next_steps),
+        "contains_schedule":   bool(contains_schedule),
+        "contains_feedback":   bool(contains_feedback),
+        "candidate_score":     candidate_score,
+        "timestamp":           datetime.now(timezone.utc).isoformat(),
+    }
+    path = _recruiter_dir(recruiter_id) / "communication_events.jsonl"
+    _append_jsonl(path, record)
+
+
+def log_interview_event(
+    recruiter_id: str,
+    *,
+    candidate_id: str = "",
+    job_id: str = "",
+    job_title: str = "",
+    generated_questions: list[str] | None = None,
+    candidate_score: float = 0.0,
+) -> None:
+    """Append one raw interview-event record to <recruiter_id>/interview_events.jsonl.
+
+    Stores the literal generated question list and its count. It does NOT
+    store any technical/behavioral/STAR ratio — those are computed later by
+    footprint_engine by re-reading `generated_questions`.
+    """
+    questions = list(generated_questions or [])
+    record = {
+        "created_at":          datetime.now(timezone.utc).isoformat(),
+        "recruiter_id":        recruiter_id,
+        "candidate_id":        candidate_id,
+        "job_id":              job_id,
+        "job_title":           job_title,
+        "generated_questions": questions,
+        "question_count":      len(questions),
+        "candidate_score":     candidate_score,
+        "timestamp":           datetime.now(timezone.utc).isoformat(),
+    }
+    path = _recruiter_dir(recruiter_id) / "interview_events.jsonl"
+    _append_jsonl(path, record)
+
+
+def log_evaluation_event(
+    recruiter_id: str,
+    *,
+    candidate_id: str = "",
+    job_id: str = "",
+    job_title: str = "",
+    strengths: list[str] | None = None,
+    weaknesses: list[str] | None = None,
+    recommendation: str = "",
+    candidate_score: float = 0.0,
+) -> None:
+    """Append one raw evaluation-event record to <recruiter_id>/evaluation_events.jsonl.
+
+    Stores the literal strengths/weaknesses lists and the chosen
+    recommendation label exactly as produced by the (human-supervised)
+    evaluation flow — no derived "communication style" classification.
+    """
+    record = {
+        "created_at":      datetime.now(timezone.utc).isoformat(),
+        "recruiter_id":    recruiter_id,
+        "candidate_id":    candidate_id,
+        "job_id":          job_id,
+        "job_title":       job_title,
+        "strengths":       list(strengths or []),
+        "weaknesses":      list(weaknesses or []),
+        "recommendation":  recommendation,
+        "candidate_score": candidate_score,
+        "timestamp":       datetime.now(timezone.utc).isoformat(),
+    }
+    path = _recruiter_dir(recruiter_id) / "evaluation_events.jsonl"
+    _append_jsonl(path, record)
+
+
+def log_pipeline_event(
+    recruiter_id: str,
+    *,
+    candidate_id: str = "",
+    candidate_name: str = "",
+    job_id: str = "",
+    job_title: str = "",
+    from_stage: str = "",
+    to_stage: str = "",
+    candidate_score: float = 0.0,
+) -> None:
+    """Append one raw pipeline-transition record to <recruiter_id>/pipeline_events.jsonl.
+
+    Stores only the raw from→to stage transition and its timestamp. This is
+    deliberately the minimum needed to later (deterministically) compute
+    time-in-stage durations and bottleneck statistics — no bottleneck
+    judgment is made here.
+    """
+    record = {
+        "created_at":      datetime.now(timezone.utc).isoformat(),
+        "recruiter_id":    recruiter_id,
+        "candidate_id":    candidate_id,
+        "candidate_name":  candidate_name,
+        "job_id":          job_id,
+        "job_title":       job_title,
+        "from_stage":      from_stage,
+        "to_stage":        to_stage,
+        "candidate_score": candidate_score,
+        "timestamp":       datetime.now(timezone.utc).isoformat(),
+    }
+    path = _recruiter_dir(recruiter_id) / "pipeline_events.jsonl"
+    _append_jsonl(path, record)
+
+
+def read_communication_events(recruiter_id: str, n: int = 50) -> list[dict]:
+    """Return the last n communication events for a recruiter."""
+    return _read_jsonl_tail(_recruiter_dir(recruiter_id) / "communication_events.jsonl", n)
+
+
+def read_interview_events(recruiter_id: str, n: int = 50) -> list[dict]:
+    """Return the last n interview events for a recruiter."""
+    return _read_jsonl_tail(_recruiter_dir(recruiter_id) / "interview_events.jsonl", n)
+
+
+def read_evaluation_events(recruiter_id: str, n: int = 50) -> list[dict]:
+    """Return the last n evaluation events for a recruiter."""
+    return _read_jsonl_tail(_recruiter_dir(recruiter_id) / "evaluation_events.jsonl", n)
+
+
+def read_pipeline_events(recruiter_id: str, n: int = 50) -> list[dict]:
+    """Return the last n pipeline-transition events for a recruiter."""
+    return _read_jsonl_tail(_recruiter_dir(recruiter_id) / "pipeline_events.jsonl", n)
+
+
+def read_tool_usage_events(recruiter_id: str, n: int = 200) -> list[dict]:
+    """Derive tool-usage events from the existing audit trail — no new store.
+
+    Per the Phase B.2 spec: "Prefer deriving tool usage from audit logs. Do
+    NOT create tool_usage_events.jsonl unless absolutely required." Every
+    token-costed agent action is already appended to audit_<recruiter_id>.jsonl
+    by log_action(); we simply read that full trail and keep the entries whose
+    `action` is a known billable tool (i.e. present in TOKEN_ACTION_COSTS),
+    normalizing the field names to the footprint-engine-friendly shape.
+    """
+    from src.pipeline.hr.hr_schemas import TOKEN_ACTION_COSTS
+
+    path = _audit_path(recruiter_id)
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").strip().splitlines()
+    except Exception as exc:
+        logger.warning("audit read failed (%s): %s", path, exc)
+        return []
+
+    events: list[dict] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        action = entry.get("action", "")
+        if action not in TOKEN_ACTION_COSTS:
+            continue
+        events.append({
+            "created_at":   entry.get("ts", ""),
+            "recruiter_id": entry.get("recruiter_id", recruiter_id),
+            "session_id":   entry.get("session_id", ""),
+            "tool_name":    action,
+            "token_cost":   entry.get("token_cost", 0),
+            "timestamp":    entry.get("ts", ""),
+        })
+
+    return events[-n:] if len(events) > n else events

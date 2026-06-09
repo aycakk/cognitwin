@@ -57,7 +57,11 @@ from src.pipeline.hr.token_ledger import (
     budget_status_block,
     action_cost_table,
 )
-from src.pipeline.hr.audit_logger import log_action
+from src.pipeline.hr.audit_logger import (
+    log_action,
+    log_communication_event,
+    log_interview_event,
+)
 from src.pipeline.hr.n8n_client import build_payloads, trigger_all, _is_enabled as _n8n_enabled
 from src.ontology.recruitment_contract import build_recruitment_context, build_policy_context
 from src.pipeline.hr.job_package_store import save_package, load_packages
@@ -827,6 +831,63 @@ def _split_list(raw: str) -> list[str]:
     return [p for p in parts if p.lower() not in {"yok", "none"}]
 
 
+# ── Phase B.2 — raw-fact extraction helpers (NOT interpretation) ─────────────
+# These helpers detect the literal *presence* of an observable text pattern
+# (a greeting word, a scheduling reference, ...). They do NOT classify tone,
+# personality, or style — that judgment is deferred to footprint_engine,
+# which will compute it later from the raw booleans recorded here.
+
+_COMM_GREETING_RE = re.compile(
+    r"\b(merhaba|sayın|selam|iyi günler|iyi akşamlar)\b", re.I | re.UNICODE,
+)
+_COMM_NEXT_STEPS_RE = re.compile(
+    r"sonraki adım|bir sonraki adım|süreç(?:imiz|te|in)|ilerleyen (?:gün|hafta)|"
+    r"değerlendirme sürecimiz|devam eden adımlar",
+    re.I | re.UNICODE,
+)
+_COMM_SCHEDULE_RE = re.compile(
+    r"\b(görüşme|mülakat|takvim|uygun (?:zaman|gün|saat)|tarih|saat)\b",
+    re.I | re.UNICODE,
+)
+_COMM_FEEDBACK_RE = re.compile(
+    r"geri\s*bildirim|geribildirim|değerlendirme sonu",
+    re.I | re.UNICODE,
+)
+
+# Matches a numbered/bulleted list item, e.g. "1. Soru metni", "- Soru metni",
+# "2) Soru metni", "• Soru metni".
+_QUESTION_ITEM_RE = re.compile(r"^\s*(?:\d+[\.\)]|[-•*])\s*(.+)$")
+
+
+def _extract_questions_from_draft(draft: str) -> list[str]:
+    """Deterministically split a generated interview draft into a raw question list.
+
+    Pure string parsing — no LLM call, no classification of question *type*
+    (technical/behavioral/STAR ratios are computed later by footprint_engine
+    from the literal question text stored here).
+
+    Strategy: prefer numbered/bulleted list items; fall back to non-empty
+    lines that look like a question (end with '?').
+    """
+    if not draft:
+        return []
+
+    lines = [ln.strip() for ln in draft.splitlines()]
+    items = []
+    for ln in lines:
+        m = _QUESTION_ITEM_RE.match(ln)
+        if m:
+            text = m.group(1).strip()
+            if text:
+                items.append(text)
+
+    if items:
+        return items
+
+    # Fallback: lines that read like a question.
+    return [ln for ln in lines if ln.strip().endswith("?")]
+
+
 def _extract_score(text: str) -> float:
     m = re.search(r"(\d{1,3})(?:[.,]\d+)?\s*/\s*100", text)
     if not m:
@@ -1495,13 +1556,67 @@ def run_hr_pipeline(task: AgentTask) -> AgentResponse:
             recruiter_id=recruiter_id,
         )
 
+        # ── Footprint (B.2.2): raw communication-event capture ────────────────
+        # Fires whenever an outreach draft is produced. Records only observable
+        # facts about the produced message (length + presence/absence of
+        # content markers) — never an inferred tone. Tone/style classification
+        # is computed later, deterministically, by footprint_engine.
+        if sub_intent == "outreach_draft":
+            _comm_job_title = session.current_req.title if session.current_req else ""
+            _comm_job_id = session.current_req.req_id if session.current_req else ""
+            _comm_cand_rec = (
+                _ats_get_candidate(ats_candidate_id, tenant_id=_tenant_id)
+                if ats_candidate_id else None
+            )
+            _comm_cand_name = (
+                (_comm_cand_rec or {}).get("name", "")
+                or _line_value(user_input, [r"ad[ıi]?\s*soyad[ıi]?\s*[:\-]\s*(.+)",
+                                            r"aday(?:\s*ad[ıi]?)?\s*[:\-]\s*(.+)"])
+            )
+            _comm_score = float(((_comm_cand_rec or {}).get("scores") or {}).get("final_score", 0.0))
+            log_communication_event(
+                recruiter_id,
+                candidate_id=ats_candidate_id,
+                candidate_name=_comm_cand_name,
+                job_id=_comm_job_id,
+                job_title=_comm_job_title,
+                email_type="outreach",
+                email_length=len(draft),
+                contains_greeting=bool(_COMM_GREETING_RE.search(draft)),
+                contains_next_steps=bool(_COMM_NEXT_STEPS_RE.search(draft)),
+                contains_schedule=bool(_COMM_SCHEDULE_RE.search(draft)),
+                contains_feedback=bool(_COMM_FEEDBACK_RE.search(draft)),
+                candidate_score=_comm_score,
+            )
+
+        # ── Footprint (B.2.2): raw interview-event capture ────────────────────
+        # Fires whenever an interview-question draft is produced (both the
+        # requisition-context and CV-context routes). Records the literal
+        # generated question list — technical/behavioral/STAR ratios are
+        # computed later by footprint_engine from this raw list, never here.
+        if sub_intent in ("interview_questions", "cv_interview_questions"):
+            _iv_job_title = session.current_req.title if session.current_req else ""
+            _iv_job_id = session.current_req.req_id if session.current_req else ""
+            _iv_cand_rec = (
+                _ats_get_candidate(ats_candidate_id, tenant_id=_tenant_id)
+                if ats_candidate_id else None
+            )
+            _iv_score = float(((_iv_cand_rec or {}).get("scores") or {}).get("final_score", 0.0))
+            log_interview_event(
+                recruiter_id,
+                candidate_id=ats_candidate_id,
+                job_id=_iv_job_id,
+                job_title=_iv_job_title,
+                generated_questions=_extract_questions_from_draft(draft),
+                candidate_score=_iv_score,
+            )
+
         # ── ATS: Score candidate after cv_analyze ─────────────────────────────
         if sub_intent == "cv_analyze" and ats_candidate_id:
             _candidate_record = _ats_get_candidate(ats_candidate_id, tenant_id=_tenant_id)
             if _candidate_record:
                 _sr = _ats_score_candidate(
                     cv_text=user_input,      # combined CV + question text
-                    analysis_text=draft,
                     job_title="",
                     candidate_name=_candidate_record.get("name", ""),
                     candidate_email=_candidate_record.get("email", ""),
