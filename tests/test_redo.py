@@ -178,8 +178,8 @@ def test_fail_once_then_pass_closes_redo_record():
     assert log[0]["revision_action"] == "Draft passed all gates after revision."
 
 
-def test_fail_once_redo_instruction_contains_gate_and_evidence():
-    """Verify chat_fn receives the REDO instruction mentioning gate and evidence."""
+def test_fail_once_redo_instruction_sent_to_chat():
+    """Verify chat_fn receives the REDO instruction (P3: gate codes not exposed)."""
     captured = []
     def chat_fn(model, messages):
         captured.append(messages[-1]["content"])
@@ -187,8 +187,10 @@ def test_fail_once_redo_instruction_contains_gate_and_evidence():
 
     _call(gate_fn=_gate_fail_then_pass(), chat_fn=chat_fn)
     instruction = captured[0]
-    assert "C4" in instruction
-    assert "bad" in instruction
+    # P3 principle: gate codes (C4) must NOT appear in the redo instruction
+    assert "C4" not in instruction
+    # Instruction must tell the LLM to retry
+    assert "tekrar" in instruction.lower() or "yanıt" in instruction.lower()
 
 
 def test_fail_once_post_process_applied():

@@ -154,7 +154,7 @@ def _make_source_code(
 
 
 def _make_test_case(
-    source_code:          SourceCode | None  = None,
+    source_code:          "SourceCode | None"  = None,
     acceptance_criteria:  tuple              = (),
     agent_role:           str                = "DevelopmentTeamAgent",
     codebase_context:     str                = "",

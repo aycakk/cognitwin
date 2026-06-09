@@ -234,20 +234,19 @@ class TestPlanningContextInjection:
         captured_context: dict = {}
 
         class FakePO:
-            def decompose_goal(self, goal, context=""):
+            def decompose_goal(self, goal, context="", ontology_context=""):
                 captured_context["context"] = context
                 return []
-            def generate_stories(self, epics):
+            def generate_stories(self, epics, ontology_context=""):
                 return []
             def review_story(self, **kw):
                 return {"accepted": True, "reason": "", "missing_criteria": []}
 
         from src.loop import sprint_loop
 
-        with patch.object(sprint_loop, "SprintStateStore", return_value=store), \
-             patch.object(sprint_loop, "POLLMAgent", FakePO), \
+        with patch.object(sprint_loop, "POLLMAgent", FakePO), \
              patch.object(sprint_loop, "_process_developer_message", create=True, new=lambda t: None):
-            sprint_loop.run_sprint("Improve auth", sprint_id="sprint-test")
+            sprint_loop.run_sprint("Improve auth", sprint_id="sprint-test", state_store=store)
 
         ctx = captured_context.get("context", "")
         assert "Write integration tests first" in ctx
@@ -265,9 +264,9 @@ class TestPlanningContextInjection:
         executed_story_ids: list[str] = []
 
         class FakePO:
-            def decompose_goal(self, goal, context=""):
+            def decompose_goal(self, goal, context="", ontology_context=""):
                 return [{"title": "Epic", "description": ""}]
-            def generate_stories(self, epics):
+            def generate_stories(self, epics, ontology_context=""):
                 return []  # no new stories — targeted one should still run
             def review_story(self, **kw):
                 return {"accepted": True, "reason": "", "missing_criteria": []}
@@ -281,14 +280,13 @@ class TestPlanningContextInjection:
 
         from src.loop import sprint_loop
 
-        with patch.object(sprint_loop, "SprintStateStore", return_value=store), \
-             patch.object(sprint_loop, "POLLMAgent", FakePO), \
+        with patch.object(sprint_loop, "POLLMAgent", FakePO), \
              patch.object(store, "promote_story_to_sprint_task", side_effect=spying_promote), \
              patch.object(sprint_loop, "_process_developer_message", create=True,
                           new=lambda t: MagicMock(draft="thing works", redo_log=[])), \
              patch.object(sprint_loop, "evaluate_all_gates",
                           return_value={"conjunction": True, "gates": {}}):
-            sprint_loop.run_sprint("Any goal", sprint_id="sprint-target")
+            sprint_loop.run_sprint("Any goal", sprint_id="sprint-target", state_store=store)
 
         assert pre_sid in executed_story_ids, (
             f"targeted story {pre_sid} not executed; saw {executed_story_ids}"

@@ -255,7 +255,7 @@ class TestPersonaStoreWithRunner(_StoreTestBase):
 
         from src.core.schemas import AgentTask, AgentRole
 
-        with patch("src.pipeline.student_runner.chat", side_effect=fake_chat), \
+        with patch("src.pipeline.student_runner._get_chat_fn", return_value=fake_chat), \
              patch("src.pipeline.student_runner.VECTOR_MEM") as mock_vmem, \
              patch("src.pipeline.student_runner.build_ontology_context", return_value=""), \
              patch("src.pipeline.student_runner.run_redo_loop",

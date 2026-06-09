@@ -105,7 +105,8 @@ class TestOpenAIBackendCalled(unittest.TestCase):
         fake_backend = MagicMock(return_value=_make_fake_resp("openai answer"))
         not_called   = MagicMock(return_value=_make_fake_resp())
 
-        with patch.dict(mod._PROVIDERS, {"openai": fake_backend, "ollama": not_called}):
+        with patch.dict("os.environ", {"LLM_PROVIDER": "openai", "LLM_MODEL": ""}), \
+             patch.dict(mod._PROVIDERS, {"openai": fake_backend, "ollama": not_called}):
             fn = mod.get_chat_fn()
             fn(model="gpt-4o-mini", messages=[])
 
@@ -119,7 +120,8 @@ class TestAnthropicBackendCalled(unittest.TestCase):
         fake_backend = MagicMock(return_value=_make_fake_resp("anthropic answer"))
         not_called   = MagicMock(return_value=_make_fake_resp())
 
-        with patch.dict(mod._PROVIDERS, {"anthropic": fake_backend, "ollama": not_called}):
+        with patch.dict("os.environ", {"LLM_PROVIDER": "anthropic", "LLM_MODEL": ""}), \
+             patch.dict(mod._PROVIDERS, {"anthropic": fake_backend, "ollama": not_called}):
             fn = mod.get_chat_fn()
             fn(model="claude-haiku-4-5", messages=[])
 
@@ -138,7 +140,8 @@ class TestModelOverrideRespected(unittest.TestCase):
             received.append(model)
             return _make_fake_resp()
 
-        with patch.dict(mod._PROVIDERS, {"ollama": capturing}):
+        with patch.dict("os.environ", {"LLM_PROVIDER": "ollama", "LLM_MODEL": "custom-model"}), \
+             patch.dict(mod._PROVIDERS, {"ollama": capturing}):
             fn = mod.get_chat_fn()
             fn(model="llama3.2", messages=[])
 

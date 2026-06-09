@@ -135,8 +135,8 @@ def _make_ba(
 
 def _make_task(
     masked_input: str = "implement user login feature",
-    context:      dict | None = None,
-    metadata:     dict | None = None,
+    context:      "dict | None" = None,
+    metadata:     "dict | None" = None,
 ) -> AgentTask:
     return AgentTask(
         role         = AgentRole.DEVELOPMENT_TEAM,

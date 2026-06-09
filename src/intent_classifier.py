@@ -58,20 +58,20 @@ def _predict_intent_rule_based(text: str) -> str:
     if any(re.search(pat, normalized, re.I) for pat in exam_patterns):
         return "exam_info"
 
-    course_patterns = (
-        r"\bders\b",
-        r"\bcourse\b",
-    )
-    if any(re.search(pat, normalized, re.I) for pat in course_patterns):
-        return "course_info"
-
     instructor_patterns = (
-        r"\bhoca\b",
+        r"\bhoca",
         r"\binstructor\b",
         r"\bkim veriyor\b",
     )
     if any(re.search(pat, normalized, re.I) for pat in instructor_patterns):
         return "instructor_info"
+
+    course_patterns = (
+        r"\bders",
+        r"\bcourse\b",
+    )
+    if any(re.search(pat, normalized, re.I) for pat in course_patterns):
+        return "course_info"
 
     return "general"
 

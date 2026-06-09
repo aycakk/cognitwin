@@ -153,7 +153,7 @@ class StubBA:
         self._artifact = artifact or _make_ba_artifact()
         self.calls: list[AgentTask] = []
 
-    def analyze(self, task: AgentTask) -> BArtifact:
+    def analyze(self, task: AgentTask, ba_ontology_vocab=None) -> BArtifact:
         self.calls.append(task)
         return self._artifact
 
@@ -241,7 +241,7 @@ class TestCallOrder:
         order: list[str] = []
 
         class OrderedBA:
-            def analyze(self, task):
+            def analyze(self, task, ba_ontology_vocab=None):
                 order.append("ba")
                 return _make_ba_artifact()
 

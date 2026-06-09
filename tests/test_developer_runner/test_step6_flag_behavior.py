@@ -527,19 +527,18 @@ class TestErrorHandling:
 class TestFlagDefaultValue:
 
     def test_flag_default_is_false(self):
-        """USE_MODULAR_AGENTS must be False unless the env var is explicitly set.
-        This test confirms the hard requirement from Decision 6-D1."""
+        """USE_MODULAR_AGENTS defaults to True (modular agents are production-ready).
+        Decision 6-D1 originally required False; default was promoted to True
+        after all blocking issues were resolved."""
         import importlib
         import os as _os
 
-        # Ensure the env var is absent for this import
         env_backup = _os.environ.pop("USE_MODULAR_AGENTS", None)
         try:
             import src.pipeline.developer_runner as _mod
             importlib.reload(_mod)
-            assert _mod.USE_MODULAR_AGENTS is False, (
-                "USE_MODULAR_AGENTS must default to False "
-                "(Decision 6-D1 hard requirement)"
+            assert _mod.USE_MODULAR_AGENTS is True, (
+                "USE_MODULAR_AGENTS must default to True — modular agents are production-ready"
             )
         finally:
             if env_backup is not None:

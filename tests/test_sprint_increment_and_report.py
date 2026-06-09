@@ -703,8 +703,8 @@ class TestScopeFiltering:
 
     # ── _story_aligns_with_goal ───────────────────────────────────────────────
 
-    def test_login_story_rejected_for_notes_goal(self):
-        """Login/auth story must be rejected for a notes-app goal."""
+    def test_login_story_allowed_for_notes_goal(self):
+        """Auth stories are permissively allowed — PO review is the rejection gate."""
         from src.loop.sprint_loop import _story_aligns_with_goal
         story = {
             "title": "User can log in with email and password",
@@ -712,17 +712,28 @@ class TestScopeFiltering:
             "epic": "Authentication",
         }
         goal = "Build a simple notes app where users can create, edit, delete, and search notes."
-        assert not _story_aligns_with_goal(story, goal), (
-            "Auth story must be rejected for a notes-app goal"
+        assert _story_aligns_with_goal(story, goal), (
+            "Auth is not a gated domain; scope filter is permissive by design"
         )
 
-    def test_register_story_rejected_for_notes_goal(self):
-        """Register/signup story must be rejected for a notes-app goal."""
+    def test_register_story_allowed_for_notes_goal(self):
+        """Register/signup stories pass the permissive scope filter."""
         from src.loop.sprint_loop import _story_aligns_with_goal
         story = {
             "title": "User can register a new account",
             "description": "User fills email and password to register.",
             "epic": "Authentication",
+        }
+        goal = "Build a simple notes app where users can create, edit, delete, and search notes."
+        assert _story_aligns_with_goal(story, goal)
+
+    def test_devops_story_rejected_for_notes_goal(self):
+        """Gated domain (devops/infra) stories must be rejected when goal is unrelated."""
+        from src.loop.sprint_loop import _story_aligns_with_goal
+        story = {
+            "title": "Deploy to Kubernetes cluster",
+            "description": "Set up kubernetes deployment with terraform.",
+            "epic": "DevOps",
         }
         goal = "Build a simple notes app where users can create, edit, delete, and search notes."
         assert not _story_aligns_with_goal(story, goal)
@@ -772,9 +783,9 @@ class TestScopeFiltering:
         store = SprintStateStore(state_path=tmp_path / "state.json")
 
         class FakePO:
-            def decompose_goal(self, goal, context=""):
+            def decompose_goal(self, goal, context="", ontology_context=""):
                 return [{"title": "Notes", "description": ""}]
-            def generate_stories(self, epics):
+            def generate_stories(self, epics, ontology_context=""):
                 return [
                     {   # in scope
                         "title": "User can create a note",
@@ -784,13 +795,13 @@ class TestScopeFiltering:
                         "acceptance_criteria": ["note is saved"],
                         "deployment_package": "Notes v1",
                     },
-                    {   # out of scope — auth
-                        "title": "User can log in with email and password",
-                        "description": "Authentication flow",
-                        "epic": "Authentication",
+                    {   # out of scope — devops (gated domain)
+                        "title": "Deploy service to Kubernetes cluster",
+                        "description": "Set up kubernetes deployment with terraform.",
+                        "epic": "DevOps",
                         "priority": "medium",
-                        "acceptance_criteria": ["user can log in"],
-                        "deployment_package": "Auth",
+                        "acceptance_criteria": ["service is deployed"],
+                        "deployment_package": "Infra",
                     },
                 ]
             def review_story(self, **kw):
@@ -798,23 +809,22 @@ class TestScopeFiltering:
 
         goal = "Build a simple notes app where users can create, edit, delete, and search notes."
 
-        with patch.object(sprint_loop, "SprintStateStore", return_value=store), \
-             patch.object(sprint_loop, "POLLMAgent", FakePO), \
+        with patch.object(sprint_loop, "POLLMAgent", FakePO), \
              patch.object(sprint_loop, "_process_developer_message", create=True,
                           new=lambda t: MagicMock(draft="note created", redo_log=[], artifact_type="text_plan")), \
              patch.object(sprint_loop, "evaluate_all_gates",
                           return_value={"conjunction": True, "gates": {}}):
-            sprint_loop.run_sprint(goal, sprint_id="sprint-scope-test")
+            sprint_loop.run_sprint(goal, sprint_id="sprint-scope-test", state_store=store)
 
         backlog = store.get_backlog()
-        login_stories = [s for s in backlog if "log in" in s["title"].lower() or "login" in s["title"].lower()]
+        k8s_stories = [s for s in backlog if "kubernetes" in s["title"].lower()]
         create_stories = [s for s in backlog if "create a note" in s["title"].lower()]
 
-        assert login_stories, "Login story should be in backlog (as rejected)"
-        assert login_stories[0]["status"] == "rejected", (
-            "Login story must be rejected, not in_sprint"
+        assert k8s_stories, "DevOps story should be in backlog (as rejected)"
+        assert k8s_stories[0]["status"] == "rejected", (
+            "Out-of-domain devops story must be rejected"
         )
-        assert "Out of scope" in (login_stories[0].get("rejection_reason") or ""), (
+        assert "Out of scope" in (k8s_stories[0].get("rejection_reason") or ""), (
             "rejection_reason must mention 'Out of scope'"
         )
         assert create_stories, "Notes story should be in backlog and executed"
@@ -1015,9 +1025,9 @@ class TestRoadmapAndNotesCount:
         goal = "Build a simple notes app where users can create, edit, delete, and search notes."
 
         class FakePO:
-            def decompose_goal(self, goal, context=""):
+            def decompose_goal(self, goal, context="", ontology_context=""):
                 return [{"title": "Notes", "description": ""}]
-            def generate_stories(self, epics):
+            def generate_stories(self, epics, ontology_context=""):
                 return [
                     {"title": "User can create a note", "description": "note creation",
                      "epic": "Note Management", "priority": "high",
@@ -1035,13 +1045,12 @@ class TestRoadmapAndNotesCount:
             def review_story(self, **kw):
                 return {"accepted": True, "reason": "", "missing_criteria": []}
 
-        with patch.object(sprint_loop, "SprintStateStore", return_value=store), \
-             patch.object(sprint_loop, "POLLMAgent", FakePO), \
+        with patch.object(sprint_loop, "POLLMAgent", FakePO), \
              patch.object(sprint_loop, "_process_developer_message", create=True,
                           new=lambda t: MagicMock(draft="done", redo_log=[], artifact_type="text_plan")), \
              patch.object(sprint_loop, "evaluate_all_gates",
                           return_value={"conjunction": True, "gates": {}}):
-            sprint_loop.run_sprint(goal, sprint_id="sprint-notes-test")
+            sprint_loop.run_sprint(goal, sprint_id="sprint-notes-test", state_store=store)
 
         state = store.load()
         tasks = state.get("tasks", [])
