@@ -75,3 +75,13 @@ data/buyer/token_ledger.jsonl
 data/projects/project_index.json
 data/projects/product_backlogs/
 data/sprints/sprint_index.json
+
+# Sprint runner outputs — raw LLM artifacts, regenerated on every run
+# Contains generated_files/ per sprint; never commit these to the repo
+runtime/
+
+# Generated project workspaces — user-owned local output, not part of the codebase
+# Structure: generated_projects/{project_id}/workspace/ + sprints/ + project.json
+# These stay on the developer's machine and are NOT pushed to GitHub
+generated_projects/*
+!generated_projects/.gitkeep
