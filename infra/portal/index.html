@@ -74,6 +74,11 @@
       box-shadow: 0 16px 48px rgba(96, 165, 250, 0.12);
     }
 
+    .card.hr:hover {
+      border-color: #a78bfa;
+      box-shadow: 0 16px 48px rgba(167, 139, 250, 0.12);
+    }
+
     /* ── Card internals ──────────────────────────────────────── */
     .icon  { font-size: 3.5rem; line-height: 1; }
 
@@ -89,6 +94,7 @@
     .card.student  .badge { background: #14532d; color: #4ade80; }
     .card.agile    .badge { background: #1e3a5f; color: #60a5fa; }
     .card.personal .badge { background: #3b1f5f; color: #c084fc; }
+    .card.hr       .badge { background: #2e1a5e; color: #a78bfa; }
 
     .card-title {
       font-size: 1.2rem;
@@ -131,6 +137,7 @@
     .card.student  .cta { background: #4ade80; }
     .card.agile    .cta { background: #60a5fa; }
     .card.personal .cta { background: #c084fc; }
+    .card.hr       .cta { background: #a78bfa; }
 
     .card.personal:hover {
       border-color: #c084fc;
@@ -208,6 +215,7 @@
 
     <!-- ── Agile Workspace ───────────────────────────── -->
     <a class="card agile" id="agile-card" href="#">
+
       <span class="icon">🚀</span>
       <span class="badge">Project / Agile</span>
       <span class="card-title">Project / Agile Workspace</span>
@@ -226,6 +234,27 @@
       <span class="cta">Open Agile Workspace →</span>
     </a>
 
+    <span class="or">or</span>
+
+    <!-- ── HR Workspace ─────────────────────────────── -->
+    <a class="card hr" id="hr-card" href="#">
+      <span class="icon">🧑‍💼</span>
+      <span class="badge">HR / Recruiter</span>
+      <span class="card-title">HR Recruitment Workspace</span>
+
+      <p class="desc">
+        Agentic HR assistant — CV analysis,<br />
+        candidate matching &amp; n8n automation.
+      </p>
+
+      <p class="model-list">
+        <strong>HR Recruitment Agent</strong><br />
+        CV · Shortlist · Schedule · Outreach
+      </p>
+
+      <span class="cta">Open HR Workspace →</span>
+    </a>
+
   </div>
 
   <footer>
@@ -238,6 +267,7 @@
       document.getElementById('student-card').href = '/student_agent.html';
       document.getElementById('po-card').href       = '/personal_po_agent.html';
       document.getElementById('agile-card').href    = '/cockpit.html';
+      document.getElementById('hr-card').href       = '/hr_agent.html';
     })();
   </script>
 

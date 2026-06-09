@@ -1,0 +1,47 @@
+version: "1.3.6"
+
+# ──────────────────────────────────────────────────────────────────────────────
+# CogniTwin — HR / İşe Alım LibreChat endpoint yapılandırması (port 3902)
+#
+# Bu dosya SADECE HR recruiter LibreChat instance'ı tarafından kullanılır.
+# Öğrenci ve agile agent'lar bu dosyada YOK.
+# Recruiter'lar model picker'da yalnızca cognitwin-hr görür.
+#
+# apiKey notu:
+#   ${COGNITWIN_HR_KEY} — basit substitution kullanılıyor.
+#   Bash-style ${VAR:-default} LibreChat'in kendi YAML parser'ı tarafından
+#   desteklenmiyor; ":-default" ifadesi env var adının parçası olarak
+#   okunuyor → env var bulunamıyor → boş string → "Missing API Key" hatası.
+#   docker-compose.yml COGNITWIN_HR_KEY'i her zaman container'a geçirir.
+#
+# Erişim denetimi iki katmanlı:
+#   UI katmanı:      Sadece "CogniTwin HR" endpoint ve cognitwin-hr modeli görünür.
+#   Backend katmanı: cognitwin-api, diğer modellere gelen her isteği HTTP 403
+#                    ile reddeder — kullanıcı model adını manuel yazmış olsa bile.
+#
+# Agentic Router:
+#   cognitwin-hr → hr_runner.py'nin LLM intent sınıflandırıcısına yönlendirilir.
+#   Konuşmaya göre ya direkt yanıt verilir ya da n8n otomasyon webhook'u tetiklenir.
+#
+# NOT — agents: disableBuilder: true bu LibreChat sürümünde (v0.8.4 / config
+#   schema v1.3.x) Zod tarafından tanınmıyor ve container crash'e yol açıyor.
+#   ResumableAgentController, ENDPOINTS=custom ortam değişkeni ile sınırlandırılıyor.
+# ──────────────────────────────────────────────────────────────────────────────
+
+endpoints:
+  custom:
+    - name: "CogniTwin HR"
+      apiKey: "${COGNITWIN_HR_KEY}"
+      baseURL: "http://cognitwin-api:8011/v1/"
+      models:
+        default:
+          - "cognitwin-hr"
+        fetch: false
+      modelDisplayLabel: "CogniTwin HR"
+      titleConvo: true
+      titleModel: "cognitwin-hr"
+      # Send uploaded files as base64 data URIs inside the messages content array.
+      # PDF and DOCX files are encoded as "image_url" parts (the only content-part
+      # type custom endpoints support) and decoded server-side by
+      # src/services/api/attachment_extractor.py.
+      resendFiles: false

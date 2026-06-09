@@ -39,6 +39,8 @@ _ROUTING_TABLE: list[tuple[str, str, str]] = [
     ("developer",     "developer",     "auto"),
     ("scrum",         "scrum_master",  "rule"),
     ("student",       "student",       "llm"),
+    # HR recruitment agent — must come after all agile tokens to prevent clashes
+    ("hr",            "hr",            "llm"),
 ]
 
 # Models that are explicitly recognised as valid student-path models

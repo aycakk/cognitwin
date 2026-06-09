@@ -85,3 +85,6 @@ runtime/
 # These stay on the developer's machine and are NOT pushed to GitHub
 generated_projects/*
 !generated_projects/.gitkeep
+
+# Microsoft Office temporary lock files
+~$*

@@ -26,6 +26,19 @@ services:
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
       USE_MODULAR_AGENTS: "${USE_MODULAR_AGENTS:-0}"
+      COGNITWIN_STUDENT_KEY: "${COGNITWIN_STUDENT_KEY:-cognitwin-student}"
+      COGNITWIN_AGILE_KEY: "${COGNITWIN_AGILE_KEY:-cognitwin-agile}"
+      COGNITWIN_ADMIN_KEY: "${COGNITWIN_ADMIN_KEY:-cognitwin-admin}"
+      PYTHONUNBUFFERED: "1"
+      ANONYMIZED_TELEMETRY: "false"
+      CHROMA_TELEMETRY: "false"
+      N8N_ENABLED: "${N8N_ENABLED:-true}"
+      N8N_CANDIDATE_INTAKE_WEBHOOK: "${N8N_CANDIDATE_INTAKE_WEBHOOK:-http://n8n:5678/webhook/candidate-intake}"
+      HR_DB_BACKEND: "${HR_DB_BACKEND:-json}"
+      HR_DB_URL: "${HR_DB_URL:-sqlite:///data/cognitwin_hr.db}"
+      HR_AUTH_ENABLED: "${HR_AUTH_ENABLED:-false}"
+      HR_JWT_SECRET: "${HR_JWT_SECRET:-cognitwin-hr-dev-secret-CHANGE-IN-PROD}"
+      HR_JWT_EXPIRE_HOURS: "${HR_JWT_EXPIRE_HOURS:-24}"
     volumes:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
@@ -107,3 +120,4 @@ volumes:
   cognitwin_logs:
   cognitwin_data:
   cognitwin_runtime:
+  n8n_data:

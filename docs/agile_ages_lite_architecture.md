@@ -1,5 +1,13 @@
 # Ontology4Agile-backed AGES-lite Scrum Agent Architecture
 
+> **CogniTwin Three-Workspace Context**
+> This document covers the **Agile Cockpit workspace** — one of three
+> intelligent workspaces implemented in CogniTwin. The other two are:
+> - **Student Agent workspace** — academic queries, masked footprint retrieval, ontology-supported advisory
+> - **HR Recruitment workspace** — prototype ATS-style pipeline with heuristic CV scoring, ATS-stage tracking, and Supervisor Agent governance
+>
+> See `docs/README.md` for the full three-workspace architecture overview.
+
 ## 1. Purpose
 
 This document describes the AGES-lite Scrum architecture currently
