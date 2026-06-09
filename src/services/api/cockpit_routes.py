@@ -48,7 +48,7 @@ _HUMAN_TASK_REVIEW_MODE: bool = (
 # Read-only modular-path flag — mirrors developer_runner.USE_MODULAR_AGENTS.
 # Read from env at module import time; restart required to reflect changes.
 _USE_MODULAR_AGENTS: bool = (
-    os.getenv("USE_MODULAR_AGENTS", "0").strip().lower() in ("1", "true", "yes")
+    os.getenv("USE_MODULAR_AGENTS", "1").strip().lower() not in ("0", "false", "no")
 )
 
 

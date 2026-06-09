@@ -54,19 +54,16 @@ from src.pipeline.shared import (
 )
 
 # ---------------------------------------------------------------------------
-# Step 6 — Modular Development Team path (feature-flagged)
+# Step 6 — Modular Development Team path (DEFAULT ON)
 #
-# USE_MODULAR_AGENTS defaults OFF.  Production behaviour is IDENTICAL to the
-# pre-Step-6 state when this variable is absent or set to any value other
-# than "1", "true", or "yes" (case-insensitive).
+# USE_MODULAR_AGENTS defaults ON ("1").  The full BA→Arch→SDA→Tester
+# pipeline is the standard production path.
 #
-# To enable the modular path in a test or staging environment:
-#   export USE_MODULAR_AGENTS=1
-#
-# Rollback: unset USE_MODULAR_AGENTS (or set to "0") and restart the process.
+# To disable and fall back to the legacy monolithic path:
+#   export USE_MODULAR_AGENTS=0
 # ---------------------------------------------------------------------------
 USE_MODULAR_AGENTS: bool = (
-    os.getenv("USE_MODULAR_AGENTS", "0").strip().lower() in ("1", "true", "yes")
+    os.getenv("USE_MODULAR_AGENTS", "1").strip().lower() not in ("0", "false", "no")
 )
 
 # Imported at module level so import errors surface at startup, not mid-request.
