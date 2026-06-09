@@ -799,19 +799,40 @@ def run_sprint(
 
         # ── Finalise task state ───────────────────────────────────────
         if task_completed:
-            # Write any code files produced by the developer
+            # Write any code files produced by the developer.
+            # write_developer_files() parses fenced markdown code blocks from the
+            # developer LLM output and writes them to
+            # runtime/sprint_runs/{sprint_id}/generated_files/.
+            # Returns list of filenames written; empty list when no code blocks found.
+            _written_files: list[str] = []
             try:
                 from src.loop.sprint_files import write_developer_files  # noqa: PLC0415
-                written = write_developer_files(sprint_id, task_id, final_result)
-                if written:
-                    _emit("dev", "artifact", f"Generated files: {', '.join(written)}", task_id)
+                _written_files = write_developer_files(sprint_id, task_id, final_result)
+                if _written_files:
+                    _emit(
+                        "dev", "artifact",
+                        f"Generated files: {', '.join(_written_files)} "
+                        f"[{len(_written_files)} file(s) written to disk]",
+                        task_id,
+                    )
+                    logger.info(
+                        "sprint_loop: written %d file(s) for task=%s: %s",
+                        len(_written_files), task_id, _written_files,
+                    )
             except Exception as _fe:
                 logger.warning("sprint_loop: sprint_files write failed: %s", _fe)
+
+            # Derive artifact_type from what was actually written to disk.
+            # "file"      → developer produced fenced code blocks; files are on disk.
+            # "text_plan" → developer produced prose only; no real files written.
+            # This replaces the previous hardcoded getattr(..., "text_plan") which
+            # always returned "text_plan" regardless of actual output.
+            _artifact_type = "file" if _written_files else "text_plan"
 
             ok = state_store.complete_task(
                 task_id,
                 final_result[:500],
-                artifact_type=getattr(response, "artifact_type", "text_plan"),
+                artifact_type=_artifact_type,
             )
             if not ok:
                 # AC enforcement blocked completion — treat as escalation

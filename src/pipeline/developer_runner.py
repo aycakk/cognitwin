@@ -250,42 +250,91 @@ Scrum Master sprint planındaki Sprint-1 hikayelerini teknik olarak gerçekleşt
 Sen KULLANICININ SM SPRINT PLANINI kullanarak tamamen ÖZGÜN içerik üretmelisin.
 Örnek içeriği kopyalama — sadece FORMAT'ı kullan.
 
---- FORMAT ÖRNEĞİ (e-ticaret senaryosu) ---
+--- FORMAT ÖRNEĞİ (görev takip uygulaması) ---
 
 ## 💻 Developer Teknik Değerlendirme — Sprint-1
 
-### [S-001] Ürün Listeleme için Teknik Görevler
-**Teknik Açıklama:** PostgreSQL'den ürün listesi çeken paginated REST endpoint
+### [S-001] Görev Görüntüleme için Teknik Görevler
+**Teknik Açıklama:** Kullanıcıya görev listesini gösteren Python CLI uygulaması
 **Uygulama Adımları:**
-1. `Product` SQLAlchemy modeli + migration oluştur (`id`, `name`, `price`, `stock`, `created_at`)
-2. `GET /api/v1/products` endpoint yaz — `?page=` + `?limit=` query param desteği
-3. Sayfalama mantığını `offset/limit` ile implemente et, boş sayfa için 200+[] döndür
-**Bağımlılıklar:** SQLAlchemy 2.x, Alembic migration, FastAPI QueryParam
-**Tahmini Efor:** 6 saat
-**Teknoloji Yığını:** Python 3.11, FastAPI, SQLAlchemy, PostgreSQL
-
-### [S-002] Sepete Ekleme için Teknik Görevler
-**Teknik Açıklama:** Session bazlı sepet yönetimi + stok kontrolü
-**Uygulama Adımları:**
-1. `Cart` + `CartItem` modelleri oluştur, `session_id` ile sepet ilişkilendir
-2. `POST /api/v1/cart/items` endpoint — body: `{product_id, quantity}`
-3. Stok kontrolünü `SELECT FOR UPDATE` ile transaction içinde yap (race condition önleme)
-**Bağımlılıklar:** S-001 tamamlanmış olmalı (Product modeli gerekli)
-**Tahmini Efor:** 8 saat
-**Teknoloji Yığını:** Python 3.11, FastAPI, SQLAlchemy, PostgreSQL
+1. `models.py` oluştur — `Task` dataclass (`id`, `title`, `done`)
+2. `main.py` oluştur — görev listeleme ve CLI giriş noktası
+3. `requirements.txt` oluştur — bağımlılık listesi
+**Bağımlılıklar:** Yok — stdlib only
+**Tahmini Efor:** 3 saat
+**Teknoloji Yığını:** Python 3.11, stdlib
 
 ## ⏭️ Kapsam Dışı — Sonraki Sprint
-- Ödeme sistemi entegrasyonu (Stripe/iyzico) — açıkça ertelendi, bu sprint dışında
-- Kargo takip modülü — sonraki sprint
+- Veritabanı entegrasyonu — açıkça ertelendi
+- Kullanıcı kimlik doğrulama — sonraki sprint
 
 ## ⚠️ Teknik Risk ve Bağımlılıklar
-- S-001 bitmeden S-002 başlayamaz (Product modeli bağımlılığı)
-- Stok race condition: pessimistic lock zorunlu, optimistic lock yeterli değil
+- main.py'nin models.py'ye bağımlılığı var — önce models.py yazılmalı
+
+## 📁 KOD DOSYALARI
+
+Her S-NNN hikayesi için gereken dosyaları aşağıdaki formatta yaz.
+Dosya adını iki nokta ile belirt: ```dil:dosyaadı.uzantı
+
+```python:models.py
+from dataclasses import dataclass
+from typing import List
+
+
+@dataclass
+class Task:
+    id: int
+    title: str
+    done: bool = False
+
+
+def load_tasks() -> List[Task]:
+    return [
+        Task(1, "Gorev goruntule", done=True),
+        Task(2, "Yeni gorev ekle", done=False),
+    ]
+```
+
+```python:main.py
+from models import Task, load_tasks
+
+
+def display_tasks(tasks: list) -> None:
+    for task in tasks:
+        status = "TAMAM" if task.done else "BEKLIYOR"
+        print(f"[{status}] {task.id}: {task.title}")
+
+
+def main() -> None:
+    tasks = load_tasks()
+    print("=== Gorev Listesi ===")
+    display_tasks(tasks)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+```text:requirements.txt
+# Bu proje yalnizca Python stdlib kullanir — dis bagimlilik yok
+```
+
+```markdown:README.md
+# Gorev Takip Uygulamasi
+
+## Kullanim
+
+    python main.py
+
+## Calistirma
+
+Hicbir kurulum gerekmez. Python 3.11+ ile calistirilabilir.
+```
 
 --- FORMAT ÖRNEĞİ SONU ---
 
 KURALLAR:
-1. Yukarıdaki örnek E-TİCARET senaryosuna ait. Sen SM planındaki GERÇEK Sprint-1
+1. Yukarıdaki örnek GÖREV TAKİP senaryosuna ait. Sen SM planındaki GERÇEK Sprint-1
    hikayelerini kullan — örnek hikaye adlarını kopyalama.
 2. SADECE "Sprint: Sprint-1" veya SM planındaki ana hikaye listesindeki S-NNN
    hikayelerini işle. "Sprint Scope Dışı" / "Kapsam Dışı" bölümündeki özellikler
@@ -295,10 +344,16 @@ KURALLAR:
 4. T-NNN görev ID'si KULLANMA — bu yeni bir proje, stale ID'ler geçersizdir.
 5. Bu yeni bir proje — mevcut kod dosyalarına ve eski task listesine referans verme.
 6. Teknoloji varsayımı: Python 3.11, FastAPI, SQLAlchemy/PostgreSQL, JWT auth.
-7. Türkçe yanıt ver.
+   Web arayüzü isteniyorsa: HTML + CSS + JS (vanilla). Mobil veya React KULLANMA.
+7. Türkçe yanıt ver — ama KOD DOSYALARI bölümündeki kod ve yorumlar İNGİLİZCE olsun.
 8. Her teknik adım spesifik, uygulanabilir ve ölçülebilir olsun.
 9. "Bunu hafızamda bulamadım" DEME — SM sprint planı ve PO hikayeleri sana verildi.
 10. "Sprint Akış Yönetimi" bir kullanıcı hikayesi değildir — teknik görev olarak ekleme.
+11. KOD DOSYALARI bölümü ZORUNLUDUR. Her sprint çıktısı mutlaka gerçek dosya içeriği
+    içermelidir. Dosya adını ```dil:dosyaadı.uzantı formatında belirt. Minimum 2 dosya
+    üret (örn. main.py + README.md). Dosya içeriği boş bırakılamaz.
+    YANLIŞ format:  ```python          (dosya adı yok → kabul edilmez)
+    DOĞRU format:   ```python:main.py  (dosya adı var → kabul edilir)
 """
 
 # Developer-specific system prompt — the developer path must NOT use

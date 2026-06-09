@@ -483,6 +483,64 @@ def _run_sprint_background(sprint_id: str, goal: str,
         })
         _refresh_project_counts((sprint_index.get_entry(sprint_id) or {}).get("project_id"))
 
+        # ── Persist generated files to project workspace ──────────────────────
+        # After sprint completes, copy any code files written during execution
+        # into generated_projects/{project_slug}/workspace/ so they accumulate
+        # across sprints instead of staying isolated in runtime/sprint_runs/.
+        # project_id is OPTIONAL — when missing, fall back to sprint goal as slug.
+        if summary.get("generated_files_count", 0) > 0:
+            try:
+                from src.loop.sprint_files import (  # noqa: PLC0415
+                    list_generated_files, persist_to_workspace,
+                )
+                written = [f["name"] for f in list_generated_files(sprint_id)]
+                if written:
+                    # Collect ontology events for the trace log
+                    onto_evts = [
+                        e for e in registry.get_events(sprint_id)
+                        if e.get("type") == "ontology"
+                    ]
+                    # Resolve project title for human-readable folder name.
+                    # Priority: project_index title → goal text → sprint_id.
+                    _proj_title = ""
+                    if project_id:
+                        try:
+                            from src.services.api import project_index as _pi  # noqa: PLC0415
+                            _proj = _pi.get(project_id) or {}
+                            _proj_title = _proj.get("title", "")
+                        except Exception:
+                            pass
+                    if not _proj_title:
+                        _proj_title = goal[:50]
+                    # Use sprint_id as fallback project_id so persist always works
+                    _effective_project_id = project_id or sprint_id
+                    persist_result = persist_to_workspace(
+                        project_id      = _effective_project_id,
+                        sprint_id       = sprint_id,
+                        written_files   = written,
+                        project_meta    = {
+                            "title":           _proj_title,
+                            "project_goal":    goal,
+                            "tech_stack":      "Python 3.11",
+                            "owner_user_name": _entry.get("owner_user_name", ""),
+                        },
+                        ontology_events = onto_evts,
+                    )
+                    if persist_result["copied"]:
+                        registry.append_event(
+                            sprint_id, "system", "status",
+                            f"Workspace updated: {', '.join(persist_result['copied'])} "
+                            f"→ generated_projects/{persist_result['project_dir'].split('/')[-1] if persist_result.get('project_dir') else project_id}/workspace/",
+                        )
+                        logger.info(
+                            "cockpit: sprint=%s persisted %d file(s) to workspace project=%s",
+                            sprint_id, len(persist_result["copied"]), _effective_project_id,
+                        )
+            except Exception as _pe:
+                logger.warning(
+                    "cockpit: sprint=%s persist_to_workspace failed: %s", sprint_id, _pe
+                )
+
         logger.info(
             "cockpit: sprint=%s finished  status=%s  completed=%d  blocked=%d",
             sprint_id, final_status,

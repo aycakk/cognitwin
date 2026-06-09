@@ -30,6 +30,7 @@ services:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
       - cognitwin_data:/app/data
+      - cognitwin_runtime:/app/runtime
     depends_on:
       ollama-bootstrap:
         condition: service_completed_successfully
@@ -105,3 +106,4 @@ volumes:
   cognitwin_chromadb:
   cognitwin_logs:
   cognitwin_data:
+  cognitwin_runtime:

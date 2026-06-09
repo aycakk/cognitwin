@@ -3203,14 +3203,31 @@ async function openSprintFromDashboard(sprintId, goal) {
   document.getElementById('completeBanner').classList.remove('show');
   document.getElementById('streamBody').innerHTML = `<div class="log-line"><span class="log-ts">--:--</span><span class="log-tag system">[SYSTEM]</span><span class="log-msg">Loaded sprint ${esc(sprintId)}</span></div>`;
   const evCnt2 = document.getElementById('evCount'); if (evCnt2) evCnt2.textContent = '0 events';
-  // Show review mode initially (planning phase)
+  document.getElementById('goalDisplay').textContent = goal || sprintId;
+  document.getElementById('info-id').textContent     = sprintId;
+
+  // Auto-approve if sprint is already past planning phase.
+  // When opening an executing/complete sprint from the dashboard, the user
+  // already approved (or the sprint ran autonomously) — go straight to the
+  // Kanban board instead of showing the planning review card again.
+  const _autoApprovePhases = ['executing','running','complete','blocked',
+                               'waiting_sprint_review','reviewed_partial'];
+  const _sprintPhaseHint = (() => {
+    // Try to infer phase from the dashboard entry we just clicked
+    // (goal string sometimes carries phase; otherwise default to unknown).
+    return '';
+  })();
+
+  // We'll let the first poll response decide: if phase is past planning,
+  // _autoApproveOnFirstPoll flag triggers approveSprintPlan() silently.
   state._planApproved = false;
+  state._autoApproveOnFirstPoll = true;   // checked in renderBoard()
+
   const rmEl2 = document.getElementById('reviewMode');
   const amEl2 = document.getElementById('activeMode');
   if (rmEl2) rmEl2.classList.add('visible');
   if (amEl2) amEl2.style.display = 'none';
-  document.getElementById('goalDisplay').textContent = goal || sprintId;
-  document.getElementById('info-id').textContent     = sprintId;
+
   showView('cockpit');
   setPulse('live');
   setSysLabel('LOADING');
@@ -3382,6 +3399,10 @@ async function startSprint() {
     state.sprintId  = data.sprint_id;
     state.startTime = Date.now();
     state._planApproved = false;
+    // Once the sprint moves past planning (to executing/complete), auto-approve so
+    // the Code Output tab and execution view become visible without manual click.
+    // This mirrors the loadSprint() behaviour for already-running sprints.
+    state._autoApproveOnFirstPoll = true;
 
     document.getElementById('goalDisplay').textContent = goal;
     document.getElementById('info-id').textContent     = data.sprint_id;
@@ -3492,6 +3513,16 @@ function renderBoard(data) {
   document.getElementById('info-phase').textContent    = state.phase;
   applySprintReviewLock(state.phase);
   applyRetroLock(state.phase);
+
+  // Auto-approve: when a sprint is loaded from the dashboard and is already
+  // past the planning phase, skip the review card and go straight to the board.
+  const _pastPlanning = ['executing','running','complete','blocked',
+                         'waiting_sprint_review','reviewed_partial'];
+  if (state._autoApproveOnFirstPoll && !state._planApproved &&
+      _pastPlanning.includes(state.phase)) {
+    state._autoApproveOnFirstPoll = false;
+    approveSprintPlan();   // silently switches to Kanban board
+  }
 
   const columns = { todo: [], inprogress: [], waiting_review: [], done: [], blocked: [] };
   const normStatus = (raw) => {

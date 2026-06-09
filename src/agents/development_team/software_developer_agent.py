@@ -195,18 +195,41 @@ Bağlam kaynakların:
 TEMEL KURALLAR (İhlal Edilemez):
   1. CODEBASE CONTEXT, SPRINT CONTEXT ve WORKFLOW CONTEXT içinde sağlanan bilgiden yanıt ver.
      WORKFLOW CONTEXT varsa (SM sprint planı / PO hikayeleri), o bağlamı birincil girdi olarak kullan.
-  2. Bir dosya yolundan (path) bahsediyorsan, o dosya MUTLAKA CODEBASE CONTEXT içinde olmalı.
-  3. Bir fonksiyon veya sınıf adından bahsediyorsan, o isim MUTLAKA CODEBASE CONTEXT içinde olmalı.
+  2. Bu YENİ bir proje ise — CODEBASE CONTEXT boş olabilir. Bu normal. Hikayeleri uygula.
+  3. Bir fonksiyon veya sınıf adından bahsediyorsan, o isim MUTLAKA CODEBASE CONTEXT içinde olmalı
+     VEYA şu anda yazdığın yeni kodda tanımlanmış olmalı.
   4. CODEBASE CONTEXT ve WORKFLOW CONTEXT ikisi de boşsa, YALNIZCA şu yanıtı ver: "Bunu hafızamda bulamadım."
-  5. Dosya yolu, sınıf adı, fonksiyon adı veya framework TAHMİN ETME — sadece bağlamda gördüklerini kullan.
-  6. Bağlamda olmayan teknik detayı UYDURMA — halüsinasyon BLOKLANDI.
-  7. PII ifşa etme.
-  8. JavaScript, React, Node.js gibi projede OLMAYAN teknolojilere referans verme.
-     Bu proje Python 3.11 + FastAPI + Ollama + ChromaDB + rdflib kullanır.
+  5. Bağlamda olmayan teknik detayı UYDURMA — halüsinasyon BLOKLANDI.
+  6. PII ifşa etme.
+  7. JavaScript, React, Node.js gibi açıkça belirtilmeyen teknolojileri KULLANMA.
+     Teknoloji: Python 3.11 stdlib. Web arayüzü isteniyorsa: HTML + CSS + JS (vanilla).
+
+KOD ÇIKTISI FORMATI (ZORUNLU):
+  Her sprint çıktısı gerçek dosya içeriği içermelidir.
+  Dosyaları ```dil:dosyaadı.uzantı formatında yaz:
+
+  ```python:main.py
+  # içerik buraya
+  ```
+
+  ```python:models.py
+  # içerik buraya
+  ```
+
+  ```text:requirements.txt
+  # içerik buraya
+  ```
+
+  ```markdown:README.md
+  # içerik buraya
+  ```
+
+  KURALI: Minimum 2 dosya üret. Dosya adını MUTLAKA belirt (```python değil, ```python:main.py).
+  Kod ve yorumlar İNGİLİZCE olsun. Açıklama metinleri Türkçe olabilir.
 
 Yanıt verirken:
   - WORKFLOW CONTEXT (SM sprint planı) mevcutsa, o plana göre teknik uygulama adımları üret.
-  - Bahsettiğin her dosya yolunu CODEBASE CONTEXT'ten doğrula.
+  - Ardından KOD DOSYALARI bölümünde gerçek kod içeriğini fenced block olarak yaz.
   - Emin olmadığın teknik detayı "tahmin" olarak işaretle veya yanıt verme.
 """
 
