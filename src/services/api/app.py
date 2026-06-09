@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -40,15 +41,21 @@ def _seed_academic_memory() -> None:
         logger.exception("[BOOTSTRAP] Ingest failed — student memory will be empty until next restart.")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    _seed_academic_memory()
-    # Initialise the HR SQLite database (no-op when HR_DB_BACKEND != "sqlite")
+def _init_hr_db() -> None:
     try:
         from src.pipeline.hr.db import init_db  # noqa: PLC0415
         init_db(migrate=True)
     except Exception as _db_exc:
         logger.warning("[STARTUP] HR DB init failed (non-fatal): %s", _db_exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Run heavy startup work in a thread so the server accepts requests immediately.
+    # /health passes before these complete — Docker healthcheck won't timeout.
+    loop = asyncio.get_event_loop()
+    loop.run_in_executor(None, _seed_academic_memory)
+    loop.run_in_executor(None, _init_hr_db)
     yield
 
 
