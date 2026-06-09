@@ -66,3 +66,6 @@ data/student_notes.json
 data/student/profile.json
 data/sprints/state/*.json
 data/*.bak-*
+
+# Microsoft Office temporary lock files
+~$*

@@ -37,6 +37,31 @@ services:
       COGNITWIN_STUDENT_KEY: "${COGNITWIN_STUDENT_KEY:-cognitwin-student}"
       COGNITWIN_AGILE_KEY: "${COGNITWIN_AGILE_KEY:-cognitwin-agile}"
       COGNITWIN_ADMIN_KEY: "${COGNITWIN_ADMIN_KEY:-cognitwin-admin}"
+      # Force Python stdout/stderr unbuffered so print() appears immediately
+      # in `docker logs`. Without this, output is OS-buffered and invisible.
+      PYTHONUNBUFFERED: "1"
+      # Suppress ChromaDB telemetry at the OS level (set before Python starts)
+      # so the posthog capture() signature mismatch warning never fires.
+      ANONYMIZED_TELEMETRY: "false"
+      CHROMA_TELEMETRY: "false"
+      # n8n automation integration
+      # Set N8N_ENABLED=false to disable all webhook dispatch globally.
+      N8N_ENABLED: "${N8N_ENABLED:-true}"
+      # Per-action webhook URL for candidate intake (n8n Docker-internal address).
+      N8N_CANDIDATE_INTAKE_WEBHOOK: "${N8N_CANDIDATE_INTAKE_WEBHOOK:-http://n8n:5678/webhook/candidate-intake}"
+      # ── HR Database backend ────────────────────────────────────────────────
+      # HR_DB_BACKEND=sqlite  → use SQLite (data/cognitwin_hr.db)
+      # HR_DB_BACKEND=json    → keep existing JSON file store (default)
+      HR_DB_BACKEND: "${HR_DB_BACKEND:-json}"
+      HR_DB_URL: "${HR_DB_URL:-sqlite:///data/cognitwin_hr.db}"
+      # ── HR Authentication ──────────────────────────────────────────────────
+      # HR_AUTH_ENABLED=true activates JWT-based multi-recruiter login.
+      # HR_AUTH_ENABLED=false (default) keeps the existing demo-recruiter mode.
+      HR_AUTH_ENABLED: "${HR_AUTH_ENABLED:-false}"
+      # JWT signing secret — CHANGE THIS in production!
+      HR_JWT_SECRET: "${HR_JWT_SECRET:-cognitwin-hr-dev-secret-CHANGE-IN-PROD}"
+      # JWT token lifetime in hours (default 24 h)
+      HR_JWT_EXPIRE_HOURS: "${HR_JWT_EXPIRE_HOURS:-24}"
     volumes:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
@@ -242,6 +267,88 @@ services:
     networks:
       - cognitwin-net
 
+  # ── LibreChat — HR UI (port 3902) ────────────────────────────────────────
+  #
+  # Visible to HR recruiter users only.
+  # Mounts librechat.hr.yaml → only "cognitwin-hr" endpoint appears in the
+  # model picker. Student and agile agents are absent from the UI entirely.
+  # Uses a separate MongoDB database (LibreChat_HR) so HR, student, and agile
+  # user accounts, conversations, and settings are fully isolated.
+  #
+  # Direct recruiters to http://<host>:3902
+  librechat-hr:
+    image: ghcr.io/danny-avila/librechat:latest
+    container_name: librechat-hr
+    restart: unless-stopped
+    ports:
+      - "${HR_PORT:-3902}:3902"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3902"
+      DOMAIN_CLIENT: "${HR_DOMAIN_CLIENT:-http://localhost:3902}"
+      DOMAIN_SERVER: "${HR_DOMAIN_SERVER:-http://localhost:3902}"
+      MONGO_URI: "${HR_MONGO_URI:-mongodb://mongodb:27017/LibreChat_HR}"
+      MEILI_HOST: "http://meilisearch:7700"
+      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:-change-me}"
+      DEBUG_LOGGING: "${DEBUG_LOGGING:-true}"
+      DEBUG_CONSOLE: "${DEBUG_CONSOLE:-false}"
+      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
+      NO_INDEX: "${NO_INDEX:-true}"
+      TRUST_PROXY: "${TRUST_PROXY:-1}"
+      JWT_SECRET: "${JWT_SECRET:-change-this-jwt-secret}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-change-this-jwt-refresh-secret}"
+      COGNITWIN_HR_KEY: "${COGNITWIN_HR_KEY:-cognitwin-hr}"
+      # Only the custom endpoint is enabled — prevents LibreChat from treating
+      # COGNITWIN_HR_KEY as an OpenAI key and failing with "agent_id required".
+      ENDPOINTS: "custom"
+    volumes:
+      - ./infra/librechat/librechat.hr.yaml:/app/librechat.yaml:ro
+      - librechat_hr_images:/app/client/public/images
+      - librechat_hr_logs:/app/api/logs
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+      cognitwin-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3902/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - cognitwin-net
+
+  # ── n8n Workflow Automation ──────────────────────────────────────────────
+  #
+  # Receives webhooks from cognitwin-api on cognitwin-net (http://n8n:5678).
+  # UI accessible at http://localhost:5678 for building/editing workflows.
+  # Persistent data stored in n8n_data volume (workflows, credentials, logs).
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: cognitwin-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: "0.0.0.0"
+      N8N_PORT: "5678"
+      WEBHOOK_URL: "${N8N_WEBHOOK_URL:-http://localhost:5678/}"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - cognitwin-net
+
   # ── MongoDB ──────────────────────────────────────────────────────────────
   mongodb:
     image: mongo:7
@@ -292,3 +399,6 @@ volumes:
   librechat_logs:
   librechat_agile_images:
   librechat_agile_logs:
+  librechat_hr_images:
+  librechat_hr_logs:
+  n8n_data:

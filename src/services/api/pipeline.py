@@ -14,6 +14,8 @@ Entry points (called by routes.py and openai_routes.py):
 
 from __future__ import annotations
 
+import traceback as _tb
+
 from src.core.schemas import AgentTask, AgentRole
 from src.utils.masker import PIIMasker
 from src.shared.permissions import ONTOLOGY_AGENT_ROLES
@@ -82,6 +84,7 @@ def process_user_message(
     model: str = DEFAULT_MODEL,
     messages: list | None = None,
     session_id: str = "",
+    attachment_meta: dict | None = None,
 ) -> dict:
     """
     Mask PII, resolve routing mode, execute the appropriate pipeline.
@@ -96,11 +99,13 @@ def process_user_message(
 
     Returns {"answer": str} for the FastAPI layer.
     """
+    print(f"DEBUG: ENTERED process_user_message  model={model!r}  session={session_id!r}", flush=True)
     if "title for the conversation" in user_text.lower():
         return {"answer": "Conversation Title"}
     try:
         masked = _masker.mask_data(user_text)
         mode, strategy = resolve_mode(model)
+        print(f"DEBUG: RESOLVED MODE={mode!r}  strategy={strategy!r}  model={model!r}", flush=True)
 
         if mode == "sprint":
             # Autonomous advisor-upgrade pipeline (run_sprint).
@@ -149,6 +154,21 @@ def process_user_message(
         elif mode == "buyer":
             # Buyer MVP is deterministic/template-based in this step.
             return {"answer": run_buyer_pipeline(masked, session_id=session_id or None)}
+        elif mode == "hr":
+            print("DEBUG: ENTERED HR PIPELINE BRANCH", flush=True)
+            from src.pipeline.hr_runner import run_hr_pipeline  # noqa: PLC0415
+            _hr_meta: dict = {"recruiter_id": f"recruiter-{session_id[:8]}"}
+            if attachment_meta:
+                _hr_meta["attachment_meta"] = attachment_meta
+            task = AgentTask(
+                session_id=session_id,
+                role=AgentRole.HR_AGENT,
+                masked_input=masked,
+                metadata=_hr_meta,
+            )
+            print(f"DEBUG: CALLING run_hr_pipeline  session={session_id!r}", flush=True)
+            response = run_hr_pipeline(task)
+            print(f"DEBUG: run_hr_pipeline RETURNED  status={response.status}", flush=True)
         else:
             try:
                 role = AgentRole(agent_role)
@@ -173,4 +193,6 @@ def process_user_message(
         # never seen.  Return a clear message so the user (and logs) know.
         return {"answer": f"[Yönlendirme Hatası] {exc}"}
     except Exception as exc:
+        print("=== pipeline: unhandled exception ===", flush=True)
+        _tb.print_exc()
         return {"answer": f"İşlem sırasında bir hata oluştu: {exc}"}

@@ -7,9 +7,11 @@ import hashlib
 import json
 import logging
 import time
+import traceback as _tb
 
 from src.services.api.pipeline import process_user_message
 from src.services.api.model_access import get_role, get_models_for_role, is_model_allowed
+from src.services.api.attachment_extractor import extract_from_messages
 from src.pipeline.shared import DEFAULT_MODEL
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,9 @@ class ChatCompletionRequest(BaseModel):
     messages: List[Dict[str, Any]]
     stream: Optional[bool] = False
     session_id: Optional[str] = None
+
+    class Config:
+        extra = "allow"   # capture LibreChat-specific fields (files, tool_resources, …)
 
 
 class SprintRunRequest(BaseModel):
@@ -227,7 +232,10 @@ async def chat_completions(req: ChatCompletionRequest, request: Request):
     role  = get_role(request)
     model = req.model or DEFAULT_MODEL
 
+    print(f"DEBUG: ENTERED /v1/chat/completions  role={role!r}  model={model!r}  stream={req.stream}", flush=True)
+
     if not is_model_allowed(role, model):
+        print(f"DEBUG: ACCESS DENIED  role={role!r}  model={model!r}", flush=True)
         logger.warning(
             "openai-routes: access denied  role=%s  model=%r",
             role, model,
@@ -245,12 +253,78 @@ async def chat_completions(req: ChatCompletionRequest, request: Request):
         role, model,
     )
 
-    # 1) Extract the most recent user message
-    user_text = ""
-    for m in reversed(req.messages or []):
-        if m.get("role") == "user":
-            user_text = m.get("content", "") or ""
-            break
+    # 1) Extract the most recent user message (multimodal-aware)
+    #
+    # content can be a plain string (text-only) or a list of content parts
+    # (OpenAI multimodal format).  We always normalise to a plain string so
+    # the rest of the pipeline never sees a list.
+    user_text       = ""
+    attachment_text = ""
+    attachment_meta: dict = {}
+
+    for _m in reversed(req.messages or []):
+        if _m.get("role") != "user":
+            continue
+        _content = _m.get("content", "") or ""
+        if isinstance(_content, str):
+            user_text = _content
+        elif isinstance(_content, list):
+            _text_parts: list[str] = []
+            for _part in _content:
+                if isinstance(_part, dict) and _part.get("type") == "text":
+                    _text_parts.append(_part.get("text", ""))
+            user_text = " ".join(_text_parts)
+        else:
+            user_text = str(_content)
+        break
+
+    # Debug: log full request structure so we can see what LibreChat actually sends
+    if "hr" in model.lower():
+        try:
+            _req_dict = req.model_dump()
+        except AttributeError:
+            _req_dict = req.dict()
+        _top_keys = [k for k, v in _req_dict.items() if v is not None and k != "messages"]
+        print(f"DEBUG: REQUEST_TOP_LEVEL_KEYS = {_top_keys}", flush=True)
+
+        _last_msg = next(
+            (m for m in reversed(req.messages or []) if m.get("role") == "user"),
+            None,
+        )
+        if _last_msg is not None:
+            _lc = _last_msg.get("content")
+            print(f"DEBUG: MESSAGE_CONTENT_TYPE = {type(_lc).__name__}", flush=True)
+            if isinstance(_lc, list):
+                _part_types = [
+                    p.get("type", "?") if isinstance(p, dict) else type(p).__name__
+                    for p in _lc
+                ]
+                print(f"DEBUG: CHAT_COMPLETION_MULTIMODAL_CONTENT part_types={_part_types}", flush=True)
+            else:
+                print(f"DEBUG: CHAT_COMPLETION_TEXT_ONLY len={len(user_text)}", flush=True)
+
+    # 2) For the HR model: scan messages for a base64 file attachment and extract text
+    if "hr" in model.lower():
+        attachment_text, attachment_meta = extract_from_messages(req.messages or [], model)
+        if attachment_meta.get("filename") or attachment_meta.get("mime_type"):
+            _fn  = attachment_meta.get("filename", "")
+            _fmt = attachment_meta.get("format",   "?")
+            _mi  = attachment_meta.get("mime_type", "?")
+            print(
+                f"DEBUG: HR_ATTACHMENT_DETECTED filename={_fn!r} fmt={_fmt!r} mime={_mi!r}",
+                flush=True,
+            )
+        if attachment_text:
+            _chars = attachment_meta.get("chars", len(attachment_text))
+            print(f"DEBUG: HR_ATTACHMENT_TEXT_EXTRACTED chars={_chars}", flush=True)
+            user_text = user_text.rstrip() + "\n\n[Uploaded CV text]\n" + attachment_text
+        elif attachment_meta.get("format") == "unsupported":
+            _mime = attachment_meta.get("mime_type", "bilinmiyor")
+            user_text = (
+                user_text.rstrip()
+                + f"\n\n[Desteklenmeyen dosya formatı: {_mime}. "
+                f"Desteklenen formatlar: PDF, DOCX, TXT.]"
+            )
 
     session_id = _derive_session_id(req)
 
@@ -261,6 +335,7 @@ async def chat_completions(req: ChatCompletionRequest, request: Request):
             model=model,
             messages=req.messages,
             session_id=session_id,
+            attachment_meta=attachment_meta if attachment_meta else None,
         )
         return result if isinstance(result, dict) else {"answer": str(result)}
 
@@ -336,11 +411,9 @@ async def chat_completions(req: ChatCompletionRequest, request: Request):
                     continue
 
                 except Exception as exc:
+                    print(f"=== openai-routes: streaming pipeline exception  session={session_id} ===", flush=True)
+                    _tb.print_exc()
                     final_answer = f"Pipeline Hatası: {exc}"
-                    logger.error(
-                        "openai-routes: pipeline error  session=%s: %s",
-                        session_id, exc, exc_info=True,
-                    )
                     break
             else:
                 # Total timeout exceeded
@@ -390,6 +463,8 @@ async def chat_completions(req: ChatCompletionRequest, request: Request):
         )
         workflow_meta = {}
     except Exception as exc:
+        print(f"=== openai-routes: non-streaming pipeline exception  session={session_id} ===", flush=True)
+        _tb.print_exc()
         final_answer  = f"Pipeline Hatası: {exc}"
         workflow_meta = {}
 
