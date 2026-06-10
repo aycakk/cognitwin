@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -69,6 +70,31 @@ _LAYERS = ("frontend", "backend", "database")
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _slugify(text: str) -> str:
+    """Turn a project title into a filesystem-safe slug.
+
+    "Chat Website" -> "chat-website".  Empty/garbage input yields "".
+    """
+    s = (text or "").strip().lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s[:48]
+
+
+def _project_dirname(project_id: str, title: str) -> str:
+    """Human-readable, deterministic, collision-safe folder name.
+
+    Format: ``{slug(title)}-{short_id}`` (e.g. ``chat-website-0d0a75``).
+    The short id is the last token of project_id, so the same project always
+    maps to the same folder while the title stays readable.  Falls back to the
+    raw project_id when the title produces an empty slug.
+    """
+    slug = _slugify(title)
+    short = (project_id or "").rsplit("-", 1)[-1][:8]
+    if not slug:
+        return project_id
+    return f"{slug}-{short}" if short else slug
 
 
 def _write_text(path: Path, content: str) -> None:
@@ -211,7 +237,8 @@ class ProjectMaterializer:
         sprint_goal: str,
         routed: dict[str, list[Path]],
     ) -> str:
-        project_dir  = self._gp_root / project_id
+        dir_name     = _project_dirname(project_id, project.get("title", ""))
+        project_dir  = self._gp_root / dir_name
         current_dir  = project_dir / "current"
         history_dir  = project_dir / "sprint_history" / sprint_id
 
@@ -259,6 +286,7 @@ class ProjectMaterializer:
             "generated_project_id": gp_id,
             "project_id":           project_id,
             "project_name":         project.get("title", project_id),
+            "dir_name":             dir_name,
             "technology_stack":     stack.to_dict(),
             "sprint_contributions": [sprint_contribution],
             "current_files":        current_files,
@@ -294,7 +322,16 @@ class ProjectMaterializer:
         sprint_goal: str,
         routed: dict[str, list[Path]],
     ) -> str:
-        project_dir = self._gp_root / project_id
+        # Reuse the folder chosen on the first sprint.  Legacy records have no
+        # dir_name: if their original project_id folder still exists, keep using
+        # it (don't orphan it); otherwise adopt the new readable name.
+        dir_name = existing.get("dir_name")
+        if not dir_name:
+            if (self._gp_root / project_id).exists():
+                dir_name = project_id
+            else:
+                dir_name = _project_dirname(project_id, existing.get("project_name", ""))
+        project_dir = self._gp_root / dir_name
         current_dir = project_dir / "current"
         history_dir = project_dir / "sprint_history" / sprint_id
 
@@ -359,6 +396,7 @@ class ProjectMaterializer:
         }
         updated_record: dict = {
             **existing,
+            "dir_name":             dir_name,
             "technology_stack":     stack.to_dict(),
             "sprint_contributions": [
                 *existing.get("sprint_contributions", []),

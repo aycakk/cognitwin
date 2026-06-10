@@ -88,3 +88,6 @@ generated_projects/*
 
 # Microsoft Office temporary lock files
 ~$*
+
+# Local-only docker overrides (host bind-mounts etc.) — never commit
+docker-compose.override.yml

@@ -3662,7 +3662,7 @@ async function loadGeneratedProjectPanel(projectId) {
     // ── Last updated ──
     const updatedAt = (gp.updated_at || '').slice(0, 16).replace('T', ' ');
     // ── Disk path hint ──
-    const gpDir = `generated_projects/${encodeURIComponent(projectId)}/current/`;
+    const gpDir = `generated_projects/${encodeURIComponent(gp.dir_name || projectId)}/current/`;
     body.innerHTML = `
       <span class="gp-stat"><b>ID</b> ${esc(gp.generated_project_id || '—')}</span>
       <span class="gp-stat"><b>Stack</b> ${esc(stackStr)}</span>

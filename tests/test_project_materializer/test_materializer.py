@@ -53,6 +53,10 @@ _DEFAULT_PROJECT = {
     "technology_stack": {},
 }
 
+# Expected on-disk folder name: slug(title)-shortid (e.g. "test-project-test")
+from src.project_materializer.materializer import _project_dirname as _pdn  # noqa: E402
+_GP_DIR = _pdn(_DEFAULT_PROJECT["project_id"], _DEFAULT_PROJECT["title"])
+
 _DEFAULT_STACK = {
     "frontend": "html_css_js",
     "backend":  "fastapi",
@@ -196,13 +200,13 @@ class TestFirstSprintFolderStructure:
         _make_source(env.runtime_base, "sprint-1", {"main.py": "# app"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        assert (env.gp_root / "proj-test" / "current").is_dir()
+        assert (env.gp_root / _GP_DIR / "current").is_dir()
 
     def test_history_directory_created(self, env):
         _make_source(env.runtime_base, "sprint-1", {"main.py": "# app"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        assert (env.gp_root / "proj-test" / "sprint_history" / "sprint-1").is_dir()
+        assert (env.gp_root / _GP_DIR / "sprint_history" / "sprint-1").is_dir()
 
     def test_layer_subdirectories_created_in_current(self, env):
         _make_source(env.runtime_base, "sprint-1", {
@@ -212,7 +216,7 @@ class TestFirstSprintFolderStructure:
         })
         env.mat.materialize("sprint-1", "proj-test")
 
-        current = env.gp_root / "proj-test" / "current"
+        current = env.gp_root / _GP_DIR / "current"
         assert (current / "backend").is_dir()
         assert (current / "frontend").is_dir()
         assert (current / "database").is_dir()
@@ -233,7 +237,7 @@ class TestFirstSprintFileContents:
         _make_source(env.runtime_base, "sprint-1", {"main.py": "# fastapi app"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        dest = env.gp_root / "proj-test" / "current" / "backend" / "main.py"
+        dest = env.gp_root / _GP_DIR / "current" / "backend" / "main.py"
         assert dest.exists()
         assert dest.read_text(encoding="utf-8") == "# fastapi app"
 
@@ -241,28 +245,28 @@ class TestFirstSprintFileContents:
         _make_source(env.runtime_base, "sprint-1", {"index.html": "<html/>"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        dest = env.gp_root / "proj-test" / "current" / "frontend" / "index.html"
+        dest = env.gp_root / _GP_DIR / "current" / "frontend" / "index.html"
         assert dest.exists()
 
     def test_database_file_in_current_database(self, env):
         _make_source(env.runtime_base, "sprint-1", {"schema.sql": "CREATE TABLE t (id INT);"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        dest = env.gp_root / "proj-test" / "current" / "database" / "schema.sql"
+        dest = env.gp_root / _GP_DIR / "current" / "database" / "schema.sql"
         assert dest.exists()
 
     def test_root_file_in_current_root(self, env):
         _make_source(env.runtime_base, "sprint-1", {"package.json": '{"name": "app"}'})
         env.mat.materialize("sprint-1", "proj-test")
 
-        dest = env.gp_root / "proj-test" / "current" / "package.json"
+        dest = env.gp_root / _GP_DIR / "current" / "package.json"
         assert dest.exists()
 
     def test_file_also_in_history(self, env):
         _make_source(env.runtime_base, "sprint-1", {"main.py": "# code"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        hist = env.gp_root / "proj-test" / "sprint_history" / "sprint-1" / "backend" / "main.py"
+        hist = env.gp_root / _GP_DIR / "sprint_history" / "sprint-1" / "backend" / "main.py"
         assert hist.exists()
         assert hist.read_text(encoding="utf-8") == "# code"
 
@@ -270,7 +274,7 @@ class TestFirstSprintFileContents:
         _make_source(env.runtime_base, "sprint-1", {"main.py": "# app"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        readme = env.gp_root / "proj-test" / "current" / "README.md"
+        readme = env.gp_root / _GP_DIR / "current" / "README.md"
         assert readme.exists()
         assert "Test Project" in readme.read_text(encoding="utf-8")
 
@@ -285,7 +289,7 @@ class TestFirstSprintMetadata:
         _make_source(env.runtime_base, "sprint-1", {"main.py": "# app"})
         env.mat.materialize("sprint-1", "proj-test")
 
-        meta_path = env.gp_root / "proj-test" / "current" / "metadata.json"
+        meta_path = env.gp_root / _GP_DIR / "current" / "metadata.json"
         assert meta_path.exists()
 
     def test_metadata_contains_gp_id(self, env):
@@ -293,7 +297,7 @@ class TestFirstSprintMetadata:
         env.mat.materialize("sprint-1", "proj-test")
 
         meta = json.loads(
-            (env.gp_root / "proj-test" / "current" / "metadata.json")
+            (env.gp_root / _GP_DIR / "current" / "metadata.json")
             .read_text(encoding="utf-8")
         )
         assert meta["generated_project_id"] == "gp-proj-test"
@@ -335,12 +339,12 @@ class TestSubsequentSprint:
 
     def test_second_sprint_updates_current(self, env):
         self._run_two_sprints(env)
-        current_main = env.gp_root / "proj-test" / "current" / "backend" / "main.py"
+        current_main = env.gp_root / _GP_DIR / "current" / "backend" / "main.py"
         assert current_main.read_text(encoding="utf-8") == "# sprint 2 code"
 
     def test_second_sprint_creates_history(self, env):
         self._run_two_sprints(env)
-        hist = env.gp_root / "proj-test" / "sprint_history" / "sprint-2"
+        hist = env.gp_root / _GP_DIR / "sprint_history" / "sprint-2"
         assert hist.is_dir()
         assert (hist / "backend" / "main.py").exists()
 
@@ -348,7 +352,7 @@ class TestSubsequentSprint:
         """Sprint 1's history directory must not be modified by Sprint 2."""
         self._run_two_sprints(env)
         hist1_main = (
-            env.gp_root / "proj-test" / "sprint_history" / "sprint-1" / "backend" / "main.py"
+            env.gp_root / _GP_DIR / "sprint_history" / "sprint-1" / "backend" / "main.py"
         )
         assert hist1_main.read_text(encoding="utf-8") == "# sprint 1 code"
 
@@ -378,7 +382,7 @@ class TestSubsequentSprint:
     def test_second_sprint_models_in_current_database(self, env):
         """New file from sprint-2 must appear in current/database/."""
         self._run_two_sprints(env)
-        dest = env.gp_root / "proj-test" / "current" / "database" / "models.py"
+        dest = env.gp_root / _GP_DIR / "current" / "database" / "models.py"
         assert dest.exists()
 
 
