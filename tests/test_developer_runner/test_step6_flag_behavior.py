@@ -70,6 +70,7 @@ from src.pipeline.developer_runner import (       # noqa: E402
 from src.agents.development_team.software_developer_agent import (  # noqa: E402
     SoftwareDeveloperAgent,
     _LLM_OPTIONS as _SDA_LLM_OPTIONS,
+    _WORKFLOW_LLM_OPTIONS as _SDA_WORKFLOW_LLM_OPTIONS,
 )
 from src.agents.development_team.architect_agent import (            # noqa: E402
     ArchitectAgent,
@@ -558,19 +559,22 @@ class TestFlagDefaultValue:
         importlib.reload(_mod)
         assert _mod.USE_MODULAR_AGENTS is True
 
-    def test_flag_false_when_env_set_to_0(self, monkeypatch):
+    def test_flag_stays_true_when_env_set_to_0(self, monkeypatch):
+        # Single-mode merge: the USE_MODULAR_AGENTS toggle is retired. The env
+        # var no longer disables the modular path — the flag is always True.
         import importlib
         monkeypatch.setenv("USE_MODULAR_AGENTS", "0")
         import src.pipeline.developer_runner as _mod
         importlib.reload(_mod)
-        assert _mod.USE_MODULAR_AGENTS is False
+        assert _mod.USE_MODULAR_AGENTS is True
 
-    def test_flag_false_when_env_set_to_false(self, monkeypatch):
+    def test_flag_stays_true_when_env_set_to_false(self, monkeypatch):
+        # Single-mode merge: env var is inert; modular path cannot be disabled.
         import importlib
         monkeypatch.setenv("USE_MODULAR_AGENTS", "false")
         import src.pipeline.developer_runner as _mod
         importlib.reload(_mod)
-        assert _mod.USE_MODULAR_AGENTS is False
+        assert _mod.USE_MODULAR_AGENTS is True
 
 
 # ===========================================================================
@@ -815,7 +819,10 @@ class TestSDALLMOptionsPassedToChat:
         task = self._make_task(workflow_step="developer")
         sda.implement(task, ba, self._make_td(), workflow_context=ba.workflow_context)
         assert len(calls) == 1
-        assert calls[0]["kwargs"].get("options") == _SDA_LLM_OPTIONS
+        # Workflow code-gen uses a larger token budget than the direct/debug paths
+        # so the mandatory code blocks are not truncated.
+        assert calls[0]["kwargs"].get("options") == _SDA_WORKFLOW_LLM_OPTIONS
+        assert calls[0]["kwargs"]["options"]["num_predict"] == 4096
 
     def test_direct_prose_draft_passes_options(self):
         sda, calls = self._make_sda()
@@ -900,3 +907,40 @@ class TestArchitectLLMOptionsPassedToChat:
             task_type="other", language="en",
         )
         assert calls[0]["options"]["temperature"] == 0.15
+
+
+# ===========================================================================
+# chat() response normalisation — production bug regression
+#
+# The provider backends (Anthropic/OpenAI/Gemini/Ollama) return a
+# _SimpleResponse object exposing .message.content, NOT a dict.  Every modular
+# sub-agent parses the response with resp.get("message"), so chat() must
+# normalise the object to {"message": {"content": ...}} or every LLM call
+# raises "'_SimpleResponse' object has no attribute 'get'" and silently falls
+# back — the production cause of empty/blocked sprints.
+# ===========================================================================
+
+class TestChatResponseNormalisation:
+
+    class _SimpleResponse:
+        def __init__(self, content: str) -> None:
+            self.message = type("Msg", (), {"content": content})()
+
+    def test_object_response_normalised_to_dict(self, monkeypatch):
+        monkeypatch.setattr(
+            _runner, "_get_llm",
+            lambda: (lambda model, messages, **kw: self._SimpleResponse("hello world")),
+        )
+        result = _runner.chat("m", [{"role": "user", "content": "hi"}])
+        assert isinstance(result, dict)
+        assert result["message"]["content"] == "hello world"
+        # The dict must be consumable by the sub-agents' .get() parsing.
+        assert (result or {}).get("message", {}).get("content") == "hello world"
+
+    def test_dict_response_passed_through(self, monkeypatch):
+        payload = {"message": {"content": "already a dict"}}
+        monkeypatch.setattr(
+            _runner, "_get_llm",
+            lambda: (lambda model, messages, **kw: payload),
+        )
+        assert _runner.chat("m", [{"role": "user", "content": "hi"}]) == payload

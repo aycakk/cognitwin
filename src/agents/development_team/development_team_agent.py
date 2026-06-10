@@ -71,6 +71,7 @@ in Step 8.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -391,11 +392,13 @@ class DevelopmentTeamAgent:
         an AgentResponse directly without any gate evaluation.
 
         The validation is considered "passed" when the implementation is
-        substantive (length >= 15 chars), matching the old path's criterion:
-          status=TaskStatus.COMPLETED if len(draft.strip()) >= 15 else FAILED
+        substantive (length >= 15 chars) AND contains at least one fenced code
+        block — guaranteeing real file content for write_developer_files()
+        (single-mode merge: the workflow path now always emits code).
         """
         implementation = source_code.implementation or ""
-        is_substantive = len(implementation.strip()) >= 15
+        has_code_block = bool(re.search(r"```[^\n`]*\n.*?```", implementation, re.DOTALL))
+        is_substantive = len(implementation.strip()) >= 15 and has_code_block
 
         workflow_result = TestResult(
             passed           = is_substantive,

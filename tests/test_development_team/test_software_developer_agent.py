@@ -77,7 +77,15 @@ _STUB_WORKFLOW_RESPONSE = (
     "**Uygulama Adımları:**\n"
     "1. User modeli oluştur\n"
     "2. POST /api/auth/login endpoint yaz\n"
-    "**Tahmini Efor:** 5 saat\n"
+    "**Tahmini Efor:** 5 saat\n\n"
+    "## 📁 KOD DOSYALARI\n\n"
+    "```app.py\n"
+    "from fastapi import FastAPI\n"
+    "app = FastAPI()\n\n"
+    "@app.post('/api/auth/login')\n"
+    "def login():\n"
+    "    return {'token': 'stub'}\n"
+    "```\n"
 )
 
 

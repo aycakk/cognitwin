@@ -35,8 +35,26 @@ from pathlib import Path
 from src.core.llm_provider import get_agile_chat_fn as _get_llm
 
 def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
-    """Agile-specific chat wrapper (AGILE_LLM_PROVIDER env var selects backend)."""
-    return _get_llm()(model=model, messages=messages, **kwargs)
+    """Agile-specific chat wrapper (AGILE_LLM_PROVIDER env var selects backend).
+
+    Normalises the backend response to the dict shape
+    ``{"message": {"content": <str>}}`` that every modular sub-agent
+    (BA/Architect/SDA/Tester + REDO loop) parses with ``.get("message")``.
+    The provider backends return a ``_SimpleResponse`` object exposing
+    ``.message.content`` (not a dict), so without this normalisation the
+    sub-agents' ``resp.get(...)`` calls raise
+    ``'_SimpleResponse' object has no attribute 'get'`` and every LLM call
+    silently falls back — the production cause of empty/blocked sprints.
+    """
+    resp = _get_llm()(model=model, messages=messages, **kwargs)
+    if isinstance(resp, dict):
+        return resp
+    content = ""
+    try:
+        content = resp.message.content  # _SimpleResponse / ollama-style object
+    except AttributeError:
+        content = str(resp)
+    return {"message": {"content": content or ""}}
 
 from src.agents.developer_orchestrator import DevelopmentTeamOrchestrator
 from src.core.schemas import AgentTask, AgentResponse, AgentRole, TaskStatus
@@ -54,17 +72,17 @@ from src.pipeline.shared import (
 )
 
 # ---------------------------------------------------------------------------
-# Step 6 — Modular Development Team path (DEFAULT ON)
+# Modular Development Team path — SINGLE MODE (no longer flag-toggled)
 #
-# USE_MODULAR_AGENTS defaults ON ("1").  The full BA→Arch→SDA→Tester
-# pipeline is the standard production path.
-#
-# To disable and fall back to the legacy monolithic path:
-#   export USE_MODULAR_AGENTS=0
+# The full BA→Arch→SDA→Tester pipeline is now the ONLY developer path.
+# The old USE_MODULAR_AGENTS env toggle has been retired: the symbol is kept
+# (always True) so existing references keep working, but setting the env var
+# has no effect.  Two legacy-only capabilities still exist as INTERNAL
+# fallbacks via _requires_legacy_bypass(): execution-phase plans (B1) and
+# rules/restructure prompts (B2) — these are routed to the legacy orchestrator
+# transparently, not exposed as a separate user-facing mode.
 # ---------------------------------------------------------------------------
-USE_MODULAR_AGENTS: bool = (
-    os.getenv("USE_MODULAR_AGENTS", "1").strip().lower() not in ("0", "false", "no")
-)
+USE_MODULAR_AGENTS: bool = True
 
 # Imported at module level so import errors surface at startup, not mid-request.
 # These modules are dormant until USE_MODULAR_AGENTS is True.

@@ -140,7 +140,9 @@ class TestContextBlockFormat:
 
     def test_context_block_has_boundaries(self, shared_store):
         context = shared_store.read_context_block()
-        assert context.startswith("=== SPRINT CONTEXT ===")
+        # read_context_block() now prepends a TECHNOLOGY STACK block before the
+        # SPRINT CONTEXT block (single-mode stack propagation).
+        assert "=== SPRINT CONTEXT ===" in context
         assert context.endswith("=== END SPRINT CONTEXT ===")
 
     def test_context_block_contains_goal(self, shared_store):

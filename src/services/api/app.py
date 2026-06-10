@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from src.services.api.cockpit_routes import cockpit_router
 from src.services.api.project_routes import project_router
 from src.services.api.product_backlog_routes import product_backlog_router
+from src.services.api.generated_project_routes import generated_project_router
 from src.services.api.student_routes import student_router
 from src.services.api.student_agent_routes import student_agent_router
 from src.services.api.student_google_routes import student_google_router
@@ -91,6 +92,7 @@ app.include_router(hr_router, prefix="/api/hr")
 app.include_router(cockpit_router)
 app.include_router(project_router)
 app.include_router(product_backlog_router)
+app.include_router(generated_project_router)
 app.include_router(student_router)
 app.include_router(student_agent_router)
 app.include_router(student_google_router)
