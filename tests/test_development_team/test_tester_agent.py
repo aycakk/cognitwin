@@ -511,13 +511,13 @@ class TestProseArtifactValidation:
         draft  = "This is a clean response with no file paths mentioned."
         result = agent._validate_prose_artifact(draft)
         assert "[NOT FOUND IN REPO]" not in result
-        assert "Doğrulama Notu"      not in result
+        assert "Verification Note"      not in result
 
     def test_validation_note_appended_for_invalid_paths(self, mock_project_root):
         agent  = TesterAgent(project_root=mock_project_root)
         draft  = "See src/invented_path.py for details."
         result = agent._validate_prose_artifact(draft)
-        assert "Doğrulama Notu" in result
+        assert "Verification Note" in result
 
     def test_empty_draft_returns_empty(self, mock_project_root):
         agent  = TesterAgent(project_root=mock_project_root)
@@ -530,7 +530,7 @@ class TestProseArtifactValidation:
         draft  = "Use `invented_xyz_func` from src/pipeline.py."
         result = agent._validate_prose_artifact(draft)
         # invented_xyz_func is not in src/pipeline.py
-        assert "Doğrulanamayan tanımlayıcılar" in result
+        assert "Unverifiable identifiers" in result
 
     def test_known_function_not_flagged(self, mock_project_root):
         agent  = TesterAgent(project_root=mock_project_root)

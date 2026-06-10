@@ -438,15 +438,15 @@ class BusinessAnalystAgent:
         sm_output = (task_ctx.get("sm_output") or "").strip()
         if po_output and len(po_output) >= 15:
             parts.append(
-                "=== ÜRÜN SAHİBİ HİKAYELERİ ===\n"
+                "=== PRODUCT OWNER STORIES ===\n"
                 f"{po_output}\n"
-                "=== END PO HİKAYELERİ ==="
+                "=== END PO STORIES ==="
             )
         if sm_output and len(sm_output) >= 15:
             parts.append(
-                "=== SCRUM MASTER SPRINT PLANI ===\n"
+                "=== SCRUM MASTER SPRINT PLAN ===\n"
                 f"{sm_output}\n"
-                "=== END SPRINT PLANI ==="
+                "=== END SPRINT PLAN ==="
             )
         return "\n\n".join(parts)
 

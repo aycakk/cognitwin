@@ -792,14 +792,14 @@ class TesterAgent:
             warnings: list[str] = []
             if invalid_files:
                 warnings.append(
-                    f"Doğrulanamayan dosya yolları: {', '.join(invalid_files)}"
+                    f"Unverifiable file paths: {', '.join(invalid_files)}"
                 )
             if unverified_idents:
                 warnings.append(
-                    f"Doğrulanamayan tanımlayıcılar: {', '.join(unverified_idents)}"
+                    f"Unverifiable identifiers: {', '.join(unverified_idents)}"
                 )
             result += (
-                "\n\n⚠ [Doğrulama Notu] Bazı referanslar repoda doğrulanamadı:\n  - "
+                "\n\n⚠ [Verification Note] Some references could not be verified in the repo:\n  - "
                 + "\n  - ".join(warnings)
             )
 

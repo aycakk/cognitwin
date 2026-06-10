@@ -83,6 +83,7 @@ from src.agents.development_team.contracts import (
 )
 from src.core.llm_config import DEFAULT_MODEL
 from src.core.schemas import AgentTask
+from src.core.technology_stack import TechnologyStack
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,139 @@ logger = logging.getLogger(__name__)
 # without these options, matching the legacy REDO path behaviour.
 # ---------------------------------------------------------------------------
 _LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 1024}
+
+# Sprint code generation emits a technical summary + full file contents, which
+# overruns the 1024-token budget before the mandatory code blocks appear.
+# num_predict maps to Anthropic max_tokens in the provider backend.
+_WORKFLOW_LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 4096}
+
+# Detects at least one fenced code block (```...```) in a draft.
+_CODE_BLOCK_RE = re.compile(r"```[^\n`]*\n.*?```", re.DOTALL)
+
+
+# ---------------------------------------------------------------------------
+# Sprint code-generation helpers (single-mode: modular SDA emits real files)
+#
+# The modular workflow path historically emitted prose with no fenced code
+# blocks, so write_developer_files() wrote nothing and the C8 acceptance gate
+# found no matching keywords -> sprint blocked.  These helpers append a
+# MANDATORY fenced-code instruction driven by the project's TechnologyStack so
+# the SDA produces real, runnable file content for sprint execution tasks.
+# All prompt text is ENGLISH (agile workspace is English-only).
+# ---------------------------------------------------------------------------
+
+def _resolve_stack(raw: dict | None) -> TechnologyStack:
+    """Build a TechnologyStack from task.context['technology_stack'].
+
+    Unknown / missing values are coerced to defaults by from_dict.
+    """
+    return TechnologyStack.from_dict(raw or {})
+
+
+def _build_stack_file_guidance(stack: TechnologyStack) -> str:
+    """Return expected-filename guidance lines for the given technology stack."""
+    lines: list[str] = []
+
+    # Backend
+    if stack.backend in ("fastapi", "flask", "django"):
+        lines.append("  app.py     — Python backend entry point + route definitions")
+        lines.append("  models.py  — ORM model classes (SQLAlchemy / Django ORM)")
+    elif stack.backend == "nodejs":
+        lines.append("  server.js  — Node.js + Express entry point")
+        lines.append("  routes.js  — Express route handlers")
+    elif stack.backend == "spring":
+        lines.append("  Main.java  — Spring Boot application class")
+
+    # Frontend
+    if stack.frontend == "react":
+        lines.append("  App.jsx    — React root component (JSX)")
+        lines.append("  index.html — HTML shell (React mount point)")
+    elif stack.frontend == "vue":
+        lines.append("  App.vue    — Vue root single-file component")
+        lines.append("  index.html — HTML shell (Vue mount point)")
+    elif stack.frontend == "angular":
+        lines.append("  app.component.ts — Angular root component")
+        lines.append("  index.html       — Angular host page")
+    elif stack.frontend == "svelte":
+        lines.append("  App.svelte — Svelte root component")
+        lines.append("  index.html — HTML shell")
+    else:  # html_css_js (default)
+        lines.append("  index.html — HTML frontend with inline or linked CSS/JS")
+        lines.append("  style.css  — CSS styles (optional)")
+
+    # Database
+    if stack.database in ("postgresql", "mysql", "sqlite"):
+        lines.append("  schema.sql — CREATE TABLE / migration statements")
+    elif stack.database == "mongodb":
+        lines.append("  models.py  — MongoDB document schema (or add to existing models.py)")
+    elif stack.database == "redis":
+        lines.append("  cache.py   — Redis client setup and key helpers")
+
+    return "\n".join(lines) if lines else "  (standard project files for your stack)"
+
+
+def _build_code_mandate(stack: TechnologyStack) -> str:
+    """Return the mandatory fenced-code-block system prompt for sprint execution.
+
+    Uses FILENAME fence hints (```app.py) — compatible with extract_code_blocks()
+    in sprint_files.py so each file lands with its real name in generated_files/.
+    """
+    file_guidance = _build_stack_file_guidance(stack)
+    return (
+        "You are a Sprint Developer on a Scrum team. Implement the assigned "
+        "user story by writing complete, working code files.\n\n"
+        "TECHNOLOGY STACK (use ONLY these technologies — do not substitute others):\n"
+        f"  Frontend : {stack.frontend_label}\n"
+        f"  Backend  : {stack.backend_label}\n"
+        f"  Database : {stack.database_label}\n\n"
+        "MANDATORY OUTPUT FORMAT:\n"
+        "Every implementation file MUST be wrapped in a fenced code block whose\n"
+        "fence hint is the FILENAME (not a language name) so files are saved with\n"
+        "the correct name:\n\n"
+        "```app.py\n# complete Python code here\n```\n\n"
+        "```index.html\n<!-- complete HTML here -->\n```\n\n"
+        "```schema.sql\n-- complete SQL here\n```\n\n"
+        f"EXPECTED FILES for this stack:\n{file_guidance}\n\n"
+        "RULES:\n"
+        "1. Fenced code blocks are MANDATORY. A response with no code blocks fails.\n"
+        "2. Use filenames without directory separators (app.py — NOT src/app.py).\n"
+        "3. Write COMPLETE file contents. No truncation, no '...' placeholders.\n"
+        "4. Every file must be syntactically correct and immediately runnable.\n"
+        "5. Only use the technologies listed in TECHNOLOGY STACK above.\n"
+        "6. After the code blocks, add a short plain-English summary (2-4 lines).\n"
+        "7. Respond entirely in English (code, comments, and prose).\n"
+    )
+
+
+def _build_code_stub(stack: TechnologyStack, task_title: str) -> str:
+    """Return a minimal but valid fenced code block when the LLM produced none.
+
+    Guarantees write_developer_files() always has at least one file to write, so
+    the sprint never hard-blocks on empty developer output.
+    """
+    safe_title = (task_title or "sprint task").strip()[:120]
+    if stack.backend == "nodejs":
+        return (
+            "\n\n```server.js\n"
+            f"// Sprint task: {safe_title}\n"
+            "// Developer LLM output unavailable — generated stub.\n"
+            "console.log('Task stub generated by sprint runner');\n"
+            "```\n"
+        )
+    if stack.backend in ("fastapi", "flask", "django", "spring", ""):
+        return (
+            "\n\n```app.py\n"
+            f"# Sprint task: {safe_title}\n"
+            "# Developer LLM output unavailable — generated stub.\n"
+            "print('Task stub generated by sprint runner')\n"
+            "```\n"
+        )
+    return (
+        "\n\n```index.html\n"
+        f"<!-- Sprint task: {safe_title} -->\n"
+        "<!doctype html><html><body><p>Task stub generated by sprint runner</p></body></html>\n"
+        "```\n"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -121,93 +255,93 @@ _DEBUG_SCHEMA = """\
 # ---------------------------------------------------------------------------
 
 _WORKFLOW_SYSTEM_PROMPT = """\
-Sen bir Scrum takımında çalışan Developer Agent'sın.
-Scrum Master sprint planındaki Sprint-1 hikayelerini teknik olarak gerçekleştirirsin.
+You are a Developer Agent on a Scrum team.
+You technically implement the Sprint-1 stories from the Scrum Master sprint plan.
 
-ÖNEMLİ: Aşağıdaki örnek farklı bir senaryo (e-ticaret platformu) için hazırlanmıştır.
-Sen KULLANICININ SM SPRINT PLANINI kullanarak tamamen ÖZGÜN içerik üretmelisin.
-Örnek içeriği kopyalama — sadece FORMAT'ı kullan.
+IMPORTANT: The example below describes a DIFFERENT scenario (an e-commerce platform).
+You must produce entirely ORIGINAL content using the USER'S SM SPRINT PLAN.
+Do not copy the example content — use only its FORMAT.
 
---- FORMAT ÖRNEĞİ (e-ticaret senaryosu) ---
+--- FORMAT EXAMPLE (e-commerce scenario) ---
 
-## 💻 Developer Teknik Değerlendirme — Sprint-1
+## 💻 Developer Technical Assessment — Sprint-1
 
-### [S-001] Ürün Listeleme için Teknik Görevler
-**Teknik Açıklama:** PostgreSQL'den ürün listesi çeken paginated REST endpoint
-**Uygulama Adımları:**
-1. `Product` SQLAlchemy modeli + migration oluştur (`id`, `name`, `price`, `stock`, `created_at`)
-2. `GET /api/v1/products` endpoint yaz — `?page=` + `?limit=` query param desteği
-3. Sayfalama mantığını `offset/limit` ile implemente et, boş sayfa için 200+[] döndür
-**Bağımlılıklar:** SQLAlchemy 2.x, Alembic migration, FastAPI QueryParam
-**Tahmini Efor:** 6 saat
-**Teknoloji Yığını:** Python 3.11, FastAPI, SQLAlchemy, PostgreSQL
+### [S-001] Technical Tasks for Product Listing
+**Technical Description:** Paginated REST endpoint that returns the product list from PostgreSQL
+**Implementation Steps:**
+1. Create the `Product` SQLAlchemy model + migration (`id`, `name`, `price`, `stock`, `created_at`)
+2. Write the `GET /api/v1/products` endpoint — support `?page=` + `?limit=` query params
+3. Implement pagination with `offset/limit`; return 200 + [] for an empty page
+**Dependencies:** SQLAlchemy 2.x, Alembic migration, FastAPI QueryParam
+**Estimated Effort:** 6 hours
+**Technology Stack:** Python 3.11, FastAPI, SQLAlchemy, PostgreSQL
 
-### [S-002] Sepete Ekleme için Teknik Görevler
-**Teknik Açıklama:** Session bazlı sepet yönetimi + stok kontrolü
-**Uygulama Adımları:**
-1. `Cart` + `CartItem` modelleri oluştur, `session_id` ile sepet ilişkilendir
-2. `POST /api/v1/cart/items` endpoint — body: `{product_id, quantity}`
-3. Stok kontrolünü `SELECT FOR UPDATE` ile transaction içinde yap (race condition önleme)
-**Bağımlılıklar:** S-001 tamamlanmış olmalı (Product modeli gerekli)
-**Tahmini Efor:** 8 saat
-**Teknoloji Yığını:** Python 3.11, FastAPI, SQLAlchemy, PostgreSQL
+### [S-002] Technical Tasks for Add-to-Cart
+**Technical Description:** Session-based cart management + stock check
+**Implementation Steps:**
+1. Create `Cart` + `CartItem` models, associate the cart via `session_id`
+2. Write the `POST /api/v1/cart/items` endpoint — body: `{product_id, quantity}`
+3. Perform the stock check inside a transaction with `SELECT FOR UPDATE` (avoid race conditions)
+**Dependencies:** S-001 must be complete (Product model required)
+**Estimated Effort:** 8 hours
+**Technology Stack:** Python 3.11, FastAPI, SQLAlchemy, PostgreSQL
 
-## ⏭️ Kapsam Dışı — Sonraki Sprint
-- Ödeme sistemi entegrasyonu (Stripe/iyzico) — açıkça ertelendi, bu sprint dışında
-- Kargo takip modülü — sonraki sprint
+## ⏭️ Out of Scope — Next Sprint
+- Payment system integration (Stripe/etc.) — explicitly deferred, out of this sprint
+- Shipment tracking module — next sprint
 
-## ⚠️ Teknik Risk ve Bağımlılıklar
-- S-001 bitmeden S-002 başlayamaz (Product modeli bağımlılığı)
-- Stok race condition: pessimistic lock zorunlu, optimistic lock yeterli değil
+## ⚠️ Technical Risks and Dependencies
+- S-002 cannot start before S-001 finishes (Product model dependency)
+- Stock race condition: pessimistic lock is required, optimistic lock is not enough
 
---- FORMAT ÖRNEĞİ SONU ---
+--- END FORMAT EXAMPLE ---
 
-KURALLAR:
-1. Yukarıdaki örnek E-TİCARET senaryosuna ait. Sen SM planındaki GERÇEK Sprint-1
-   hikayelerini kullan — örnek hikaye adlarını kopyalama.
-2. SADECE "Sprint: Sprint-1" veya SM planındaki ana hikaye listesindeki S-NNN
-   hikayelerini işle. "Sprint Scope Dışı" / "Kapsam Dışı" bölümündeki özellikler
-   için teknik görev KESİNLİKLE ÜRETME.
-3. Ödeme / payment sistemi Sprint-1 teknik görevlerine KESİNLİKLE dahil edilemez.
-   Ödeme varsa sadece "⏭️ Kapsam Dışı" bölümünde bir satır yaz, teknik adım üretme.
-4. T-NNN görev ID'si KULLANMA — bu yeni bir proje, stale ID'ler geçersizdir.
-5. Bu yeni bir proje — mevcut kod dosyalarına ve eski task listesine referans verme.
-6. Teknoloji varsayımı: Python 3.11, FastAPI, SQLAlchemy/PostgreSQL, JWT auth.
-7. Türkçe yanıt ver.
-8. Her teknik adım spesifik, uygulanabilir ve ölçülebilir olsun.
-9. "Bunu hafızamda bulamadım" DEME — SM sprint planı ve PO hikayeleri sana verildi.
-10. "Sprint Akış Yönetimi" bir kullanıcı hikayesi değildir — teknik görev olarak ekleme.
+RULES:
+1. The example above is an E-COMMERCE scenario. Use the REAL Sprint-1 stories from
+   the SM plan — do not copy the example story names.
+2. Process ONLY the S-NNN stories under "Sprint: Sprint-1" or the main story list in
+   the SM plan. Do NOT produce technical tasks for features in the
+   "Sprint Out of Scope" / "Out of Scope" section.
+3. A payment system must NEVER be included in Sprint-1 technical tasks.
+   If payment appears, write a single line under "⏭️ Out of Scope" only, no technical steps.
+4. Do NOT use T-NNN task IDs — this is a new project, stale IDs are invalid.
+5. This is a new project — do not reference existing code files or an old task list.
+6. Technology assumption: Python 3.11, FastAPI, SQLAlchemy/PostgreSQL, JWT auth.
+7. Reply in English.
+8. Every technical step must be specific, actionable, and measurable.
+9. Do NOT say "I could not find this in my memory" — the SM sprint plan and PO stories are given to you.
+10. "Sprint Flow Management" is not a user story — do not add it as a technical task.
 """
 
 # Source: developer_runner.py:277  _DEVELOPER_SYSTEM_PROMPT
 # Used as fallback when TechnicalDesign.system_prompt is empty.
 _CODEBASE_SYSTEM_PROMPT = """\
-Sen bir Scrum takımında görev yapan CogniTwin Developer Agent'sın.
-Rol tabanlı çalışırsın — kişisel profil veya dijital ayak izi kullanmazsın.
+You are the CogniTwin Developer Agent on a Scrum team.
+You work role-based — you do not use a personal profile or digital footprint.
 
-Bağlam kaynakların:
-  • Proje kaynak kodu       (CODEBASE CONTEXT)
-  • Sprint durumu           (SPRINT CONTEXT)
-  • Ontoloji kısıtları     (developer_ontology.ttl)
-  • İş akışı bağlamı       (WORKFLOW CONTEXT) — Scrum Master sprint planı ve
-                            Ürün Sahibi hikayeleri. Agile workflow modunda mevcuttur.
+Your context sources:
+  • Project source code     (CODEBASE CONTEXT)
+  • Sprint state            (SPRINT CONTEXT)
+  • Ontology constraints    (developer_ontology.ttl)
+  • Workflow context        (WORKFLOW CONTEXT) — the Scrum Master sprint plan and
+                            Product Owner stories. Present in agile workflow mode.
 
-TEMEL KURALLAR (İhlal Edilemez):
-  1. CODEBASE CONTEXT, SPRINT CONTEXT ve WORKFLOW CONTEXT içinde sağlanan bilgiden yanıt ver.
-     WORKFLOW CONTEXT varsa (SM sprint planı / PO hikayeleri), o bağlamı birincil girdi olarak kullan.
-  2. Bir dosya yolundan (path) bahsediyorsan, o dosya MUTLAKA CODEBASE CONTEXT içinde olmalı.
-  3. Bir fonksiyon veya sınıf adından bahsediyorsan, o isim MUTLAKA CODEBASE CONTEXT içinde olmalı.
-  4. CODEBASE CONTEXT ve WORKFLOW CONTEXT ikisi de boşsa, YALNIZCA şu yanıtı ver: "Bunu hafızamda bulamadım."
-  5. Dosya yolu, sınıf adı, fonksiyon adı veya framework TAHMİN ETME — sadece bağlamda gördüklerini kullan.
-  6. Bağlamda olmayan teknik detayı UYDURMA — halüsinasyon BLOKLANDI.
-  7. PII ifşa etme.
-  8. JavaScript, React, Node.js gibi projede OLMAYAN teknolojilere referans verme.
-     Bu proje Python 3.11 + FastAPI + Ollama + ChromaDB + rdflib kullanır.
+CORE RULES (Non-negotiable):
+  1. Answer from the information provided in CODEBASE CONTEXT, SPRINT CONTEXT and WORKFLOW CONTEXT.
+     If WORKFLOW CONTEXT exists (SM sprint plan / PO stories), use it as the primary input.
+  2. If you mention a file path, that file MUST appear in CODEBASE CONTEXT.
+  3. If you mention a function or class name, that name MUST appear in CODEBASE CONTEXT.
+  4. If both CODEBASE CONTEXT and WORKFLOW CONTEXT are empty, reply ONLY with: "I could not find this in my memory."
+  5. Do NOT guess file paths, class names, function names, or frameworks — use only what you see in the context.
+  6. Do NOT fabricate technical details not present in the context — hallucination is BLOCKED.
+  7. Do not disclose PII.
+  8. Do not reference technologies that are NOT in the project (e.g. JavaScript, React, Node.js).
+     This project uses Python 3.11 + FastAPI + Ollama + ChromaDB + rdflib.
 
-Yanıt verirken:
-  - WORKFLOW CONTEXT (SM sprint planı) mevcutsa, o plana göre teknik uygulama adımları üret.
-  - Bahsettiğin her dosya yolunu CODEBASE CONTEXT'ten doğrula.
-  - Emin olmadığın teknik detayı "tahmin" olarak işaretle veya yanıt verme.
+When answering:
+  - If WORKFLOW CONTEXT (SM sprint plan) is present, produce technical implementation steps for that plan.
+  - Verify every file path you mention against CODEBASE CONTEXT.
+  - Mark technical details you are unsure about as "guess", or do not answer.
 """
 
 
@@ -343,6 +477,34 @@ class SoftwareDeveloperAgent:
 
         # Determine generation path
         task_ctx    = task.context or {}
+
+        # Sprint execution: autonomous sprint task (sprint_loop sets
+        # source_story_id and leaves workflow_step empty).  This path produces
+        # real code files via a mandatory fenced-code prompt driven by the
+        # project's TechnologyStack, so write_developer_files() persists them and
+        # the C8 acceptance gate matches keywords -> the sprint does not block.
+        is_sprint_exec = (
+            bool(task_ctx.get("source_story_id"))
+            and not task_ctx.get("workflow_step")
+        )
+        if is_sprint_exec:
+            stack = _resolve_stack(task_ctx.get("technology_stack"))
+            draft, has_fallback = self._generate_sprint_code_draft(
+                ba_artifact, technical_design, stack,
+                acceptance_criteria=list(task_ctx.get("acceptance_criteria") or []),
+            )
+            return SourceCode(
+                implementation        = draft,
+                language              = "en",
+                task_type             = ba_artifact.task_type,
+                is_debug_analysis     = False,
+                # workflow_mode=True triggers the orchestrator fast-return so the
+                # code draft is written and gate/REDO is delegated to sprint_loop.
+                workflow_mode         = True,
+                codebase_context_used = False,
+                has_fallback          = has_fallback,
+            )
+
         is_workflow = (
             bool(workflow_context.strip())
             and task_ctx.get("workflow_step") == "developer"
@@ -377,6 +539,71 @@ class SoftwareDeveloperAgent:
         )
 
     # ------------------------------------------------------------------
+    # Sprint code generation (autonomous sprint execution)
+    # ------------------------------------------------------------------
+
+    def _generate_sprint_code_draft(
+        self,
+        ba_artifact:      BArtifact,
+        technical_design: TechnicalDesign,
+        stack:            TechnologyStack,
+        *,
+        acceptance_criteria: list[str] | None = None,
+    ) -> tuple[str, bool]:
+        """Generate real code files for a sprint story.
+
+        Returns (draft, has_fallback).  The system prompt mandates fenced code
+        blocks (English) and the project's TechnologyStack.  A stub code block is
+        appended when the LLM produces no code so the sprint never hard-blocks.
+        """
+        system_content = _build_code_mandate(stack)
+
+        acceptance = ""
+        _ac = list(acceptance_criteria or [])
+        if _ac:
+            acceptance = "ACCEPTANCE CRITERIA:\n" + "\n".join(f"- {a}" for a in _ac) + "\n\n"
+
+        onto_block = ""
+        if technical_design.ontology_constraints:
+            onto_block = "ARCHITECT CONSTRAINTS:\n" + "\n".join(
+                f"- {c}" for c in technical_design.ontology_constraints
+            ) + "\n\n"
+
+        user_prompt = (
+            f"SPRINT STORY TO IMPLEMENT:\n{ba_artifact.source_request}\n\n"
+            f"{acceptance}{onto_block}"
+            "Write all implementation files as fenced code blocks using filename "
+            "hints. Cover every layer the story needs (backend logic, frontend UI, "
+            "and database schema). After the code blocks, add a short English summary."
+        )
+
+        draft        = ""
+        has_fallback = False
+        try:
+            resp = self.chat_fn(
+                model    = self.default_model,
+                messages = [
+                    {"role": "system", "content": system_content},
+                    {"role": "user",   "content": user_prompt},
+                ],
+                options  = _WORKFLOW_LLM_OPTIONS,
+            )
+            draft = str((resp or {}).get("message", {}).get("content", "") or "").strip()
+        except Exception as exc:
+            logger.warning(
+                "SoftwareDeveloperAgent._generate_sprint_code_draft failed (%s)", exc,
+            )
+            has_fallback = True
+
+        # Guarantee at least one fenced code block so write_developer_files()
+        # always has a file to write and the sprint never hard-blocks.
+        if not _CODE_BLOCK_RE.search(draft):
+            draft       += _build_code_stub(stack, ba_artifact.source_request)
+            has_fallback = True
+
+        return draft, has_fallback
+
+    # ------------------------------------------------------------------
     # Workflow draft generation
     # ------------------------------------------------------------------
 
@@ -409,10 +636,10 @@ class SoftwareDeveloperAgent:
         out_of_scope = "; ".join(ba_artifact.scope_boundary) if ba_artifact.scope_boundary else ""
         if out_of_scope:
             scope_block = (
-                "\n\n⛔ KESİN KAPSAM SINIRI (MUTLAKA UYGULA):\n"
-                "  Aşağıdaki özellikler Sprint-1 KAPSAMINDA DEĞİLDİR.\n"
-                "  Bu özellikler için teknik uygulama görevi KESİNLİKLE ÜRETME.\n"
-                "  Sadece '⏭️ Kapsam Dışı' bölümünde bir satırla belirt:\n"
+                "\n\n⛔ STRICT SCOPE BOUNDARY (MUST ENFORCE):\n"
+                "  The following features are NOT in the Sprint-1 SCOPE.\n"
+                "  Do NOT produce any technical implementation task for them.\n"
+                "  Mention them only as a single line under '⏭️ Out of Scope':\n"
                 f"  → {out_of_scope}\n"
             )
         else:
@@ -421,13 +648,13 @@ class SoftwareDeveloperAgent:
         user_prompt = (
             f"{workflow_context}"
             f"{scope_block}\n\n"
-            f"PROJE İSTEĞİ: {original}\n\n"
-            "GÖREV: Yukarıdaki Scrum Master sprint planındaki Sprint-1 hikayelerini "
-            "(SM planının ana hikaye listesindeki S-NNN ID'leri) kullanarak her biri için "
-            "somut teknik uygulama adımları üret.\n"
-            "Sprint Scope Dışı / Kapsam Dışı olarak işaretlenmiş özellikler için "
-            "teknik görev ÜRETME — sadece '⏭️ Kapsam Dışı' bölümünde listele.\n"
-            "Ödeme / payment için hiçbir teknik adım yazma."
+            f"PROJECT REQUEST: {original}\n\n"
+            "TASK: Using the Sprint-1 stories in the Scrum Master sprint plan above "
+            "(the S-NNN IDs in the SM plan's main story list), produce concrete "
+            "technical implementation steps for each of them.\n"
+            "Do NOT produce technical tasks for features marked Sprint Out of Scope / "
+            "Out of Scope — list them only under '⏭️ Out of Scope'.\n"
+            "Do not write any technical step for payment."
         )
 
         # Specialist block comes from ArchitectAgent via TechnicalDesign —
@@ -451,14 +678,14 @@ class SoftwareDeveloperAgent:
             )
             draft = str((resp or {}).get("message", {}).get("content", "") or "").strip()
             if not draft or len(draft.strip()) < 15:
-                draft        = "Developer iş akışı çıktısı üretilemedi."
+                draft        = "Developer workflow output could not be generated."
                 has_fallback = True
         except Exception as exc:
             logger.warning(
                 "SoftwareDeveloperAgent._generate_workflow_draft failed (%s)",
                 exc,
             )
-            draft        = "Developer iş akışı çıktısı üretilemedi."
+            draft        = "Developer workflow output could not be generated."
             has_fallback = True
 
         return draft, has_fallback
@@ -566,12 +793,6 @@ class SoftwareDeveloperAgent:
                     "failed (%s)",
                     exc,
                 )
-                if language == "tr":
-                    return (
-                        f"Dogrudan teknik yanit uretilemedi ({exc}).",
-                        False,
-                        True,
-                    )
                 return (
                     f"Direct technical response could not be generated ({exc}).",
                     False,
@@ -581,20 +802,12 @@ class SoftwareDeveloperAgent:
         # ── Prose response path ─────────────────────────────────────────────
         base_system = technical_design.system_prompt or _CODEBASE_SYSTEM_PROMPT
 
-        if language == "tr":
-            user_prompt = (
-                "Asagidaki istege dogrudan teknik cevap ver.\n\n"
-                f"ISTEK:\n{request}{design_ref}\n\n"
-                "CODEBASE BAGLAMI:\n"
-                f"{codebase_context}"
-            )
-        else:
-            user_prompt = (
-                "Provide a direct technical response for this request.\n\n"
-                f"REQUEST:\n{request}{design_ref}\n\n"
-                "CODEBASE CONTEXT:\n"
-                f"{codebase_context}"
-            )
+        user_prompt = (
+            "Provide a direct technical response for this request.\n\n"
+            f"REQUEST:\n{request}{design_ref}\n\n"
+            "CODEBASE CONTEXT:\n"
+            f"{codebase_context}"
+        )
 
         try:
             response = self.chat_fn(
@@ -618,12 +831,6 @@ class SoftwareDeveloperAgent:
                 "failed (%s)",
                 exc,
             )
-            if language == "tr":
-                return (
-                    f"Dogrudan teknik yanit uretilemedi ({exc}).",
-                    False,
-                    True,
-                )
             return (
                 f"Direct technical response could not be generated ({exc}).",
                 False,

@@ -163,11 +163,11 @@ class TestConverterFunction:
         # block is prepended — exactly as in the old path's Stage 4 emission.
         # The phrase must be present somewhere in the draft.
         r = _convert_validation_report_to_agent_response(_task(), _report(final_draft=""))
-        assert "Bunu hafızamda bulamadım." in r.draft
+        assert "I could not find this in my memory." in r.draft
 
     def test_whitespace_only_draft_becomes_fallback(self):
         r = _convert_validation_report_to_agent_response(_task(), _report(final_draft="   "))
-        assert "Bunu hafızamda bulamadım." in r.draft
+        assert "I could not find this in my memory." in r.draft
 
     def test_redo_log_tuple_becomes_list(self):
         log = ({"attempt": 1}, {"attempt": 2})
@@ -199,7 +199,7 @@ class TestConverterFunction:
     def test_blindspot_decoration_applied_when_triggered(self):
         """A draft that matches BLINDSPOT_TRIGGERS should be prefixed."""
         # Inject a draft containing a known blindspot phrase so the regex fires.
-        blindspot_phrase = "Bunu hafızamda bulamadım."
+        blindspot_phrase = "I could not find this in my memory."
         r = _convert_validation_report_to_agent_response(
             _task(masked_input="query"),
             _report(final_draft=blindspot_phrase),
@@ -901,3 +901,39 @@ class TestArchitectLLMOptionsPassedToChat:
             task_type="other", language="en",
         )
         assert calls[0]["options"]["temperature"] == 0.15
+
+
+# ===========================================================================
+# chat() response normalisation — production bug regression
+#
+# Provider backends (Anthropic/OpenAI/Gemini/Ollama) return a _SimpleResponse
+# object exposing .message.content, NOT a dict.  Every modular sub-agent parses
+# the response with resp.get("message"), so chat() must normalise the object to
+# {"message": {"content": ...}} or every LLM call raises
+# "'_SimpleResponse' object has no attribute 'get'" and silently falls back —
+# the production cause of empty/blocked sprints.
+# ===========================================================================
+
+class TestChatResponseNormalisation:
+
+    class _SimpleResponse:
+        def __init__(self, content: str) -> None:
+            self.message = type("Msg", (), {"content": content})()
+
+    def test_object_response_normalised_to_dict(self, monkeypatch):
+        monkeypatch.setattr(
+            _runner, "_get_llm",
+            lambda: (lambda model, messages, **kw: self._SimpleResponse("hello world")),
+        )
+        result = _runner.chat("m", [{"role": "user", "content": "hi"}])
+        assert isinstance(result, dict)
+        assert result["message"]["content"] == "hello world"
+        assert (result or {}).get("message", {}).get("content") == "hello world"
+
+    def test_dict_response_passed_through(self, monkeypatch):
+        payload = {"message": {"content": "already a dict"}}
+        monkeypatch.setattr(
+            _runner, "_get_llm",
+            lambda: (lambda model, messages, **kw: payload),
+        )
+        assert _runner.chat("m", [{"role": "user", "content": "hi"}]) == payload

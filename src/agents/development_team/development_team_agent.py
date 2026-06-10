@@ -71,6 +71,7 @@ in Step 8.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -270,19 +271,19 @@ class DevelopmentTeamAgent:
         combined_codebase: str = "\n\n".join(filter(None, [codebase_context, sprint_context]))
 
         # ── Step 1: BA Analysis (deterministic, no LLM) ─────────────────────
-        _emit("ba", "action", "BA Analysis başlıyor — iş ihtiyacı ve kapsam belirleniyor")
+        _emit("ba", "action", "BA Analysis starting — defining business need and scope")
         ba_artifact: BArtifact = self._ba_agent.analyze(task)
-        _emit("ba", "thought", f"İş ihtiyacı: {ba_artifact.business_need[:100]}")
+        _emit("ba", "thought", f"Business need: {ba_artifact.business_need[:100]}")
 
         # ── Step 2: Architect Design ─────────────────────────────────────────
         # acceptance_criteria from PO is contributed here AND to TestCase.
-        _emit("arch", "action", "Teknik tasarım hazırlanıyor — strateji ve mimari kararlar")
+        _emit("arch", "action", "Preparing technical design — strategy and architecture decisions")
         technical_design: TechnicalDesign = self._arch_agent.design(
             task,
             ba_artifact,
             acceptance_criteria,
         )
-        _emit("arch", "thought", f"Strateji: {technical_design.strategy} — mimari tasarım tamamlandı")
+        _emit("arch", "thought", f"Strategy: {technical_design.strategy} — architecture design complete")
 
         # ── Step 3: SoftwareDeveloper Implementation ─────────────────────────
         # TC-1 resolution: workflow_context is read EXCLUSIVELY from
@@ -329,7 +330,7 @@ class DevelopmentTeamAgent:
         # run_redo_loop() is called inside TesterAgent.test().
         # orchestrate() never calls run_redo_loop() or evaluate_all_gates()
         # directly — those are TesterAgent's responsibilities.
-        _emit("test", "action", "Doğrulama başlıyor — kalite kapıları ve AC kontrolü")
+        _emit("test", "action", "Validation starting — quality gates and AC check")
         validation_report: ValidationReport = self._tester_agent.test(
             test_case,
             ba_artifact      = ba_artifact,
@@ -337,7 +338,7 @@ class DevelopmentTeamAgent:
         )
         _status = validation_report.status
         _gates  = ", ".join(validation_report.final_result.active_gates) if validation_report.final_result.active_gates else "—"
-        _emit("test", "thought", f"Validasyon: {_status.upper()} — kapılar: {_gates}")
+        _emit("test", "thought", f"Validation: {_status.upper()} — gates: {_gates}")
 
         return validation_report
 
@@ -358,11 +359,13 @@ class DevelopmentTeamAgent:
         an AgentResponse directly without any gate evaluation.
 
         The validation is considered "passed" when the implementation is
-        substantive (length >= 15 chars), matching the old path's criterion:
-          status=TaskStatus.COMPLETED if len(draft.strip()) >= 15 else FAILED
+        substantive (length >= 15 chars) AND contains at least one fenced code
+        block — guaranteeing real file content for write_developer_files()
+        (single-mode: the sprint path always emits code).
         """
         implementation = source_code.implementation or ""
-        is_substantive = len(implementation.strip()) >= 15
+        has_code_block = bool(re.search(r"```[^\n`]*\n.*?```", implementation, re.DOTALL))
+        is_substantive = len(implementation.strip()) >= 15 and has_code_block
 
         workflow_result = TestResult(
             passed           = is_substantive,

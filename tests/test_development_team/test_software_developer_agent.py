@@ -442,17 +442,19 @@ class TestDirectDraftGeneration:
         assert is_debug is False
 
     def test_turkish_path_uses_base_system(self):
+        # Agile workspace is English-only: the direct user prompt is always
+        # English ("REQUEST"), regardless of the language flag.
         captured = []
 
         def cap_chat(model, messages, **kwargs):
             captured.extend(messages)
-            return {"message": {"content": "teknik cevap"}}
+            return {"message": {"content": "technical answer"}}
 
         sda = SoftwareDeveloperAgent(chat_fn=cap_chat)
         ba  = _make_ba(language="tr")
         sda._generate_direct_draft(ba, _make_td(), "")
         user_msgs = [m["content"] for m in captured if m["role"] == "user"]
-        assert any("ISTEK" in u for u in user_msgs)
+        assert any("REQUEST" in u for u in user_msgs)
 
     def test_english_path_uses_base_system(self):
         captured = []
@@ -516,12 +518,14 @@ class TestDirectDraftGeneration:
         assert "could not be generated" in draft.lower()
 
     def test_llm_error_returns_fallback_tr(self):
+        # Agile workspace is English-only: the direct fallback is now English
+        # regardless of the language flag.
         sda = SoftwareDeveloperAgent(chat_fn=_fake_error_chat)
         draft, _, has_fallback = sda._generate_direct_draft(
             _make_ba(language="tr"), _make_td(), ""
         )
         assert has_fallback is True
-        assert "uretilemedi" in draft.lower()
+        assert "could not be generated" in draft.lower()
 
     def test_debug_llm_error_returns_fallback(self):
         sda = SoftwareDeveloperAgent(chat_fn=_fake_error_chat)
@@ -570,7 +574,7 @@ class TestWorkflowDraftGeneration:
         user_msgs = [m["content"] for m in captured if m["role"] == "user"]
         combined  = " ".join(user_msgs)
         assert "payment system" in combined
-        assert "KAPSAM SINIRI" in combined
+        assert "SCOPE BOUNDARY" in combined
 
     def test_scope_block_absent_when_empty_scope(self):
         captured = []
@@ -584,7 +588,7 @@ class TestWorkflowDraftGeneration:
         sda._generate_workflow_draft(ba, _make_td(), "sprint context")
         user_msgs = [m["content"] for m in captured if m["role"] == "user"]
         combined  = " ".join(user_msgs)
-        assert "KAPSAM SINIRI" not in combined
+        assert "SCOPE BOUNDARY" not in combined
 
     def test_specialist_block_appended_to_system(self):
         captured = []
@@ -646,7 +650,7 @@ class TestWorkflowDraftGeneration:
             _make_ba(), _make_td(), "sprint plan"
         )
         assert has_fallback is True
-        assert "üretilemedi" in draft
+        assert "could not be generated" in draft.lower()
 
     def test_empty_llm_response_returns_fallback(self):
         sda = SoftwareDeveloperAgent(chat_fn=_fake_empty_chat)

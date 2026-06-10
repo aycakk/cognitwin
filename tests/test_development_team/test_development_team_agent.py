@@ -547,8 +547,16 @@ class TestWorkflowModeFastReturn:
         assert isinstance(result, ValidationReport)
 
     def test_workflow_mode_status_passed_when_substantive(self):
-        result, _ = self._orchestrate_workflow("Sprint tasks for week 1.")
+        # Single-mode contract: substantive output must include a fenced code
+        # block (real file content), not just prose length.
+        result, _ = self._orchestrate_workflow(
+            "Sprint tasks for week 1.\n```app.py\nx = 1\n```"
+        )
         assert result.status == "passed"
+
+    def test_workflow_mode_status_failed_when_prose_only(self):
+        result, _ = self._orchestrate_workflow("Sprint tasks for week 1, no code.")
+        assert result.status == "failed"
 
     def test_workflow_mode_final_draft_is_implementation(self):
         impl = "Sprint tasks for week 1, tasks for week 2."
@@ -792,9 +800,14 @@ class TestWorkflowFastReturnEdgeCases:
         result = self._run_wf("OK")  # 2 chars < 15
         assert result.status == "failed"
 
-    def test_exactly_15_chars_is_passed(self):
-        result = self._run_wf("x" * 15)
+    def test_substantive_with_code_block_is_passed(self):
+        # Single-mode contract: >=15 chars AND a fenced code block -> passed.
+        result = self._run_wf("```app.py\nx = 1\n```")
         assert result.status == "passed"
+
+    def test_long_prose_without_code_block_is_failed(self):
+        result = self._run_wf("x" * 50)
+        assert result.status == "failed"
 
     def test_short_output_confidence_is_zero(self):
         result = self._run_wf("short")
@@ -817,5 +830,5 @@ class TestWorkflowFastReturnEdgeCases:
         assert result.redo_log == ()
 
     def test_substantive_output_confidence_is_one(self):
-        result = self._run_wf("A" * 20)
+        result = self._run_wf("```app.py\n" + "A" * 20 + "\n```")
         assert result.confidence == 1.0
