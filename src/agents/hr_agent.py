@@ -285,10 +285,15 @@ class HRAgent(BaseAgent):
         cv_text: str,
         profile_summary: str,
         budget_block: str,
+        footprint_context: str = "",
     ) -> list[dict]:
         kullanici_icerigi = (
             f"=== İŞE ALIM UZMANI PROFİLİ ===\n{profile_summary}\n\n"
-            f"=== ÖZGEÇMİŞ METNİ ===\n{cv_text}\n\n"
+            + (
+                f"=== RECRUITER DİJİTAL AYAK İZİ BAĞLAMI ===\n{footprint_context}\n\n"
+                if footprint_context else ""
+            )
+            + f"=== ÖZGEÇMİŞ METNİ ===\n{cv_text}\n\n"
             "=== GÖREV: ÖZGEÇMİŞ ANALİZİ ===\n"
             "Aşağıdaki başlıkları sırasıyla Türkçe olarak yanıtla:\n\n"
             "AD SOYAD: ...\n"
@@ -317,10 +322,15 @@ class HRAgent(BaseAgent):
         requisition_summary: str,
         profile_summary: str,
         budget_block: str,
+        footprint_context: str = "",
     ) -> list[dict]:
         kullanici_icerigi = (
             f"=== İŞE ALIM UZMANI PROFİLİ ===\n{profile_summary}\n\n"
-            f"=== ADAY BİLGİLERİ ===\n{candidate_summary}\n\n"
+            + (
+                f"=== RECRUITER DİJİTAL AYAK İZİ BAĞLAMI ===\n{footprint_context}\n\n"
+                if footprint_context else ""
+            )
+            + f"=== ADAY BİLGİLERİ ===\n{candidate_summary}\n\n"
             f"=== POZİSYON GEREKSİNİMLERİ ===\n{requisition_summary}\n\n"
             "=== GÖREV: UYUM DEĞERLENDİRMESİ ===\n"
             "Aşağıdaki başlıkları sırasıyla Türkçe olarak yanıtla:\n\n"
@@ -382,11 +392,16 @@ class HRAgent(BaseAgent):
         missing_skills: list[str],
         profile_summary: str,
         budget_block: str,
+        footprint_context: str = "",
     ) -> list[dict]:
         eksik_blok = ", ".join(missing_skills) if missing_skills else "belirtilmemiş"
         kullanici_icerigi = (
             f"=== İŞE ALIM UZMANI PROFİLİ ===\n{profile_summary}\n\n"
-            f"=== ADAY BİLGİLERİ ===\n{candidate_summary}\n\n"
+            + (
+                f"=== RECRUITER DİJİTAL AYAK İZİ BAĞLAMI ===\n{footprint_context}\n\n"
+                if footprint_context else ""
+            )
+            + f"=== ADAY BİLGİLERİ ===\n{candidate_summary}\n\n"
             f"=== POZİSYON GEREKSİNİMLERİ ===\n{requisition_summary}\n\n"
             f"=== EKSİK YETKİNLİKLER ===\n{eksik_blok}\n\n"
             "=== GÖREV: MÜLAKAT SORULARI ===\n"
@@ -465,6 +480,7 @@ class HRAgent(BaseAgent):
         tone: str,
         language: str,
         budget_block: str,
+        footprint_context: str = "",
     ) -> list[dict]:
         ton_aciklamasi = {
             "formal":       "Resmi ve kurumsal",
@@ -479,7 +495,11 @@ class HRAgent(BaseAgent):
         )
         kullanici_icerigi = (
             f"=== İŞE ALIM UZMANI PROFİLİ ===\n{profile_summary}\n\n"
-            f"=== ADAY BİLGİLERİ ===\n{candidate_summary}\n\n"
+            + (
+                f"=== RECRUITER DİJİTAL AYAK İZİ BAĞLAMI ===\n{footprint_context}\n\n"
+                if footprint_context else ""
+            )
+            + f"=== ADAY BİLGİLERİ ===\n{candidate_summary}\n\n"
             f"=== POZİSYON ÖZETİ ===\n{requisition_summary}\n\n"
             f"=== İLETİŞİM TONU ===\n{ton_aciklamasi}\n\n"
             "=== GÖREV: İŞE DAVET MESAJI ===\n"
