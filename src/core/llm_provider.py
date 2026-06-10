@@ -175,9 +175,16 @@ def get_chat_fn():
     """
     # Read env at call time — after load_dotenv() has run in app.py
     raw_provider = os.environ.get("LLM_PROVIDER", "ollama").lower()
-    model_override = os.environ.get("LLM_MODEL", "")
 
     provider = raw_provider if raw_provider in _PROVIDERS else "ollama"
+    # Model override is provider-scoped: LLM_MODEL drives the API providers,
+    # OLLAMA_MODEL drives ollama. Applying LLM_MODEL to ollama would send a
+    # claude/gpt model id to the local server (404). Keeping them separate lets
+    # the user switch providers by flipping only LLM_PROVIDER.
+    if provider == "ollama":
+        model_override = os.environ.get("OLLAMA_MODEL", "")
+    else:
+        model_override = os.environ.get("LLM_MODEL", "")
     if provider != raw_provider:
         logger.warning(
             "[LLM_PROVIDER] Unknown provider %r — falling back to 'ollama'.",

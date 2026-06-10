@@ -25,4 +25,11 @@ _PROVIDER_DEFAULTS: dict[str, str] = {
     "gemini":    "gemini-2.0-flash",
 }
 
-DEFAULT_MODEL: str = _MODEL_OVERRIDE or _PROVIDER_DEFAULTS.get(_PROVIDER, "llama3.2")
+# LLM_MODEL is the override for the API providers (anthropic/openai/gemini).
+# It is intentionally NOT applied to ollama, whose model is OLLAMA_MODEL — this
+# lets the user switch providers by flipping only LLM_PROVIDER without having to
+# also clear a stale claude/gpt value out of LLM_MODEL.
+if _PROVIDER == "ollama":
+    DEFAULT_MODEL: str = _PROVIDER_DEFAULTS["ollama"]
+else:
+    DEFAULT_MODEL = _MODEL_OVERRIDE or _PROVIDER_DEFAULTS.get(_PROVIDER, "llama3.2")

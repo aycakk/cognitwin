@@ -130,22 +130,47 @@ class TestAnthropicBackendCalled(unittest.TestCase):
 
 
 class TestModelOverrideRespected(unittest.TestCase):
-    """LLM_MODEL env var must override the model arg passed by the caller."""
+    """The model-override env var must override the model arg passed by the
+    caller. The override is provider-scoped: LLM_MODEL for the API providers
+    (anthropic/openai/gemini), OLLAMA_MODEL for ollama. This keeps a stale
+    LLM_MODEL (e.g. a claude id) from leaking into ollama on a provider switch.
+    """
 
-    def test_model_override_used(self):
-        mod = _reload_provider({"LLM_PROVIDER": "ollama", "LLM_MODEL": "custom-model"})
+    def test_api_provider_override_uses_llm_model(self):
+        mod = _reload_provider({"LLM_PROVIDER": "anthropic", "LLM_MODEL": "custom-model"})
         received: list = []
 
         def capturing(model, messages, **kwargs):
             received.append(model)
             return _make_fake_resp()
 
-        with patch.dict("os.environ", {"LLM_PROVIDER": "ollama", "LLM_MODEL": "custom-model"}), \
-             patch.dict(mod._PROVIDERS, {"ollama": capturing}):
+        with patch.dict("os.environ", {"LLM_PROVIDER": "anthropic", "LLM_MODEL": "custom-model"}), \
+             patch.dict(mod._PROVIDERS, {"anthropic": capturing}):
+            fn = mod.get_chat_fn()
+            fn(model="claude-haiku-4-5", messages=[])
+
+        self.assertEqual(received, ["custom-model"])
+
+    def test_ollama_ignores_llm_model_and_uses_ollama_model(self):
+        # LLM_MODEL set to a claude id must NOT reach ollama; OLLAMA_MODEL wins.
+        mod = _reload_provider({
+            "LLM_PROVIDER": "ollama", "LLM_MODEL": "claude-haiku-4-5",
+            "OLLAMA_MODEL": "custom-ollama",
+        })
+        received: list = []
+
+        def capturing(model, messages, **kwargs):
+            received.append(model)
+            return _make_fake_resp()
+
+        with patch.dict("os.environ", {
+            "LLM_PROVIDER": "ollama", "LLM_MODEL": "claude-haiku-4-5",
+            "OLLAMA_MODEL": "custom-ollama",
+        }), patch.dict(mod._PROVIDERS, {"ollama": capturing}):
             fn = mod.get_chat_fn()
             fn(model="llama3.2", messages=[])
 
-        self.assertEqual(received, ["custom-model"])
+        self.assertEqual(received, ["custom-ollama"])
 
     def test_original_model_used_when_no_override(self):
         mod = _reload_provider({"LLM_PROVIDER": "ollama", "LLM_MODEL": ""})

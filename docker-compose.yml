@@ -25,8 +25,10 @@ services:
       LLM_MODEL: "${LLM_MODEL:-}"
       AGILE_LLM_PROVIDER: "${AGILE_LLM_PROVIDER:-}"
       AGILE_LLM_MODEL: "${AGILE_LLM_MODEL:-}"
-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
-      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      # ANTHROPIC_API_KEY / OPENAI_API_KEY are intentionally NOT redeclared here.
+      # They are injected literally from the .env file via env_file above.
+      # Redeclaring them as "${VAR:-}" shadows the .env value with an empty
+      # shell-interpolated default, which silently broke Anthropic auth.
       STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
       USE_MODULAR_AGENTS: "${USE_MODULAR_AGENTS:-1}"
       COGNITWIN_STUDENT_KEY: "${COGNITWIN_STUDENT_KEY:-cognitwin-student}"
