@@ -534,6 +534,27 @@ def run_sprint(
         dev_query      = _build_dev_query(story, task_id)
         sprint_context = state_store.read_context_block()
 
+        # Enrich sprint_context with the story description + acceptance criteria.
+        # This gives C2_DEV gate more shared vocabulary to match against the
+        # developer output — critical for new-project sprints where the sprint
+        # state only contains the goal + task assignment (very sparse context).
+        if story:
+            _story_desc = (story.get("description") or story.get("user_story_en") or "").strip()
+            _story_ac   = story.get("acceptance_criteria") or []
+            if _story_desc or _story_ac:
+                _task_ctx_parts = []
+                if _story_desc:
+                    _task_ctx_parts.append(f"Story: {_story_desc}")
+                if _story_ac:
+                    _task_ctx_parts.append(
+                        "Acceptance Criteria:\n" + "\n".join(f"- {a}" for a in _story_ac)
+                    )
+                sprint_context = (
+                    sprint_context
+                    + "\n\nTASK CONTEXT:\n"
+                    + "\n".join(_task_ctx_parts)
+                )
+
         logger.info(
             "sprint_loop: EXECUTE story=%s task=%s step=%d",
             story_id, task_id, step_count,

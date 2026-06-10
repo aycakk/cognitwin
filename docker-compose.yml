@@ -23,6 +23,9 @@ services:
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2}"
       LLM_PROVIDER: "${LLM_PROVIDER:-ollama}"
       LLM_MODEL: "${LLM_MODEL:-}"
+      AGILE_LLM_PROVIDER: "${AGILE_LLM_PROVIDER:-}"
+      AGILE_LLM_MODEL: "${AGILE_LLM_MODEL:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
       USE_MODULAR_AGENTS: "${USE_MODULAR_AGENTS:-1}"
@@ -45,8 +48,8 @@ services:
       - cognitwin_data:/app/data
       - cognitwin_runtime:/app/runtime
     depends_on:
-      ollama-bootstrap:
-        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8011/health', timeout=3)"]
       interval: 10s

@@ -85,10 +85,10 @@ import os
 import re
 from typing import Any
 
-from src.core.llm_provider import get_chat_fn as _get_llm
+from src.core.llm_provider import get_agile_chat_fn as _get_llm
 
 def _ollama_chat(model: str, messages: list, **kwargs):  # type: ignore[override]
-    """Provider-agnostic wrapper (LLM_PROVIDER env var selects backend)."""
+    """Agile-specific wrapper (AGILE_LLM_PROVIDER env var selects backend)."""
     return _get_llm()(model=model, messages=messages, **kwargs)
 
 # Path to the locally trained Scrum Master model, mounted via Docker volume.

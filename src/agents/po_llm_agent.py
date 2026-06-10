@@ -221,8 +221,10 @@ class POLLMAgent:
         ]
 
         try:
-            from src.pipeline.shared import _safe_chat  # lazy — avoids ollama import at module load
-            resp   = _safe_chat(self._model, messages)
+            from src.core.llm_provider import get_agile_chat_fn as _agile_llm  # lazy
+            _agile_fn = _agile_llm()
+            _raw_resp = _agile_fn(model=self._model, messages=messages)
+            resp = {"message": {"content": getattr(getattr(_raw_resp, "message", None), "content", "") or ""}}
             raw    = resp.get("message", {}).get("content", "")
             parsed = _extract_json(raw)
 

@@ -32,10 +32,10 @@ import os
 import re
 from pathlib import Path
 
-from src.core.llm_provider import get_chat_fn as _get_llm
+from src.core.llm_provider import get_agile_chat_fn as _get_llm
 
 def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
-    """Provider-agnostic chat wrapper (LLM_PROVIDER env var selects backend)."""
+    """Agile-specific chat wrapper (AGILE_LLM_PROVIDER env var selects backend)."""
     return _get_llm()(model=model, messages=messages, **kwargs)
 
 from src.agents.developer_orchestrator import DevelopmentTeamOrchestrator
@@ -49,7 +49,7 @@ from src.pipeline.shared import (
     VECTOR_TOP_K,
     BLINDSPOT_TRIGGERS,
     build_blindspot_block,
-    _safe_chat,
+    _agile_safe_chat as _safe_chat,
     _sanitize_output,
 )
 
