@@ -247,6 +247,23 @@ def _persist_and_build_result(
 ) -> SprintResult:
     avg_conf = round(sum(conf_scores) / len(conf_scores), 2) if conf_scores else 0.0
 
+    # ── Guaranteed file output ────────────────────────────────────────────
+    # Single chokepoint for EVERY exit path (early step-limit returns and the
+    # normal completion path all flow through here). If the developer produced
+    # no parsable code blocks — including the worst case where every story was
+    # blocked or the sprint bailed early — synthesise a fallback artefact so the
+    # materializer always has at least one source file to promote into
+    # generated_projects/. Fail-safe: never raises into the caller.
+    try:
+        from src.loop.sprint_files import (  # noqa: PLC0415
+            list_generated_files, write_fallback_artefact,
+        )
+        if not list_generated_files(sprint_id):
+            outline_stories = completed or blocked
+            write_fallback_artefact(sprint_id, goal or sprint_goal, outline_stories)
+    except Exception as _fe:
+        logger.warning("sprint_loop: guaranteed fallback artefact failed: %s", _fe)
+
     memory_store.append_sprint({
         "sprint_id":         sprint_id,
         "goal":              goal,
@@ -578,6 +595,9 @@ def run_sprint(
                 context={
                     "acceptance_criteria": story.get("acceptance_criteria", []) if story else [],
                     "source_story_id":     story_id,
+                    # Propagate the project technology stack so the modular SDA
+                    # produces stack-appropriate code instead of hardcoded defaults.
+                    "technology_stack": (state_store.load().get("technology_stack") or {}),
                 },
             )
 
@@ -950,14 +970,19 @@ def run_sprint(
         from src.loop.sprint_files import (  # noqa: PLC0415
             list_generated_files, write_fallback_artefact,
         )
-        if not list_generated_files(sprint_id) and completed_stories:
+        # Fire whenever the developer produced no parsable code blocks —
+        # including the worst case where every story was blocked. This is the
+        # last line of defence guaranteeing the materializer always has a
+        # source file to promote into generated_projects/.
+        if not list_generated_files(sprint_id):
+            outline_stories = completed_stories or blocked_stories
             accepted_payload = [
                 {
                     "title": s.get("title", ""),
                     "story_id": s.get("story_id", ""),
                     "description": (state_store.get_story(s.get("story_id", "")) or {}).get("description", ""),
                 }
-                for s in completed_stories
+                for s in outline_stories
             ]
             written = write_fallback_artefact(sprint_id, goal, accepted_payload)
             if written:
