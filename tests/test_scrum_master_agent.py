@@ -145,7 +145,7 @@ class TestSprintStatus:
     def test_status_with_empty_backlog(self, agent, tmp_store):
         _seed_state(tmp_store, _make_state(tasks=[]))
         result = agent.handle_query("Sprint durumu nedir?")
-        assert "görev içermiyor" in result or "henüz" in result
+        assert "does not contain any tasks" in result
 
     def test_status_counts_are_accurate(self, agent, tmp_store):
         state = _make_state(tasks=[
@@ -172,7 +172,7 @@ class TestAssignment:
         _seed_state(tmp_store, state)
 
         result = agent.handle_query("T-001 developer-default üzerine ata")
-        assert "Görev Atandı" in result
+        assert "Task Assigned" in result
         assert "T-001" in result
         assert "developer-default" in result
 
@@ -190,7 +190,7 @@ class TestAssignment:
     def test_assign_nonexistent_task(self, agent, tmp_store):
         _seed_state(tmp_store, _make_state(tasks=[_make_task("T-001")]))
         result = agent.handle_query("T-999 developer-default üzerine ata")
-        assert "bulunamadı" in result
+        assert "not found" in result.lower()
 
     def test_assign_unknown_developer_falls_to_default(self, agent, tmp_store):
         state = _make_state(tasks=[_make_task("T-001", status="todo")])
@@ -212,7 +212,7 @@ class TestBlockers:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("engellenmiş görevler neler?")
-        assert "engellenmiş görev bulunmuyor" in result.lower() or "sağlıklı" in result.lower()
+        assert "no blocked tasks" in result.lower() or "healthy" in result.lower()
 
     def test_blocked_tasks_listed(self, agent, tmp_store):
         state = _make_state(tasks=[
@@ -240,9 +240,9 @@ class TestStandup:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("günlük standup")
-        assert "Dün ne" in result or "tamamladın" in result
-        assert "Bugün ne" in result or "yapacaksın" in result
-        assert "engel" in result.lower()
+        assert "yesterday" in result.lower()
+        assert "today" in result.lower()
+        assert "blocker" in result.lower() or "blocked" in result.lower()
         assert "T-002" in result  # blocked task visible
 
     def test_standup_shows_blocked_warning(self, agent, tmp_store):
@@ -251,7 +251,7 @@ class TestStandup:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("standup")
-        assert "⚠" in result or "Engellenmiş" in result
+        assert "⚠" in result or "Blocked" in result
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -271,7 +271,7 @@ class TestRetrospective:
         assert "Keep" in result or "İyi Gidenler" in result
         assert "Improve" in result or "İyileştir" in result
         assert "Actions" in result or "Aksiyon" in result
-        assert "1 tamamlandı" in result
+        assert "1 done" in result
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -316,7 +316,7 @@ class TestDelegation:
         _seed_state(tmp_store, state)
         result = agent.handle_query("Görevleri kime dağıtmalıyım?")
         assert "dev-b" in result  # lower load dev should be recommended
-        assert "en düşük yük" in result or "kapasite" in result
+        assert "lowest load" in result or "capacity" in result
 
     def test_delegate_no_unassigned(self, agent, tmp_store):
         state = _make_state(tasks=[
@@ -324,13 +324,13 @@ class TestDelegation:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("delegasyon öner")
-        assert "atanmayı bekleyen görev yok" in result.lower()
+        assert "no task awaiting assignment" in result.lower()
 
     def test_delegate_no_team(self, agent, tmp_store):
         state = _make_state(tasks=[_make_task("T-001")], team=[])
         _seed_state(tmp_store, state)
         result = agent.handle_query("kim üstlensin?")
-        assert "bulunamadı" in result.lower()
+        assert "no registered developer" in result.lower()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -384,7 +384,7 @@ class TestUpdateTask:
         _seed_state(tmp_store, state)
 
         result = agent.handle_query("T-001 durumunu done olarak güncelle")
-        assert "güncellendi" in result.lower()
+        assert "updated" in result.lower()
         assert "done" in result
 
         saved = tmp_store.load()
@@ -398,12 +398,12 @@ class TestUpdateTask:
     def test_update_task_missing_status(self, agent, tmp_store):
         _seed_state(tmp_store, _make_state(tasks=[_make_task("T-001")]))
         result = agent.handle_query("T-001 güncelle")
-        assert "belirtilmedi" in result.lower() or "Geçerli durumlar" in result
+        assert "no new status" in result.lower() or "Valid statuses" in result
 
     def test_update_nonexistent_task(self, agent, tmp_store):
         _seed_state(tmp_store, _make_state(tasks=[_make_task("T-001")]))
         result = agent.handle_query("T-999 durumunu done olarak güncelle")
-        assert "bulunamadı" in result.lower()
+        assert "not found" in result.lower()
 
     @pytest.mark.parametrize("keyword, expected_status", [
         ("done", "done"),
@@ -435,7 +435,7 @@ class TestSetGoal:
         _seed_state(tmp_store, _make_state())
         # Use exact pattern "sprint hedef:" (no Turkish suffix "i") to match regex
         result = agent.handle_query("sprint hedef: Kimlik doğrulama tamamla")
-        assert "güncellendi" in result.lower()
+        assert "updated" in result.lower()
         assert "Kimlik doğrulama tamamla" in result
 
         saved = tmp_store.load()
@@ -444,7 +444,7 @@ class TestSetGoal:
     def test_set_goal_missing_text(self, agent, tmp_store):
         _seed_state(tmp_store, _make_state())
         result = agent.handle_query("sprint hedefi belirle")
-        assert "belirtilmedi" in result.lower()
+        assert "no sprint goal" in result.lower()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -460,7 +460,7 @@ class TestSprintAnalysis:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("en riskli konu nedir?")
-        assert "sağlıklı" in result.lower() or "risk yok" in result.lower()
+        assert "healthy" in result.lower() or "no critical risk" in result.lower()
 
     def test_blocked_high_priority_is_critical(self, agent, tmp_store):
         state = _make_state(tasks=[
@@ -469,7 +469,7 @@ class TestSprintAnalysis:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("riskli ne var?")
-        assert "KRİTİK" in result
+        assert "CRITICAL" in result
         assert "T-001" in result
 
     def test_unassigned_high_priority_detected(self, agent, tmp_store):
@@ -478,7 +478,7 @@ class TestSprintAnalysis:
         ])
         _seed_state(tmp_store, state)
         result = agent.handle_query("ne yapmalıyım?")
-        assert "KRİTİK" in result or "ATANMAMIş" in result.upper()
+        assert "CRITICAL" in result or "UNASSIGNED" in result.upper()
 
     def test_bus_factor_detected(self, agent, tmp_store):
         state = _make_state(
@@ -522,7 +522,7 @@ class TestSprintAnalysis:
     def test_empty_backlog_analysis(self, agent, tmp_store):
         _seed_state(tmp_store, _make_state(tasks=[]))
         result = agent.handle_query("en riskli konu?")
-        assert "görev içermiyor" in result.lower()
+        assert "does not contain any tasks" in result.lower()
 
     def test_multiple_risk_signals_sorted_by_severity(self, agent, tmp_store):
         state = _make_state(

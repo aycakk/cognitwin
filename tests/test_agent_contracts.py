@@ -35,6 +35,9 @@ from src.pipeline.student_runner import run_pipeline                           #
 _FAKE_CHAT_RETURN = MagicMock()
 _FAKE_CHAT_RETURN.message.content = "Bu bir test yanıtıdır."
 
+# _get_chat_fn() returns the callable; we return a lambda that gives _FAKE_CHAT_RETURN.
+_FAKE_CHAT_FN = MagicMock(return_value=_FAKE_CHAT_RETURN)
+
 # (context_str, is_empty=False) — non-empty memory so the pipeline reaches
 # draft synthesis instead of the early-exit blindspot path.
 _FAKE_RETRIEVE = ("Bağlam bilgisi mevcut.", False)
@@ -54,8 +57,8 @@ def _make_task(text: str = "Test sorgusu.") -> AgentTask:
 @patch("src.pipeline.student_runner.run_redo_loop", return_value=(_REDO_SUCCESS_DRAFT, False))
 @patch("src.pipeline.student_runner.build_ontology_context", return_value="")
 @patch("src.pipeline.student_runner.VECTOR_MEM")
-@patch("src.pipeline.student_runner.chat", return_value=_FAKE_CHAT_RETURN)
-def test_run_pipeline_returns_agent_response(mock_chat, mock_mem, mock_onto, mock_redo):
+@patch("src.pipeline.student_runner._get_chat_fn", return_value=_FAKE_CHAT_FN)
+def test_run_pipeline_returns_agent_response(mock_chat_fn, mock_mem, mock_onto, mock_redo):
     mock_mem.retrieve.return_value = _FAKE_RETRIEVE
     result = run_pipeline(_make_task())
     assert isinstance(result, AgentResponse), (
@@ -70,8 +73,8 @@ def test_run_pipeline_returns_agent_response(mock_chat, mock_mem, mock_onto, moc
 @patch("src.pipeline.student_runner.run_redo_loop", return_value=(_REDO_SUCCESS_DRAFT, False))
 @patch("src.pipeline.student_runner.build_ontology_context", return_value="")
 @patch("src.pipeline.student_runner.VECTOR_MEM")
-@patch("src.pipeline.student_runner.chat", return_value=_FAKE_CHAT_RETURN)
-def test_run_pipeline_draft_not_empty_on_success(mock_chat, mock_mem, mock_onto, mock_redo):
+@patch("src.pipeline.student_runner._get_chat_fn", return_value=_FAKE_CHAT_FN)
+def test_run_pipeline_draft_not_empty_on_success(mock_chat_fn, mock_mem, mock_onto, mock_redo):
     mock_mem.retrieve.return_value = _FAKE_RETRIEVE
     result = run_pipeline(_make_task("Ontoloji nedir?"))
     assert result.draft, "draft must not be empty on a successful run"
@@ -84,8 +87,8 @@ def test_run_pipeline_draft_not_empty_on_success(mock_chat, mock_mem, mock_onto,
 @patch("src.pipeline.student_runner.run_redo_loop", return_value=(_REDO_SUCCESS_DRAFT, False))
 @patch("src.pipeline.student_runner.build_ontology_context", return_value="")
 @patch("src.pipeline.student_runner.VECTOR_MEM")
-@patch("src.pipeline.student_runner.chat", return_value=_FAKE_CHAT_RETURN)
-def test_run_pipeline_status_completed_on_success(mock_chat, mock_mem, mock_onto, mock_redo):
+@patch("src.pipeline.student_runner._get_chat_fn", return_value=_FAKE_CHAT_FN)
+def test_run_pipeline_status_completed_on_success(mock_chat_fn, mock_mem, mock_onto, mock_redo):
     mock_mem.retrieve.return_value = _FAKE_RETRIEVE
     result = run_pipeline(_make_task("Sprint nedir?"))
     assert result.status == TaskStatus.COMPLETED, (
@@ -101,8 +104,8 @@ def test_run_pipeline_status_completed_on_success(mock_chat, mock_mem, mock_onto
        return_value=(_REDO_LIMIT_DRAFT, True))   # limit_hit=True
 @patch("src.pipeline.student_runner.build_ontology_context", return_value="")
 @patch("src.pipeline.student_runner.VECTOR_MEM")
-@patch("src.pipeline.student_runner.chat", return_value=_FAKE_CHAT_RETURN)
-def test_run_pipeline_status_failed_on_redo_limit(mock_chat, mock_mem, mock_onto, mock_redo):
+@patch("src.pipeline.student_runner._get_chat_fn", return_value=_FAKE_CHAT_FN)
+def test_run_pipeline_status_failed_on_redo_limit(mock_chat_fn, mock_mem, mock_onto, mock_redo):
     mock_mem.retrieve.return_value = _FAKE_RETRIEVE
     result = run_pipeline(_make_task("Başarısız senaryo."))
     assert result.status == TaskStatus.FAILED, (
@@ -120,8 +123,8 @@ def test_run_pipeline_status_failed_on_redo_limit(mock_chat, mock_mem, mock_onto
 @patch("src.pipeline.student_runner.run_redo_loop", return_value=(_REDO_SUCCESS_DRAFT, False))
 @patch("src.pipeline.student_runner.build_ontology_context", return_value="")
 @patch("src.pipeline.student_runner.VECTOR_MEM")
-@patch("src.pipeline.student_runner.chat", return_value=_FAKE_CHAT_RETURN)
-def test_run_pipeline_echoes_task_id(mock_chat, mock_mem, mock_onto, mock_redo):
+@patch("src.pipeline.student_runner._get_chat_fn", return_value=_FAKE_CHAT_FN)
+def test_run_pipeline_echoes_task_id(mock_chat_fn, mock_mem, mock_onto, mock_redo):
     mock_mem.retrieve.return_value = _FAKE_RETRIEVE
     task = _make_task()
     result = run_pipeline(task)

@@ -213,7 +213,9 @@ class DevelopmentTeamOrchestrator:
         ontology_constraints: list[str] | None = None,
         **runtime: Any,
     ) -> str:
-        del ontology_constraints
+        # ontology_constraints were previously discarded with `del`.
+        # Now they are appended to memory_context so the LLM generation
+        # is informed by the ontology vocabulary retrieved pre-call.
         context = context or {}
 
         language = str(context.get("language") or "en")
@@ -226,6 +228,17 @@ class DevelopmentTeamOrchestrator:
         # It is injected by developer_runner from _build_codebase_context() and
         # SprintStateStore.read_context_block().
         memory_context = str(runtime.get("memory_context") or "").strip()
+
+        # Append ontology constraints to memory_context so the LLM sees them.
+        # Constraints come from retrieve_ontology_constraints() which now queries
+        # software_architect.ttl via rdflib/SPARQL (when architect is active) or
+        # developer_ontology.ttl via regex (legacy path fallback).
+        if ontology_constraints:
+            onto_block = "\n\nONTOLOJİ KISITLARI:\n" + "\n".join(
+                f"- {c}" for c in ontology_constraints
+            )
+            memory_context = (memory_context + onto_block).strip()
+
         if not memory_context:
             memory_context = MEMORY_NOT_FOUND_TEXT
 

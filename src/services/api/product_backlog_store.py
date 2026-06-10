@@ -47,8 +47,22 @@ def _empty_backlog(project_id: str) -> dict:
     return {
         "project_id": project_id,
         "updated_at": _now(),
+        "approved":   False,
         "items":      [],
     }
+
+
+def approve(project_id: str) -> None:
+    """Mark the backlog as Discovery-approved. Required before sprint start."""
+    with _lock:
+        data = _load(project_id)
+        data["approved"] = True
+        _save(project_id, data)
+
+
+def is_approved(project_id: str) -> bool:
+    """Return True if the backlog has been approved via Approve Discovery."""
+    return bool(_load(project_id).get("approved", False))
 
 
 def _load(project_id: str) -> dict:

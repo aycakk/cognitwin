@@ -1,9 +1,9 @@
 # ============================================================================
-# CogniTwin — Unified Docker Compose Stack
+# CogniTwin — Docker Compose Stack
 # ============================================================================
 #
-# Default (portable):  docker compose up -d --build
-# Development:         docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Default:      docker compose up -d --build
+# Development:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 #
 
 services:
@@ -14,63 +14,47 @@ services:
     container_name: cognitwin-api
     restart: unless-stopped
     ports:
-      # Host port 8011 falls in the Windows Hyper-V/WinNAT reserved range
-      # (7962–8061) and cannot be bound on this machine.
-      # The container still listens on 8011 internally — LibreChat connects
-      # via Docker networking (http://cognitwin-api:8011/v1/) and is unaffected.
-      # Use http://localhost:8600 for direct host-side access to the API.
       - "8600:8011"
     env_file:
       - path: .env
-        required: false   # .env yoksa sessizce geç (CI/CD ortamları için)
+        required: false
     environment:
       OLLAMA_HOST: "http://ollama:11434"
-      # Centralised model selection. Override by exporting OLLAMA_MODEL=...
-      # before `docker compose up` (e.g. OLLAMA_MODEL=llama3.2:1b for the
-      # smaller/faster model). Read by src/core/llm_config.DEFAULT_MODEL.
       OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2}"
-      # LLM provider experiment layer — .env'den gelir, yoksa ollama default
       LLM_PROVIDER: "${LLM_PROVIDER:-ollama}"
       LLM_MODEL: "${LLM_MODEL:-}"
-      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      AGILE_LLM_PROVIDER: "${AGILE_LLM_PROVIDER:-}"
+      AGILE_LLM_MODEL: "${AGILE_LLM_MODEL:-}"
+      # ANTHROPIC_API_KEY / OPENAI_API_KEY are intentionally NOT redeclared here.
+      # They are injected literally from the .env file via env_file above.
+      # Redeclaring them as "${VAR:-}" shadows the .env value with an empty
+      # shell-interpolated default, which silently broke Anthropic auth.
       STUDENT_RESPONSE_LANGUAGE: "${STUDENT_RESPONSE_LANGUAGE:-tr}"
+      USE_MODULAR_AGENTS: "${USE_MODULAR_AGENTS:-1}"
       COGNITWIN_STUDENT_KEY: "${COGNITWIN_STUDENT_KEY:-cognitwin-student}"
       COGNITWIN_AGILE_KEY: "${COGNITWIN_AGILE_KEY:-cognitwin-agile}"
       COGNITWIN_ADMIN_KEY: "${COGNITWIN_ADMIN_KEY:-cognitwin-admin}"
-      # Force Python stdout/stderr unbuffered so print() appears immediately
-      # in `docker logs`. Without this, output is OS-buffered and invisible.
       PYTHONUNBUFFERED: "1"
-      # Suppress ChromaDB telemetry at the OS level (set before Python starts)
-      # so the posthog capture() signature mismatch warning never fires.
       ANONYMIZED_TELEMETRY: "false"
       CHROMA_TELEMETRY: "false"
-      # n8n automation integration
-      # Set N8N_ENABLED=false to disable all webhook dispatch globally.
       N8N_ENABLED: "${N8N_ENABLED:-true}"
-      # Per-action webhook URL for candidate intake (n8n Docker-internal address).
       N8N_CANDIDATE_INTAKE_WEBHOOK: "${N8N_CANDIDATE_INTAKE_WEBHOOK:-http://n8n:5678/webhook/candidate-intake}"
-      # ── HR Database backend ────────────────────────────────────────────────
-      # HR_DB_BACKEND=sqlite  → use SQLite (data/cognitwin_hr.db)
-      # HR_DB_BACKEND=json    → keep existing JSON file store (default)
       HR_DB_BACKEND: "${HR_DB_BACKEND:-json}"
       HR_DB_URL: "${HR_DB_URL:-sqlite:///data/cognitwin_hr.db}"
-      # ── HR Authentication ──────────────────────────────────────────────────
-      # HR_AUTH_ENABLED=true activates JWT-based multi-recruiter login.
-      # HR_AUTH_ENABLED=false (default) keeps the existing demo-recruiter mode.
       HR_AUTH_ENABLED: "${HR_AUTH_ENABLED:-false}"
-      # JWT signing secret — CHANGE THIS in production!
       HR_JWT_SECRET: "${HR_JWT_SECRET:-cognitwin-hr-dev-secret-CHANGE-IN-PROD}"
-      # JWT token lifetime in hours (default 24 h)
       HR_JWT_EXPIRE_HOURS: "${HR_JWT_EXPIRE_HOURS:-24}"
     volumes:
       - cognitwin_chromadb:/app/static/chromadb
       - cognitwin_logs:/app/logs
       - cognitwin_data:/app/data
+      - cognitwin_runtime:/app/runtime
+      - cognitwin_generated_projects:/app/generated_projects
     depends_on:
-      ollama-bootstrap:
-        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8011/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8011/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -83,10 +67,6 @@ services:
     image: ollama/ollama:latest
     container_name: cognitwin-ollama
     restart: unless-stopped
-    # Docker's embedded resolver (127.0.0.11) sometimes fails to resolve
-    # Cloudflare R2 hostnames during `ollama pull` (the model registry
-    # redirects to per-blob *.r2.cloudflarestorage.com URLs). Falling back
-    # to public resolvers makes large model pulls reliable.
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -108,24 +88,19 @@ services:
     image: ollama/ollama:latest
     container_name: cognitwin-ollama-bootstrap
     restart: "no"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     environment:
       OLLAMA_HOST: "http://ollama:11434"
-    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.2}"]
+    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.2} || echo 'WARNING: model pull failed — API will start without pre-pulled model'"]
     depends_on:
       ollama:
         condition: service_healthy
     networks:
       - cognitwin-net
 
-  # ── CogniTwin Portal — Workspace seçim sayfası (port 8080) ─────────────
-  #
-  # Kullanıcıların ilk açtığı giriş noktası.
-  # İki seçenek sunar:
-  #   Öğrenci          → http://<host>:3900  (librechat-student)
-  #   Proje / Agile    → http://<host>:3901  (librechat-agile)
-  #
-  # nginx:alpine üzerinde tek bir index.html — bağımlılık yok, anında başlar.
-  # Hedef URL'ler JavaScript ile hostname'den türetilir; ekstra yapılandırma gerekmez.
+  # ── CogniTwin Portal (port 8080) ─────────────────────────────────────────
   portal:
     image: nginx:alpine
     container_name: cognitwin-portal
@@ -133,9 +108,6 @@ services:
     ports:
       - "${PORTAL_PORT:-8080}:80"
     volumes:
-      # Mount the whole portal directory so newly-added pages
-      # (student_agent.html, lumi_legacy.html, future ones) are picked up
-      # without editing this file each time.
       - ./infra/portal:/usr/share/nginx/html:ro
       - ./infra/portal/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     healthcheck:
@@ -144,243 +116,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
-    networks:
-      - cognitwin-net
-
-  # ── LibreChat — Student UI (port 3900) ──────────────────────────────────
-  #
-  # Visible to academic / student users only.
-  # Mounts librechat.student.yaml → only "CogniTwin Student" endpoint appears
-  # in the model picker.  Agile agents are absent from the UI entirely.
-  # Backend RBAC (cognitwin-api) provides a second enforcement layer.
-  librechat:
-    image: ghcr.io/danny-avila/librechat:latest
-    container_name: librechat-student
-    restart: unless-stopped
-    ports:
-      - "${LIBRECHAT_PORT:-3900}:3900"
-    environment:
-      HOST: "0.0.0.0"
-      PORT: "3900"
-      DOMAIN_CLIENT: "${DOMAIN_CLIENT:-http://localhost:3900}"
-      DOMAIN_SERVER: "${DOMAIN_SERVER:-http://localhost:3900}"
-      MONGO_URI: "${MONGO_URI:-mongodb://mongodb:27017/LibreChat}"
-      MEILI_HOST: "http://meilisearch:7700"
-      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:-change-me}"
-      DEBUG_LOGGING: "${DEBUG_LOGGING:-true}"
-      DEBUG_CONSOLE: "${DEBUG_CONSOLE:-false}"
-      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
-      NO_INDEX: "${NO_INDEX:-true}"
-      TRUST_PROXY: "${TRUST_PROXY:-1}"
-      JWT_SECRET: "${JWT_SECRET:-change-this-jwt-secret}"
-      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-change-this-jwt-refresh-secret}"
-      # COGNITWIN_STUDENT_KEY container'a eksplisit geçiriliyor;
-      # librechat.student.yaml içindeki ${COGNITWIN_STUDENT_KEY:-cognitwin-student}
-      # bu değişkeni okur.  Default "cognitwin-student" yerel geliştirme için yeterli.
-      COGNITWIN_STUDENT_KEY: "${COGNITWIN_STUDENT_KEY:-cognitwin-student}"
-      # Sadece custom endpoint'i etkinleştir — LibreChat v0.8.x'in ResumableAgentController
-      # (Agents feature) otomatik başlatmasını engeller.  Bu olmazsa LibreChat "CogniTwin Student"
-      # key'ini OpenAI key olarak kabul etmeye çalışır ve her mesajda
-      # "agent_id is required in request body" hatası döner.
-      ENDPOINTS: "custom"
-    volumes:
-      - ./infra/librechat/librechat.student.yaml:/app/librechat.yaml:ro
-      - librechat_images:/app/client/public/images
-      - librechat_logs:/app/api/logs
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      meilisearch:
-        condition: service_healthy
-      cognitwin-api:
-        condition: service_healthy
-    healthcheck:
-      # LibreChat does not expose /health.
-      # Use 127.0.0.1 explicitly — inside this container wget resolves
-      # "localhost" → ::1 (IPv6) but Node.js only binds on 0.0.0.0 (IPv4),
-      # so the IPv6 attempt always gets "Connection refused".
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3900/"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - cognitwin-net
-
-  # ── LibreChat — Agile UI (port 3901) ─────────────────────────────────────
-  #
-  # Visible to project-track / agile users only.
-  # Mounts librechat.agile.yaml → only agile agents (Composer, PO, SM, Dev)
-  # appear in the model picker.  Student models are absent from the UI entirely.
-  # Uses a separate MongoDB database (LibreChat_Agile) so student and agile
-  # user accounts, conversations, and settings are fully isolated.
-  #
-  # Direct students to http://<host>:3900
-  # Direct project users to http://<host>:3901
-  librechat-agile:
-    image: ghcr.io/danny-avila/librechat:latest
-    container_name: librechat-agile
-    restart: unless-stopped
-    ports:
-      - "${AGILE_PORT:-3901}:3901"
-    environment:
-      HOST: "0.0.0.0"
-      PORT: "3901"
-      DOMAIN_CLIENT: "${AGILE_DOMAIN_CLIENT:-http://localhost:3901}"
-      DOMAIN_SERVER: "${AGILE_DOMAIN_SERVER:-http://localhost:3901}"
-      MONGO_URI: "${AGILE_MONGO_URI:-mongodb://mongodb:27017/LibreChat_Agile}"
-      MEILI_HOST: "http://meilisearch:7700"
-      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:-change-me}"
-      DEBUG_LOGGING: "${DEBUG_LOGGING:-true}"
-      DEBUG_CONSOLE: "${DEBUG_CONSOLE:-false}"
-      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
-      NO_INDEX: "${NO_INDEX:-true}"
-      TRUST_PROXY: "${TRUST_PROXY:-1}"
-      JWT_SECRET: "${JWT_SECRET:-change-this-jwt-secret}"
-      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-change-this-jwt-refresh-secret}"
-      # COGNITWIN_AGILE_KEY container'a eksplisit geçiriliyor;
-      # librechat.agile.yaml içindeki ${COGNITWIN_AGILE_KEY:-cognitwin-agile}
-      # bu değişkeni okur.  Default "cognitwin-agile" yerel geliştirme için yeterli.
-      COGNITWIN_AGILE_KEY: "${COGNITWIN_AGILE_KEY:-cognitwin-agile}"
-      # Sadece custom endpoint'i etkinleştir — LibreChat v0.8.x'in ResumableAgentController
-      # (Agents feature) otomatik başlatmasını engeller.  Bu olmazsa LibreChat "CogniTwin Agile"
-      # key'ini OpenAI key olarak kabul etmeye çalışır ve her mesajda
-      # "agent_id is required in request body" hatası döner.
-      ENDPOINTS: "custom"
-    volumes:
-      - ./infra/librechat/librechat.agile.yaml:/app/librechat.yaml:ro
-      - librechat_agile_images:/app/client/public/images
-      - librechat_agile_logs:/app/api/logs
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      meilisearch:
-        condition: service_healthy
-      cognitwin-api:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3901/"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - cognitwin-net
-
-  # ── LibreChat — HR UI (port 3902) ────────────────────────────────────────
-  #
-  # Visible to HR recruiter users only.
-  # Mounts librechat.hr.yaml → only "cognitwin-hr" endpoint appears in the
-  # model picker. Student and agile agents are absent from the UI entirely.
-  # Uses a separate MongoDB database (LibreChat_HR) so HR, student, and agile
-  # user accounts, conversations, and settings are fully isolated.
-  #
-  # Direct recruiters to http://<host>:3902
-  librechat-hr:
-    image: ghcr.io/danny-avila/librechat:latest
-    container_name: librechat-hr
-    restart: unless-stopped
-    ports:
-      - "${HR_PORT:-3902}:3902"
-    environment:
-      HOST: "0.0.0.0"
-      PORT: "3902"
-      DOMAIN_CLIENT: "${HR_DOMAIN_CLIENT:-http://localhost:3902}"
-      DOMAIN_SERVER: "${HR_DOMAIN_SERVER:-http://localhost:3902}"
-      MONGO_URI: "${HR_MONGO_URI:-mongodb://mongodb:27017/LibreChat_HR}"
-      MEILI_HOST: "http://meilisearch:7700"
-      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:-change-me}"
-      DEBUG_LOGGING: "${DEBUG_LOGGING:-true}"
-      DEBUG_CONSOLE: "${DEBUG_CONSOLE:-false}"
-      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
-      NO_INDEX: "${NO_INDEX:-true}"
-      TRUST_PROXY: "${TRUST_PROXY:-1}"
-      JWT_SECRET: "${JWT_SECRET:-change-this-jwt-secret}"
-      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-change-this-jwt-refresh-secret}"
-      COGNITWIN_HR_KEY: "${COGNITWIN_HR_KEY:-cognitwin-hr}"
-      # Only the custom endpoint is enabled — prevents LibreChat from treating
-      # COGNITWIN_HR_KEY as an OpenAI key and failing with "agent_id required".
-      ENDPOINTS: "custom"
-    volumes:
-      - ./infra/librechat/librechat.hr.yaml:/app/librechat.yaml:ro
-      - librechat_hr_images:/app/client/public/images
-      - librechat_hr_logs:/app/api/logs
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      meilisearch:
-        condition: service_healthy
-      cognitwin-api:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3902/"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - cognitwin-net
-
-  # ── n8n Workflow Automation ──────────────────────────────────────────────
-  #
-  # Receives webhooks from cognitwin-api on cognitwin-net (http://n8n:5678).
-  # UI accessible at http://localhost:5678 for building/editing workflows.
-  # Persistent data stored in n8n_data volume (workflows, credentials, logs).
-  n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
-    container_name: cognitwin-n8n
-    restart: unless-stopped
-    ports:
-      - "5678:5678"
-    environment:
-      N8N_HOST: "0.0.0.0"
-      N8N_PORT: "5678"
-      WEBHOOK_URL: "${N8N_WEBHOOK_URL:-http://localhost:5678/}"
-      N8N_DIAGNOSTICS_ENABLED: "false"
-      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
-    volumes:
-      - n8n_data:/home/node/.n8n
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-    networks:
-      - cognitwin-net
-
-  # ── MongoDB ──────────────────────────────────────────────────────────────
-  mongodb:
-    image: mongo:7
-    container_name: librechat-mongodb
-    restart: unless-stopped
-    volumes:
-      - librechat_mongodb:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    networks:
-      - cognitwin-net
-
-  # ── Meilisearch ──────────────────────────────────────────────────────────
-  meilisearch:
-    image: getmeili/meilisearch:v1.12
-    container_name: librechat-meilisearch
-    restart: unless-stopped
-    environment:
-      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:-change-me}"
-      MEILI_NO_ANALYTICS: "true"
-    volumes:
-      - librechat_meilisearch:/meili_data
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:7700/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
     networks:
       - cognitwin-net
 
@@ -393,12 +128,6 @@ volumes:
   cognitwin_chromadb:
   cognitwin_logs:
   cognitwin_data:
-  librechat_mongodb:
-  librechat_meilisearch:
-  librechat_images:
-  librechat_logs:
-  librechat_agile_images:
-  librechat_agile_logs:
-  librechat_hr_images:
-  librechat_hr_logs:
+  cognitwin_runtime:
+  cognitwin_generated_projects:
   n8n_data:

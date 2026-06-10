@@ -16,8 +16,9 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-_RUNTIME_BASE = _PROJECT_ROOT / "runtime" / "sprint_runs"
+_PROJECT_ROOT  = Path(__file__).resolve().parents[2]
+_RUNTIME_BASE  = _PROJECT_ROOT / "runtime" / "sprint_runs"
+_PROJECTS_BASE = _PROJECT_ROOT / "generated_projects"
 
 # Map common language tags → default filenames when no explicit name is given
 _LANG_TO_FILENAME: dict[str, str] = {
@@ -60,12 +61,34 @@ def extract_code_blocks(text: str) -> list[dict]:
         if not content.strip():
             continue
 
-        # Determine filename and language
-        if "." in hint and "/" not in hint and not hint.startswith("#"):
-            # Treat as explicit filename
+        # Determine filename and language.
+        # Supported fence hint formats (most specific first):
+        #   ```python:models.py   → lang="python", filename="models.py"  (lang:filename)
+        #   ```models.py          → lang="py",     filename="models.py"  (filename only)
+        #   ```python             → lang="python", filename="main.py"    (lang only → default)
+        if ":" in hint:
+            # lang:filename format — split on first colon
+            lang_part, _, name_part = hint.partition(":")
+            lang_part = lang_part.strip().lower()
+            name_part = name_part.strip()
+            if name_part and "." in name_part and "/" not in name_part:
+                # Valid lang:filename.ext — use both parts
+                lang     = lang_part
+                filename = name_part
+            elif lang_part and not name_part:
+                # Colon at end with no filename — treat as lang-only
+                lang     = lang_part
+                filename = _LANG_TO_FILENAME.get(lang, f"output.{lang or 'txt'}")
+            else:
+                # Fallback: treat whole hint as lang
+                lang     = hint.lower()
+                filename = _LANG_TO_FILENAME.get(lang, f"output.{lang or 'txt'}")
+        elif "." in hint and "/" not in hint and not hint.startswith("#"):
+            # Plain filename with extension (no language prefix)
             filename = hint
             lang     = hint.rsplit(".", 1)[-1].lower()
         else:
+            # Language name only → look up default filename
             lang     = hint.lower()
             filename = _LANG_TO_FILENAME.get(lang, f"output.{lang or 'txt'}")
 
@@ -331,3 +354,247 @@ def get_preview_content(sprint_id: str) -> Optional[str]:
   <pre>{primary["content"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</pre>
 </body>
 </html>"""
+
+
+# =============================================================================
+#  Persistent Project Workspace
+#
+#  Directory layout (human-readable project name as folder):
+#
+#    generated_projects/
+#    └── task_manager/              ← slugified project title, NOT the internal ID
+#        ├── project.json           ← metadata: title, project_id, goal, sprints, files
+#        ├── workspace/             ← accumulated live files (each sprint adds/overwrites)
+#        │   ├── main.py
+#        │   ├── models.py
+#        │   └── README.md
+#        ├── sprints/               ← per-sprint changelogs
+#        │   ├── sprint-001-summary.md
+#        │   └── sprint-002-summary.md
+#        └── ontology_trace/        ← which ontology concepts shaped each sprint
+#            ├── sprint_001.json
+#            └── sprint_002.json
+# =============================================================================
+
+def _slugify(title: str) -> str:
+    """Convert a project title to a safe directory name.
+
+    'Task Manager App'  → 'task_manager_app'
+    'E-Commerce Demo!'  → 'e_commerce_demo'
+    'notes a webapp'    → 'notes_a_webapp'
+    """
+    import unicodedata as _ud
+    # Normalise unicode → ASCII, lowercase, replace non-alnum with _
+    text = _ud.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    text = re.sub(r"[^a-zA-Z0-9]+", "_", text.lower()).strip("_")
+    return text or "project"
+
+
+def _resolve_project_dir(project_id: str, title: str) -> Path:
+    """Return the project directory under generated_projects/.
+
+    Naming priority:
+      1. If a directory named after the slug already exists → use it.
+      2. Otherwise create a new slug-named directory.
+    The internal project_id is stored inside project.json, not in the path.
+    """
+    slug     = _slugify(title) if title else project_id
+    proj_dir = _PROJECTS_BASE / slug
+
+    # If a different folder already claims this project_id, find it
+    if not proj_dir.exists():
+        for existing in _PROJECTS_BASE.iterdir():
+            if not existing.is_dir():
+                continue
+            pj = existing / "project.json"
+            if pj.exists():
+                try:
+                    import json as _j
+                    meta = _j.loads(pj.read_text(encoding="utf-8"))
+                    if meta.get("project_id") == project_id:
+                        return existing          # found the existing folder
+                except Exception:
+                    pass
+
+    return proj_dir
+
+
+def persist_to_workspace(
+    project_id: str,
+    sprint_id:  str,
+    written_files: list[str],
+    project_meta:  dict | None = None,
+    ontology_events: list[dict] | None = None,
+) -> dict:
+    """Copy sprint generated_files/ into the persistent workspace/ of the project.
+
+    The workspace folder is named after the project title (human-readable slug),
+    not the internal project_id.
+
+    Parameters
+    ----------
+    project_id      : internal CogniTwin project ID ("proj-20260605-adcb9b")
+    sprint_id       : sprint that produced the files
+    written_files   : list of filenames from write_developer_files()
+    project_meta    : dict with title, project_goal, tech_stack, owner_user_name
+    ontology_events : list of event dicts whose type=="ontology" — written to
+                      ontology_trace/sprint_NNN.json
+
+    Returns {"workspace_dir", "project_dir", "copied", "project_json_updated"}
+    """
+    import json     as _json
+    import shutil   as _shutil
+    import datetime as _dt
+
+    if not project_id or ".." in project_id:
+        logger.warning("persist_to_workspace: invalid project_id: %r", project_id)
+        return {"workspace_dir": None, "project_dir": None,
+                "copied": [], "project_json_updated": False}
+
+    if not written_files:
+        return {"workspace_dir": None, "project_dir": None,
+                "copied": [], "project_json_updated": False}
+
+    title    = (project_meta or {}).get("title", "") or project_id
+    proj_dir = _resolve_project_dir(project_id, title)
+    ws_dir   = proj_dir / "workspace"
+    sp_dir   = proj_dir / "sprints"
+    ot_dir   = proj_dir / "ontology_trace"
+    src_dir  = _RUNTIME_BASE / sprint_id / "generated_files"
+
+    for d in (ws_dir, sp_dir, ot_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    # ── 1. Copy files into workspace/ ────────────────────────────────────────
+    copied: list[str] = []
+    for fname in written_files:
+        src = src_dir / fname
+        dst = ws_dir  / fname
+        if src.exists():
+            action = "modified" if dst.exists() else "created"
+            try:
+                _shutil.copy2(str(src), str(dst))
+                copied.append(fname)
+                logger.info(
+                    "persist_to_workspace: %s [%s] → %s/workspace/ (project=%s slug=%s)",
+                    fname, action, proj_dir.name, project_id, proj_dir.name,
+                )
+            except OSError as exc:
+                logger.error("persist_to_workspace: copy failed %s: %s", fname, exc)
+
+    # ── 2. Sprint summary (sprints/sprint-NNN-summary.md) ────────────────────
+    sprint_number = len(list(sp_dir.glob("sprint-*-summary.md"))) + 1
+    summary_path  = sp_dir / f"sprint-{sprint_number:03d}-summary.md"
+    now_str       = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    lines = [
+        f"# Sprint {sprint_number}",
+        f"",
+        f"**Sprint ID:** `{sprint_id}`",
+        f"**Date:** {now_str}",
+        f"**Files written:** {len(copied)}",
+        f"",
+        "## Changes",
+        "",
+    ]
+    for fname in copied:
+        action = "modified" if (ws_dir / fname).exists() else "created"
+        lines.append(f"- `{fname}` — {action}")
+    summary_path.write_text("\n".join(lines), encoding="utf-8")
+
+    # ── 3. Ontology trace (ontology_trace/sprint_NNN.json) ───────────────────
+    onto_events = [e for e in (ontology_events or []) if e.get("type") == "ontology"]
+    onto_path   = ot_dir / f"sprint_{sprint_number:03d}.json"
+    onto_record = {
+        "sprint_id":     sprint_id,
+        "sprint_number": sprint_number,
+        "date":          _dt.datetime.now().isoformat(timespec="seconds"),
+        "ontology_calls": [
+            {
+                "agent":   e.get("agent", "system"),
+                "message": e.get("message", "").replace("[ONTO] ", ""),
+            }
+            for e in onto_events
+        ],
+    }
+    try:
+        onto_path.write_text(
+            _json.dumps(onto_record, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        logger.error("persist_to_workspace: ontology_trace write failed: %s", exc)
+
+    # ── 4. Update / create project.json ──────────────────────────────────────
+    json_path    = proj_dir / "project.json"
+    json_updated = False
+    try:
+        meta = _json.loads(json_path.read_text(encoding="utf-8")) \
+               if json_path.exists() else {}
+
+        meta.setdefault("project_id",   project_id)
+        meta.setdefault("title",        title)
+        meta.setdefault("project_goal", (project_meta or {}).get("project_goal", ""))
+        meta.setdefault("tech_stack",   (project_meta or {}).get("tech_stack", "Python 3.11"))
+        meta.setdefault("owner",        (project_meta or {}).get("owner_user_name", ""))
+        meta.setdefault("sprints",      [])
+        meta.setdefault("files",        [])
+        meta.setdefault("created_at",   _dt.datetime.now().isoformat(timespec="seconds"))
+
+        if sprint_id not in meta["sprints"]:
+            meta["sprints"].append(sprint_id)
+        meta["sprint_count"]  = len(meta["sprints"])
+        meta["last_sprint_id"] = sprint_id
+        meta["files"]         = sorted(set(meta["files"]) | set(copied))
+        meta["updated_at"]    = _dt.datetime.now().isoformat(timespec="seconds")
+
+        json_path.write_text(
+            _json.dumps(meta, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        json_updated = True
+    except Exception as exc:
+        logger.error("persist_to_workspace: project.json update failed: %s", exc)
+
+    return {
+        "workspace_dir":        str(ws_dir),
+        "project_dir":          str(proj_dir),
+        "copied":               copied,
+        "project_json_updated": json_updated,
+    }
+
+
+def build_workspace_context(project_id: str, title: str = "", max_chars: int = 4000) -> str:
+    """Read the project workspace and return a CODEBASE CONTEXT block for the LLM.
+
+    Phase 2: injected into developer prompts so Sprint N sees Sprint 1..N-1 files.
+    Returns "" when workspace doesn't exist (first sprint — Phase 1 behaviour, no change).
+    """
+    proj_dir  = _resolve_project_dir(project_id, title)
+    workspace = proj_dir / "workspace"
+
+    if not workspace.exists():
+        return ""
+
+    files = sorted(f for f in workspace.iterdir() if f.is_file())
+    if not files:
+        return ""
+
+    lines: list[str] = [f"=== WORKSPACE CODEBASE CONTEXT ({proj_dir.name}) ==="]
+    total = 0
+
+    for f in files:
+        try:
+            content = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        snippet = content[:600]
+        entry   = f"\n--- {f.name} ---\n{snippet}" + ("\n...(truncated)" if len(content) > 600 else "")
+        if total + len(entry) > max_chars:
+            remaining = len(files) - files.index(f)
+            lines.append(f"\n({remaining} more file(s) omitted — context limit)")
+            break
+        lines.append(entry)
+        total += len(entry)
+
+    lines.append("\n=== END WORKSPACE CODEBASE CONTEXT ===")
+    return "\n".join(lines)

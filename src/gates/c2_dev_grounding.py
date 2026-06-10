@@ -41,7 +41,8 @@ _STOP_WORDS = frozenset({
 })
 
 _MIN_WORD_LEN = 5
-_MIN_OVERLAP = 3
+_MIN_OVERLAP = 3          # standard: context has ≥ 15 content words
+_MIN_OVERLAP_SPARSE = 2   # new-project context has very few words; lower threshold
 
 
 def _extract_content_words(text: str) -> set[str]:
@@ -85,6 +86,16 @@ def check_dev_grounding(
     draft_words = _extract_content_words(draft)
     overlap = context_words & draft_words
 
-    if len(overlap) >= _MIN_OVERLAP:
+    # Use a lower threshold when the context is sparse (< 15 content words).
+    # This happens for new-project sprints where the sprint state only contains
+    # the sprint goal + task assignment — not a real codebase.  Requiring 3
+    # overlapping terms is too strict when the context itself has < 15 words.
+    min_overlap = (
+        _MIN_OVERLAP_SPARSE
+        if len(context_words) < 15
+        else _MIN_OVERLAP
+    )
+
+    if len(overlap) >= min_overlap:
         return True, "overlap_pass", len(overlap)
     return False, "overlap_fail", len(overlap)

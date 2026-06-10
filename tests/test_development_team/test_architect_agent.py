@@ -81,19 +81,19 @@ Alternatives: Server-side sessions (require shared session store)
 """
 
 
-def _fake_design_chat(model, messages):
+def _fake_design_chat(model, messages, **kwargs):
     return {"message": {"content": _STUB_DESIGN_RESPONSE}}
 
 
-def _fake_generic_chat(model, messages):
+def _fake_generic_chat(model, messages, **kwargs):
     return {"message": {"content": "Generic LLM response."}}
 
 
-def _fake_empty_chat(model, messages):
+def _fake_empty_chat(model, messages, **kwargs):
     return {"message": {"content": ""}}
 
 
-def _fake_error_chat(model, messages):
+def _fake_error_chat(model, messages, **kwargs):
     raise ConnectionError("LLM unavailable")
 
 
@@ -129,7 +129,7 @@ def _make_ba(
     )
 
 
-def _make_task(metadata: dict | None = None) -> AgentTask:
+def _make_task(metadata: "dict | None" = None) -> AgentTask:
     return AgentTask(
         role         = AgentRole.DEVELOPMENT_TEAM,
         masked_input = "build user login feature",
@@ -270,35 +270,26 @@ class TestOntologyConstraints:
         constraints = arch_no_llm._load_ontology_constraints("other", [])
         assert not any("File gate warning" in c for c in constraints)
 
-    def test_missing_ontology_file_adds_fallback(self, arch_no_llm):
-        arch = ArchitectAgent(
-            chat_fn=None,
-            ontology_path="/nonexistent/path/ontology.ttl",
-        )
-        constraints = arch._load_ontology_constraints("other")
-        assert any("not found" in c.lower() for c in constraints)
+    def test_ontology_constraints_returns_nonempty_list(self, arch_no_llm):
+        """_load_ontology_constraints must return at least one non-empty string."""
+        constraints = arch_no_llm._load_ontology_constraints("other")
+        assert isinstance(constraints, list)
+        assert len(constraints) >= 1
+        assert any(c.strip() for c in constraints)
 
-    def test_ontology_file_classes_extracted(self, arch_no_llm, tmp_path):
-        ttl = tmp_path / "test.ttl"
-        ttl.write_text(
-            "UserClass a owl:Class .\nProductClass a owl:Class .\n",
-            encoding="utf-8",
+    def test_ontology_constraints_contain_arch_guidance(self, arch_no_llm):
+        """Constraints must contain meaningful architecture guidance text."""
+        constraints = arch_no_llm._load_ontology_constraints("other")
+        combined = " ".join(constraints).lower()
+        assert any(kw in combined for kw in ["ontology", "reuse", "mvp", "minimal", "role"]), (
+            f"Expected architecture guidance keywords in constraints, got: {combined[:200]}"
         )
-        arch = ArchitectAgent(chat_fn=None, ontology_path=ttl)
-        constraints = arch._load_ontology_constraints("other")
-        combined = " ".join(constraints)
-        assert "UserClass" in combined or "ProductClass" in combined
 
-    def test_ontology_file_properties_extracted(self, arch_no_llm, tmp_path):
-        ttl = tmp_path / "test.ttl"
-        ttl.write_text(
-            "hasUser a owl:ObjectProperty .\nhasProduct a owl:ObjectProperty .\n",
-            encoding="utf-8",
-        )
-        arch = ArchitectAgent(chat_fn=None, ontology_path=ttl)
-        constraints = arch._load_ontology_constraints("other")
-        combined = " ".join(constraints)
-        assert "hasUser" in combined or "hasProduct" in combined
+    def test_ontology_constraints_for_different_task_types(self, arch_no_llm):
+        """_load_ontology_constraints must handle any task_type without raising."""
+        for task_type in ("feature", "refactor", "bugfix", "other"):
+            constraints = arch_no_llm._load_ontology_constraints(task_type)
+            assert isinstance(constraints, list)
 
     def test_malformed_ttl_adds_parse_error_message(self, arch_no_llm, tmp_path):
         ttl = tmp_path / "bad.ttl"
@@ -573,6 +564,193 @@ class TestShouldGenerateDesign:
         ba = _make_ba(is_execution_phase=True)
         assert arch_with_llm._should_generate_design(ba, "rules") is False
 
+    # ── Option B — workflow_context skips design LLM call ────────────────────
+
+    def test_workflow_context_skips_design(self, arch_with_llm):
+        """Non-empty workflow_context means SM plan is the specification — skip design."""
+        ba = _make_ba(workflow_context="=== SCRUM MASTER SPRINT PLANI ===\nSprint tasks.")
+        assert arch_with_llm._should_generate_design(ba, "direct") is False
+
+    def test_empty_workflow_context_allows_design(self, arch_with_llm):
+        """Empty workflow_context (non-workflow request) → design call allowed."""
+        ba = _make_ba(workflow_context="")
+        assert arch_with_llm._should_generate_design(ba, "direct") is True
+
+    def test_whitespace_workflow_context_allows_design(self, arch_with_llm):
+        """Whitespace-only workflow_context strips to empty → design call allowed."""
+        ba = _make_ba(workflow_context="   ")
+        assert arch_with_llm._should_generate_design(ba, "direct") is True
+
+    def test_workflow_context_skips_even_with_direct_strategy(self, arch_with_llm):
+        """Workflow context skip takes priority over strategy=direct."""
+        ba = _make_ba(
+            workflow_context="=== SM SPRINT PLANI ===\nTask list.",
+            strategy_hint="direct",
+        )
+        assert arch_with_llm._should_generate_design(ba, "direct") is False
+
+    def test_workflow_context_skip_independent_of_execution_phase(self, arch_with_llm):
+        """Both workflow_context and execution_phase skip, independently."""
+        ba_wf = _make_ba(workflow_context="SM plan here.", is_execution_phase=False)
+        ba_ep = _make_ba(workflow_context="", is_execution_phase=True)
+        assert arch_with_llm._should_generate_design(ba_wf, "direct") is False
+        assert arch_with_llm._should_generate_design(ba_ep, "direct") is False
+
+
+class TestDesignSkippedForWorkflow:
+    """
+    Integration-level tests: confirm that when workflow_context is non-empty,
+    ArchitectAgent.design() produces a valid TechnicalDesign with all
+    deterministic fields populated but design sections empty.
+    """
+
+    _WF_CONTEXT = (
+        "=== ÜRÜN SAHİBİ HİKAYELERİ ===\n"
+        "S-001: User login feature.\n"
+        "=== END PO HİKAYELERİ ===\n\n"
+        "=== SCRUM MASTER SPRINT PLANI ===\n"
+        "Sprint-1: Implement S-001.\n"
+        "=== END SPRINT PLANI ==="
+    )
+
+    def test_no_llm_call_when_workflow_context_present(self, arch_with_llm):
+        """LLM must NOT be called when workflow_context is non-empty."""
+        called = []
+
+        def recording_chat_fn(model, messages, **kwargs):
+            called.append(messages)
+            return {"message": {"content": _STUB_DESIGN_RESPONSE}}
+
+        arch = ArchitectAgent(chat_fn=recording_chat_fn)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        arch.design(_make_task(), ba, [])
+        assert len(called) == 0, (
+            f"LLM was called {len(called)} times — must be 0 for workflow requests"
+        )
+
+    def test_has_design_sections_false_for_workflow(self, arch_with_llm):
+        """has_design_sections must be False when design call is skipped."""
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert result.has_design_sections is False
+
+    def test_component_design_empty_for_workflow(self, arch_with_llm):
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert result.component_design == ""
+
+    def test_api_design_empty_for_workflow(self, arch_with_llm):
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert result.api_design == ""
+
+    def test_database_design_empty_for_workflow(self, arch_with_llm):
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert result.database_design == ""
+
+    def test_integration_design_empty_for_workflow(self, arch_with_llm):
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert result.integration_design == ""
+
+    # ── Deterministic fields still populated ────────────────────────────────
+
+    def test_system_prompt_still_populated_for_workflow(self):
+        """system_prompt is deterministic — must be populated even in workflow mode."""
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert result.system_prompt != ""
+
+    def test_specialist_block_still_populated_for_workflow(self):
+        """specialist_block is deterministic — must be populated for SDA to read."""
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(
+            source_request="implement user authentication",
+            workflow_context=self._WF_CONTEXT,
+        )
+        result = arch.design(_make_task(), ba, [])
+        # "implement" matches senior_developer_lite profile
+        assert isinstance(result.specialist_block, str)
+
+    def test_strategy_still_populated_for_workflow(self):
+        """strategy must be resolved — SDA guard reads it."""
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT, strategy_hint="direct")
+        result = arch.design(_make_task(), ba, [])
+        assert result.strategy == "direct"
+
+    def test_ontology_constraints_still_populated_for_workflow(self):
+        """ontology_constraints are loaded from TTL — must still be present."""
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert isinstance(result.ontology_constraints, list)
+        assert len(result.ontology_constraints) > 0
+
+    def test_role_packet_still_populated_for_workflow(self):
+        """role_packet is built deterministically — must still be present."""
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert isinstance(result.role_packet, dict)
+        assert len(result.role_packet) > 0
+
+    def test_technical_design_returned_is_valid_instance(self):
+        """TechnicalDesign must still be produced — traceability chain intact."""
+        from src.agents.development_team.contracts import TechnicalDesign
+        arch = ArchitectAgent(chat_fn=_fake_design_chat)
+        ba = _make_ba(workflow_context=self._WF_CONTEXT)
+        result = arch.design(_make_task(), ba, [])
+        assert isinstance(result, TechnicalDesign)
+
+
+class TestDesignStillGeneratedForDirectRequests:
+    """
+    Regression tests: non-workflow direct requests must still trigger
+    the design LLM call when chat_fn is available.
+    """
+
+    def test_llm_called_for_direct_request_without_workflow_context(self):
+        """When workflow_context is empty, design LLM call must fire."""
+        called = []
+
+        def recording_chat_fn(model, messages, **kwargs):
+            called.append(messages)
+            return {"message": {"content": _STUB_DESIGN_RESPONSE}}
+
+        arch = ArchitectAgent(chat_fn=recording_chat_fn)
+        ba = _make_ba(workflow_context="")   # no workflow context
+        arch.design(_make_task(), ba, [])
+        assert len(called) == 1, (
+            f"LLM was called {len(called)} times — must be 1 for direct requests"
+        )
+
+    def test_has_design_sections_true_for_direct_request(self):
+        result = ArchitectAgent(chat_fn=_fake_design_chat).design(
+            _make_task(), _make_ba(workflow_context=""), []
+        )
+        assert result.has_design_sections is True
+
+    def test_component_design_populated_for_direct_request(self):
+        result = ArchitectAgent(chat_fn=_fake_design_chat).design(
+            _make_task(), _make_ba(workflow_context=""), []
+        )
+        assert result.component_design != ""
+
+    def test_no_chat_fn_still_skips_for_direct_request(self):
+        """No LLM + no workflow_context → design skipped (no LLM available)."""
+        result = ArchitectAgent(chat_fn=None).design(
+            _make_task(), _make_ba(workflow_context=""), []
+        )
+        assert result.has_design_sections is False
+
 
 # ---------------------------------------------------------------------------
 # TestDesignSectionParsing
@@ -769,7 +947,7 @@ class TestDesignIntegration:
 
     def test_rules_strategy_skips_design_call(self):
         called = []
-        def tracking_chat(model, messages):
+        def tracking_chat(model, messages, **kwargs):
             called.append(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=tracking_chat)
@@ -780,7 +958,7 @@ class TestDesignIntegration:
 
     def test_execution_phase_skips_design_call(self):
         called = []
-        def tracking_chat(model, messages):
+        def tracking_chat(model, messages, **kwargs):
             called.append(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=tracking_chat)
@@ -807,7 +985,7 @@ class TestDesignIntegration:
 
     def test_scope_boundary_in_design_prompt(self):
         prompted = []
-        def capturing_chat(model, messages):
+        def capturing_chat(model, messages, **kwargs):
             prompted.extend(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=capturing_chat)
@@ -820,7 +998,7 @@ class TestDesignIntegration:
 
     def test_acceptance_criteria_in_design_prompt(self):
         prompted = []
-        def capturing_chat(model, messages):
+        def capturing_chat(model, messages, **kwargs):
             prompted.extend(messages)
             return {"message": {"content": _STUB_DESIGN_RESPONSE}}
         arch = ArchitectAgent(chat_fn=capturing_chat)

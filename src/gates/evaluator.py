@@ -39,15 +39,25 @@ logger = logging.getLogger(__name__)
 #  GATE WRAPPERS  (message strings preserved byte-for-byte)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def gate_c1_pii_masking(draft: str) -> tuple[bool, str]:
+# Roles that generate source code. For these, a bare 9–12 digit number is a
+# normal code literal (timestamp, test value, constant) — not a student/TC ID —
+# so the numeric-ID PII heuristic is suppressed. E-mail and phone PII are still
+# enforced for every role.
+_CODE_GENERATING_ROLES = frozenset({"DevelopmentTeamAgent", "DeveloperAgent"})
+
+
+def gate_c1_pii_masking(draft: str, agent_role: str = "") -> tuple[bool, str]:
     """C1 — No raw PII in emitted response.
 
-    Now sweeps the shared PII_PATTERNS superset (numeric ID, e-mail,
-    phone). Previously the pipeline copy checked only ID + e-mail,
-    which meant phone numbers could leak on the developer path while
-    the student path caught them. Unified in Step 2 of the migration
-    plan per explicit approval.
+    Sweeps the shared PII_PATTERNS superset (numeric ID, e-mail, phone).
+
+    The numeric-ID heuristic (\\d{9,12}) is suppressed for code-generating
+    roles, where long digit sequences are legitimate code literals rather than
+    masked student identifiers. This previously false-blocked development-team
+    stories (e.g. a calculator emitting a 10-digit result). E-mail and phone
+    PII remain enforced for all roles.
     """
+    skip_numeric_id = agent_role in _CODE_GENERATING_ROLES
     for pattern in PII_PATTERNS:
         m = pattern.search(draft)
         if m:
@@ -55,6 +65,8 @@ def gate_c1_pii_masking(draft: str) -> tuple[bool, str]:
             if "@" in matched:
                 return False, "Unmasked email detected."
             if re.fullmatch(r"\d{9,12}", matched):
+                if skip_numeric_id:
+                    continue
                 return False, "Unmasked numeric ID detected."
             return False, "Unmasked phone number detected."
     return True, "No raw PII detected."
@@ -363,7 +375,7 @@ def evaluate_all_gates(
 
     # C1 is always evaluated (hard safety invariant, not role-dependent).
     gates: dict[str, tuple[bool, str]] = {
-        "C1": gate_c1_pii_masking(draft),
+        "C1": gate_c1_pii_masking(draft, agent_role),
     }
 
     # Role-specific gates from policy table.

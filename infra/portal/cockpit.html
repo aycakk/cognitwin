@@ -22,6 +22,9 @@
       --po:           #ff8a3d;
       --sm:           #5db8ff;
       --dev:          #d4ff3a;
+      --ba:           #a78bfa;
+      --arch:         #fb923c;
+      --test:         #f472b6;
       --done:         #7ad97a;
       --danger:       #ff5d5d;
       --todo:         #8892b0;
@@ -358,12 +361,17 @@
     .log-line { display:flex; gap:9px; align-items:baseline; }
     .log-ts  { color:#2a3448; flex:none; font-size:10px; }
     .log-tag { font-weight:800; flex:none; width:62px; }
-    .log-tag.po    { color:var(--po);  }
-    .log-tag.sm    { color:var(--sm);  }
-    .log-tag.dev   { color:var(--dev); }
-    .log-tag.gate  { color:var(--done);}
-    .log-tag.system{ color:#fbbf24;    }
+    .log-tag.po    { color:var(--po);   }
+    .log-tag.sm    { color:var(--sm);   }
+    .log-tag.dev   { color:var(--dev);  }
+    .log-tag.ba    { color:var(--ba);   }
+    .log-tag.arch  { color:var(--arch); }
+    .log-tag.test  { color:var(--test); }
+    .log-tag.gate  { color:var(--done); }
+    .log-tag.system{ color:#fbbf24;     }
+    .log-tag.onto  { color:#7dd3fc; letter-spacing:.02em; }   /* ontology events — light blue */
     .log-msg { color:#8899aa; }
+    .log-msg.onto-msg { color:#7dd3fc; opacity:.85; font-style:italic; }
     .term-body::-webkit-scrollbar { width:5px; }
     .term-body::-webkit-scrollbar-thumb { background:var(--bg-elev-3); border-radius:5px; }
 
@@ -426,6 +434,22 @@
       color: var(--done); font-size: 11.5px; display: none; align-items: center; gap: 10px; }
     .complete-banner.show { display: flex; }
     .complete-banner strong { font-family: 'Fraunces', serif; font-size: 13px; }
+    /* Wave 6: tech-stack badge in top bar */
+    .tech-stack-badge { font-size:9.5px; padding:2px 8px; border-radius:10px;
+      background:rgba(93,184,255,.10); border:1px solid rgba(93,184,255,.20);
+      color:var(--sm); letter-spacing:.04em; white-space:nowrap; display:none; }
+    .tech-stack-badge.visible { display:inline-block; }
+    /* Wave 6: Generated Project panel shown after sprint terminal phase */
+    .gp-panel { display:none; padding:12px 18px; border-bottom:1px solid var(--border);
+      background:linear-gradient(90deg,rgba(212,255,58,.04),transparent);
+      flex-direction:column; gap:6px; }
+    .gp-panel.show { display:flex; }
+    .gp-panel-title { font-size:10.5px; font-weight:700; color:var(--dev);
+      letter-spacing:.07em; text-transform:uppercase; }
+    .gp-panel-body  { display:flex; gap:18px; flex-wrap:wrap; align-items:center; }
+    .gp-stat { font-size:10.5px; color:var(--text-dim); }
+    .gp-stat b { color:var(--text); }
+    .gp-err { font-size:10px; color:var(--text-faint); font-style:italic; }
     .tabs { display: flex; gap: 2px; padding: 0 18px;
       border-bottom: 1px solid var(--border); background: var(--bg); }
     .tab { background: none; border: none; color: var(--text-dim); font-family: inherit;
@@ -434,6 +458,19 @@
     .tab:hover { color: var(--text); }
     .tab.active { color: var(--text); border-bottom-color: var(--accent); }
     .center-body { flex: 1; overflow-y: auto; padding: 18px; }
+
+    /* Execution Hero Bar */
+    #executionHero { display:none; align-items:center; gap:10px; padding:9px 18px;
+      border-bottom:1px solid var(--border); background:var(--bg-elev); flex-shrink:0; }
+    #heroDot { font-size:16px; line-height:1; }
+    #heroAgent { font-size:12px; font-weight:700; color:var(--text); }
+    #heroAction { font-size:11px; color:var(--text-dim); flex:1; white-space:nowrap;
+      overflow:hidden; text-overflow:ellipsis; }
+    #heroStep { font-size:10px; color:var(--text-faint); white-space:nowrap; }
+
+    /* Sprint Planning full-width (review-mode when sidebar hidden) */
+    .review-mode.plan-fullscreen { width:100%; max-width:none; padding:32px; }
+    .review-mode.plan-fullscreen .pv-card { max-width:720px; margin:0 auto; }
 
     /* Board */
     .board { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; height: 100%; }
@@ -1087,6 +1124,53 @@
   </div>
 </div>
 
+<!-- ══ DISCOVERY ════════════════════════════════════════════════════════════ -->
+<div class="view-login" id="view-discovery" style="display:none;flex-direction:column;align-items:stretch;padding:0;overflow:hidden;">
+  <!-- Header bar -->
+  <div style="display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--border);background:var(--bg-elev);flex-shrink:0;">
+    <span style="font-size:16px">🔍</span>
+    <div style="font-weight:700;font-size:15px;color:var(--text)">Discovery</div>
+    <div style="font-size:11px;color:var(--text-dim);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="discGoalText">Analysing your goal…</div>
+    <button onclick="backToProjectFromDiscovery()" style="font-size:11px;padding:4px 10px;background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--text-dim);cursor:pointer;flex-shrink:0;">← Back</button>
+  </div>
+
+  <!-- Body: left artifacts + right event stream -->
+  <div style="display:flex;flex:1;min-height:0;overflow:hidden;">
+
+    <!-- LEFT: Artifacts (primary) -->
+    <div style="flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:22px;min-width:0;">
+
+      <!-- Stakeholder Needs (epics) -->
+      <div id="discNeedsSection">
+        <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--text-faint);text-transform:uppercase;margin-bottom:8px;">Stakeholder Needs</div>
+        <div id="discNeedsList" style="display:flex;flex-direction:column;gap:6px;">
+          <div style="color:var(--text-faint);font-size:12px;font-style:italic;">Analysing…</div>
+        </div>
+      </div>
+
+      <!-- Generated Stories -->
+      <div id="discStoriesSection" style="display:none;">
+        <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--text-faint);text-transform:uppercase;margin-bottom:8px;">Generated Stories</div>
+        <div id="discItemList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+
+      <!-- Approve button -->
+      <div id="discArtifacts" style="display:none;padding-top:8px;border-top:1px solid var(--border);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:11px;color:var(--done);">✓ Discovery complete</span>
+          <button id="btnApproveDiscovery" onclick="approveDiscovery()" style="margin-left:auto;padding:9px 22px;background:var(--done);border:none;border-radius:4px;color:#0c0e14;font-weight:700;cursor:pointer;font-size:13px;">Approve Discovery →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Event stream (secondary) -->
+    <div style="width:280px;flex-shrink:0;border-left:1px solid var(--border);background:var(--bg-elev);display:flex;flex-direction:column;overflow:hidden;">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--text-faint);text-transform:uppercase;padding:12px 14px 8px;">PO Activity</div>
+      <div id="discStream" style="flex:1;overflow-y:auto;padding:0 14px 14px;font-family:monospace;font-size:11px;line-height:1.6;"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ══ INTRO ═══════════════════════════════════════════════════════════════ -->
 <div class="intro" id="intro" style="display:none;">
   <div class="intro-card">
@@ -1133,10 +1217,12 @@
     <button class="topbtn" id="backToDashBtn" style="display:none;" onclick="backToProjects()">← Projects</button>
     <div class="logo">CognitWin<span class="dot">.</span><span class="sub">Scrum Cockpit</span></div>
     <span id="cockpitProjectLabel" style="font-size:10.5px;color:var(--text-faint);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+    <span id="cockpitStackBadge" class="tech-stack-badge"></span>
     <div class="sys-status">
       <div class="pulse" id="pulse"></div>
       <span id="sysLabel">IDLE</span>
     </div>
+    <span id="modularBadge" style="display:none;font-size:9px;padding:2px 6px;border-radius:4px;border:1px solid var(--border);color:var(--text-faint);text-transform:uppercase;letter-spacing:.07em;white-space:nowrap;"></span>
     <span class="tb-user-name" id="tbUserName" style="margin-left:auto;"></span>
     <span class="tb-user-role" id="tbUserRole" style="margin-left:6px;"></span>
     <button class="topbtn" id="profileBtn" style="display:none;margin-left:8px;" onclick="showProfilePanel()">Account</button>
@@ -1223,10 +1309,18 @@
       <div class="phase-band">
         <div class="phase-head ph-exec">▶ Sprint Execution</div>
         <ul class="phase-steps">
+          <!-- Legacy execution step (shown when USE_MODULAR_AGENTS=0) -->
           <li class="phase-step" id="ps-execution"><span class="ps-ic" id="psi-execution">11</span><span class="ps-lbl">Developer Execution</span></li>
+          <!-- Modular execution steps (shown when USE_MODULAR_AGENTS=1, hidden by default) -->
+          <li class="phase-step" id="ps-ba-analysis"   style="display:none"><span class="ps-ic" id="psi-ba-analysis"   style="color:var(--ba);border-color:var(--ba)">11</span><span class="ps-lbl">BA Analysis</span></li>
+          <li class="phase-step" id="ps-arch-design"   style="display:none"><span class="ps-ic" id="psi-arch-design"   style="color:var(--arch);border-color:var(--arch)">12</span><span class="ps-lbl">Architect Design</span></li>
+          <li class="phase-step" id="ps-implementation"style="display:none"><span class="ps-ic" id="psi-implementation"                                                  >13</span><span class="ps-lbl">Implementation</span></li>
+          <li class="phase-step" id="ps-tester-val"    style="display:none"><span class="ps-ic" id="psi-tester-val"    style="color:var(--test);border-color:var(--test)">14</span><span class="ps-lbl">Tester Validation</span></li>
+          <!-- Shared steps -->
           <li class="phase-step" id="ps-gates">    <span class="ps-ic" id="psi-gates">12</span><span class="ps-lbl">Gate Array (C1–C7)</span></li>
           <li class="phase-step" id="ps-arc">      <span class="ps-ic" id="psi-arc">13</span><span class="ps-lbl">Artifact Readiness</span></li>
           <li class="phase-step" id="ps-ac">       <span class="ps-ic" id="psi-ac">14</span><span class="ps-lbl">AC Validation</span></li>
+          <li class="phase-step" id="ps-dod"       style="display:none"><span class="ps-ic" id="psi-dod">15</span><span class="ps-lbl">Definition of Done</span></li>
           <li class="phase-step" id="ps-po">       <span class="ps-ic" id="psi-po">15</span><span class="ps-lbl">PO Acceptance</span></li>
           <li class="phase-step" id="ps-increment"><span class="ps-ic" id="psi-increment">16</span><span class="ps-lbl">Increment</span></li>
         </ul>
@@ -1249,23 +1343,31 @@
 
       <!-- Agent micro-status -->
       <div class="sidebar-agents">
-        <div class="sa-row">
+        <div class="sa-row" id="agentRow-po">
           <span class="sa-dot po"></span>
           <span class="sa-name">PO</span>
           <span class="sa-badge" id="badge-po">idle</span>
           <span class="sa-thought" id="thought-po-mini">—</span>
         </div>
-        <div class="sa-row">
+        <div class="sa-row" id="agentRow-sm">
           <span class="sa-dot sm"></span>
           <span class="sa-name">SM</span>
           <span class="sa-badge" id="badge-sm">idle</span>
           <span class="sa-thought" id="thought-sm-mini">—</span>
         </div>
-        <div class="sa-row">
+        <!-- Modular agents injected here when USE_MODULAR_AGENTS=1 -->
+        <div id="extraAgentRows"></div>
+        <div class="sa-row" id="agentRow-dev">
           <span class="sa-dot dev"></span>
           <span class="sa-name">DEV</span>
           <span class="sa-badge" id="badge-dev">idle</span>
           <span class="sa-thought" id="thought-dev-mini">—</span>
+        </div>
+        <div class="sa-row" id="testAgentRow" style="display:none">
+          <span class="sa-dot" style="color:var(--test);font-size:14px;line-height:1">●</span>
+          <span class="sa-name">TEST</span>
+          <span class="sa-badge" id="badge-test">idle</span>
+          <span class="sa-thought" id="thought-test-mini">—</span>
         </div>
         <div style="font-size:10px;color:var(--text-faint);margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">
           <div>ID &nbsp;<span id="info-id" style="color:var(--text-dim)">—</span></div>
@@ -1312,38 +1414,86 @@
 
         <div class="pv-card">
           <div class="pv-head">
-            <h4>Sprint Planning Preview</h4>
-            <span class="pv-badge">👁 CogniTwin Transparency Layer</span>
+            <h4>Sprint Planning</h4>
+            <span class="pv-badge">📋 Scrum Master Review</span>
           </div>
-          <div class="pv-body">
-            <div class="pv-block full">
-              <div class="pv-k">Sprint Goal</div>
-              <div class="pv-v" id="pvGoal">Analysing product goal…</div>
-            </div>
-            <div class="pv-stats">
-              <div class="pv-stat"><div class="pvn" id="pvStories">—</div><div class="pvl">Stories</div></div>
-              <div class="pv-stat"><div class="pvn" id="pvPoints">—</div><div class="pvl">Story Points</div></div>
-              <div class="pv-stat"><div class="pvn" id="pvHealth">—</div><div class="pvl">Health</div></div>
-              <div class="pv-stat"><div class="pvn" id="pvRisks">—</div><div class="pvl">Risks</div></div>
-            </div>
-            <div class="pv-block">
-              <div class="pv-k">Sprint Backlog</div>
-              <ul class="pv-backlog" id="pvBacklog">
-                <li class="pv-item" style="color:var(--text-faint);font-style:italic;">Waiting for PO agent…</li>
-              </ul>
-            </div>
-            <div class="pv-block">
-              <div class="pv-k">Developer Work Strategy</div>
-              <div class="pv-v" id="pvStrategy" style="font-size:11.5px;color:var(--text-dim);line-height:1.6;">
-                Developer selects work from Sprint Backlog (self-managed).<br>
-                SM identifies risks but does not assign tasks.
+
+          <!-- 2x2 decision grid -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:18px;">
+
+            <!-- Top-left: Sprint Goal + Backlog -->
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div class="pv-k">Sprint Goal</div>
+                <div class="pv-v" id="pvGoal" style="font-size:13px;font-weight:600;color:var(--text);">Analysing…</div>
+              </div>
+              <div>
+                <div class="pv-k">Selected Stories</div>
+                <ul class="pv-backlog" id="pvBacklog">
+                  <li class="pv-item" style="color:var(--text-faint);font-style:italic;">Waiting for PO agent…</li>
+                </ul>
               </div>
             </div>
-            <div class="pv-block full" id="pvRisksBlock" style="display:none;">
-              <div class="pv-k">Risks Identified <span style="color:var(--sm);font-size:9px;font-weight:700;"> · Scrum Master</span></div>
-              <div id="pvRiskList" class="risk-list"></div>
+
+            <!-- Top-right: Capacity + Why Selected -->
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div class="pv-k">Capacity</div>
+                <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;">
+                    <span style="color:var(--text-dim);">Selected</span>
+                    <span style="color:var(--text);font-weight:600;" id="pvPoints">—</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:12px;">
+                    <span style="color:var(--text-dim);">Budget</span>
+                    <span style="color:var(--text-dim);">~10 pts</span>
+                  </div>
+                  <div style="height:4px;background:var(--bg-elev-3);border-radius:2px;margin-top:2px;">
+                    <div id="pvCapacityBar" style="height:100%;background:var(--done);border-radius:2px;width:0%;transition:width .4s;"></div>
+                  </div>
+                  <div style="font-size:10px;color:var(--text-faint);" id="pvCapacityLabel">—</div>
+                </div>
+              </div>
+
+              <div>
+                <div class="pv-k">Why This Sprint?</div>
+                <div id="pvWhySelected" style="font-size:11.5px;color:var(--text-dim);line-height:1.6;margin-top:4px;">
+                  Scrum Master is reviewing backlog readiness…
+                </div>
+              </div>
+
+              <div style="display:flex;gap:8px;">
+                <div style="flex:1;text-align:center;padding:8px;background:var(--bg-elev-2);border-radius:4px;">
+                  <div style="font-size:16px;font-weight:700;color:var(--text);" id="pvStories">—</div>
+                  <div style="font-size:10px;color:var(--text-faint);">Stories</div>
+                </div>
+                <div style="flex:1;text-align:center;padding:8px;background:var(--bg-elev-2);border-radius:4px;">
+                  <div style="font-size:16px;font-weight:700;" id="pvHealth">—</div>
+                  <div style="font-size:10px;color:var(--text-faint);">Health</div>
+                </div>
+                <div style="flex:1;text-align:center;padding:8px;background:var(--bg-elev-2);border-radius:4px;">
+                  <div style="font-size:16px;font-weight:700;color:var(--danger);" id="pvRisks">—</div>
+                  <div style="font-size:10px;color:var(--text-faint);">Risks</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom: Risk Assessment (full width, hidden until risks detected) -->
+            <div class="pv-block full" id="pvRisksBlock" style="display:none;grid-column:1/-1;border-top:1px solid var(--border);padding-top:12px;">
+              <div class="pv-k">Risk Assessment <span style="color:var(--sm);font-size:9px;font-weight:700;">· Scrum Master</span></div>
+              <div id="pvRiskList" class="risk-list" style="margin-top:6px;"></div>
+            </div>
+
+            <!-- Hidden: dev strategy (JS compat, not shown in new layout) -->
+            <div style="display:none;"><div id="pvStrategy"></div></div>
+
+            <!-- Ontology Sources — shown when [ONTO] events are present -->
+            <div id="pvOntoBlock" style="display:none;grid-column:1/-1;border-top:1px solid rgba(125,211,252,.18);padding-top:10px;margin-top:2px;">
+              <div class="pv-k" style="color:#7dd3fc;">📖 Ontology Sources <span style="font-size:9px;opacity:.6;font-weight:400;letter-spacing:0;">· SPARQL-grounded generation</span></div>
+              <div id="pvOntoList" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;"></div>
             </div>
           </div>
+
           <div class="review-actions">
             <button class="ra-btn" id="btnEdit" onclick="pvEdit()">✏ Edit Plan</button>
             <button class="ra-btn" id="btnRegen" onclick="pvRegen()">🔄 Regenerate</button>
@@ -1412,6 +1562,14 @@
         <span id="completeText"></span>
       </div>
 
+      <!-- Wave 6: Generated Project panel — shown after sprint reaches terminal phase -->
+      <div class="gp-panel" id="gpPanel">
+        <div class="gp-panel-title">⬡ Generated Project</div>
+        <div class="gp-panel-body" id="gpPanelBody">
+          <span class="gp-err">Loading…</span>
+        </div>
+      </div>
+
       <div class="tabs">
         <button class="tab active" data-tab="board">Sprint Board</button>
         <button class="tab" data-tab="review">Sprint Review</button>
@@ -1420,7 +1578,76 @@
         <button class="tab" data-tab="code">Code Output</button>
       </div>
 
-      <div class="center-body">
+      <!-- F4: Execution Hero Bar — shows current active agent during sprint execution -->
+      <div id="executionHero">
+        <span id="heroDot">●</span>
+        <strong id="heroAgent">—</strong>
+        <span id="heroAction">—</span>
+        <span id="heroStep"></span>
+      </div>
+
+      <!-- Progress bar (confidence score) -->
+      <div id="executionProgress" style="display:none;padding:6px 18px;background:var(--bg-elev);border-bottom:1px solid var(--border);flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="flex:1;height:3px;background:var(--bg-elev-3);border-radius:2px;">
+            <div id="progressBar" style="height:100%;background:var(--done);border-radius:2px;width:0%;transition:width .6s;"></div>
+          </div>
+          <span id="progressLabel" style="font-size:10px;color:var(--text-faint);white-space:nowrap;">0%</span>
+        </div>
+      </div>
+
+      <!-- Execution center: artifact panel (left) + kanban (right) -->
+      <div id="executionBody" style="display:none;flex:1;min-height:0;overflow:hidden;">
+
+        <!-- LEFT: Current Artifact Panel -->
+        <div id="artifactPanel" style="width:280px;flex-shrink:0;border-right:1px solid var(--border);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;background:var(--bg-elev);">
+          <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--text-faint);text-transform:uppercase;">Current Output</div>
+
+          <!-- BA artifact -->
+          <div id="artBA" style="display:none;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span style="color:var(--ba);font-size:11px;font-weight:700;">[BA]</span>
+              <span style="font-size:10px;color:var(--text-faint);">Business Analyst</span>
+            </div>
+            <div style="font-size:11px;color:var(--text-dim);line-height:1.5;" id="artBAContent">—</div>
+          </div>
+
+          <!-- ARCH artifact -->
+          <div id="artARCH" style="display:none;border-top:1px solid var(--border);padding-top:12px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span style="color:var(--arch);font-size:11px;font-weight:700;">[ARCH]</span>
+              <span style="font-size:10px;color:var(--text-faint);">Architect</span>
+            </div>
+            <div style="font-size:11px;color:var(--text-dim);line-height:1.5;" id="artARCHContent">—</div>
+          </div>
+
+          <!-- DEV artifact -->
+          <div id="artDEV" style="display:none;border-top:1px solid var(--border);padding-top:12px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span style="color:var(--dev);font-size:11px;font-weight:700;">[DEV]</span>
+              <span style="font-size:10px;color:var(--text-faint);">Developer</span>
+            </div>
+            <div style="font-size:11px;color:var(--text-dim);line-height:1.5;" id="artDEVContent">—</div>
+          </div>
+
+          <!-- TEST artifact -->
+          <div id="artTEST" style="display:none;border-top:1px solid var(--border);padding-top:12px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+              <span style="color:var(--test);font-size:11px;font-weight:700;">[TEST]</span>
+              <span style="font-size:10px;color:var(--text-faint);">Tester</span>
+            </div>
+            <div style="font-size:11px;color:var(--text-dim);line-height:1.5;" id="artTESTContent">—</div>
+          </div>
+
+          <!-- Placeholder while waiting -->
+          <div id="artPlaceholder" style="color:var(--text-faint);font-size:11px;font-style:italic;text-align:center;padding:20px 0;">
+            Agents will produce artifacts here…
+          </div>
+        </div>
+
+        <!-- RIGHT: Kanban + tabs -->
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;">
+          <div class="center-body">
 
         <!-- Board -->
         <div id="tab-board" class="board">
@@ -1587,6 +1814,8 @@
         </div>
 
       </div><!-- center-body -->
+        </div><!-- right kanban wrapper -->
+      </div><!-- #executionBody -->
       </div><!-- #activeMode -->
     </div><!-- .center -->
 
@@ -1749,6 +1978,9 @@ function showView(name) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('active');
   });
+  // view-discovery uses inline style (not CSS class), hide it separately
+  const discView = document.getElementById('view-discovery');
+  if (discView) discView.style.display = 'none';
   const introEl = document.getElementById('intro');
   if (introEl) introEl.style.display = 'none';
   document.getElementById('cockpit').classList.remove('visible');
@@ -1770,6 +2002,9 @@ function showView(name) {
     document.getElementById('view-dashboard').classList.add('active');
     refreshUserStrips();
     loadDashboard();
+  } else if (name === 'discovery') {
+    const el = document.getElementById('view-discovery');
+    if (el) el.style.display = 'flex';
   } else if (name === 'intro') {
     if (introEl) introEl.style.display = 'flex';
   } else if (name === 'cockpit') {
@@ -1783,6 +2018,8 @@ function showView(name) {
       document.getElementById('profileBtn').style.display    = '';
       const lbl = document.getElementById('cockpitProjectLabel');
       if (lbl) lbl.textContent = state.projectTitle ? '· ' + state.projectTitle : '';
+      // Wave 6: show technology stack badge
+      _updateCockpitStackBadge();
     }
   }
 
@@ -1791,6 +2028,7 @@ function showView(name) {
 }
 
 async function init() {
+  fetchModularConfig();   // fire-and-forget: badge is cosmetic, never blocks init
   const u = getSession();
   if (!u) { showView('login'); return; }
   if (!u.workspace) { showView('workspace'); return; }
@@ -1877,8 +2115,11 @@ function refreshUserStrips() {
 async function loadProjects() {
   const container = document.getElementById('projContent');
   if (container) container.innerHTML = '<div class="dash-empty" style="padding:40px 0;text-align:center;">Loading…</div>';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch('/api/projects', { headers: userHeader() });
+    const res = await fetch('/api/projects', { headers: userHeader(), signal: ctrl.signal });
+    clearTimeout(timer);
     if (!res.ok) {
       renderProjects([], false, `API error ${res.status} — could not load projects.`);
       return;
@@ -1886,8 +2127,28 @@ async function loadProjects() {
     const data = await res.json();
     renderProjects(data.projects || [], data.user_is_admin || false);
   } catch (e) {
-    renderProjects([], false, 'Could not reach the API. Is cognitwin-api running?');
+    clearTimeout(timer);
+    const msg = e.name === 'AbortError'
+      ? 'Backend did not respond (8 s timeout). Is cognitwin-api running?'
+      : 'Could not reach the API. Is cognitwin-api running?';
+    renderProjectsError(msg);
   }
+}
+
+function renderProjectsError(msg) {
+  const container = document.getElementById('projContent');
+  if (!container) return;
+  container.innerHTML = `
+    <div style="max-width:480px;margin:60px auto 0;text-align:center;">
+      <div style="font-size:28px;margin-bottom:12px;">⚠️</div>
+      <div style="font-family:'Fraunces',serif;font-size:20px;color:var(--text);margin-bottom:8px;">Backend unavailable</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:20px;line-height:1.6;">${esc(msg)}</div>
+      <button onclick="loadProjects()"
+        style="background:var(--accent);color:#fff;border:none;border-radius:6px;padding:9px 22px;
+               font-size:12px;cursor:pointer;font-weight:500;">
+        Retry
+      </button>
+    </div>`;
 }
 
 function renderProjects(projects, isAdmin, errorMsg) {
@@ -2108,11 +2369,14 @@ async function reopenProject(projectId, ev) {
 async function loadProjectDetail(projectId) {
   const container = document.getElementById('pdContent');
   if (container) container.innerHTML = '<div class="dash-empty" style="padding:40px 0;text-align:center;">Loading…</div>';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const [pRes, sRes] = await Promise.all([
-      fetch(`/api/projects/${encodeURIComponent(projectId)}`, { headers: userHeader() }),
-      fetch(`/api/projects/${encodeURIComponent(projectId)}/sprints?archived=true`, { headers: userHeader() }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}`, { headers: userHeader(), signal: ctrl.signal }),
+      fetch(`/api/projects/${encodeURIComponent(projectId)}/sprints?archived=true`, { headers: userHeader(), signal: ctrl.signal }),
     ]);
+    clearTimeout(timer);
     if (!pRes.ok) {
       const code = pRes.status;
       const msg = code === 403 ? 'Access denied: you do not own this project.'
@@ -2122,17 +2386,221 @@ async function loadProjectDetail(projectId) {
       return;
     }
     const project = await pRes.json();
-    state.projectId    = project.project_id;
-    state.projectTitle = project.title || '';
+    state.projectId       = project.project_id;
+    state.projectTitle    = project.title || '';
+    state.projectTechStack = project.technology_stack || null;  // Wave 6
     let sprints = [];
     if (sRes.ok) {
       const sd = await sRes.json();
       sprints = sd.sprints || [];
     }
     renderProjectDetail(project, sprints);
+    // Load Discovery artifacts (non-blocking — fills discoveryPanel after render)
+    loadDiscoveryArtifacts(projectId);
   } catch (e) {
-    container.innerHTML = `<div class="pd-err">Could not reach the API.</div>`;
+    clearTimeout(timer);
+    const msg = e.name === 'AbortError' ? 'Backend did not respond (8 s timeout).' : 'Could not reach the API.';
+    container.innerHTML = `<div class="pd-err">${esc(msg)} <button onclick="loadProjectDetail('${esc(projectId)}')" style="margin-left:10px;background:var(--accent);color:#fff;border:none;border-radius:4px;padding:4px 12px;font-size:11px;cursor:pointer;">Retry</button></div>`;
   }
+}
+
+async function loadDiscoveryArtifacts(projectId) {
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/discovery`, { headers: userHeader() });
+    if (!r.ok) return;
+    const data = await r.json();
+    // Cache for backlog traceability rendering
+    if (!window._discoveryData) window._discoveryData = {};
+    window._discoveryData[projectId] = data;
+    _renderDiscoveryPreview(projectId, data);
+    _applyBacklogTraceability(projectId, data);
+  } catch (_) { /* silent — discovery panel stays in LOADING state */ }
+}
+
+function _applyBacklogTraceability(projectId, discoveryData) {
+  // Build lookup: pb_item_id → {story_id, need_id}
+  const stories = discoveryData.stories || [];
+  const lookup = {};
+  for (const s of stories) {
+    if (s.pb_item_id) {
+      lookup[s.pb_item_id] = { story_id: s.story_id, need_id: s.need_id };
+    }
+  }
+  if (!Object.keys(lookup).length) return;
+
+  // Add trace badges to each backlog row
+  document.querySelectorAll('tr[data-item-id]').forEach(row => {
+    const itemId = row.getAttribute('data-item-id');
+    const trace  = lookup[itemId];
+    if (!trace) return;
+    // Avoid double-adding
+    if (row.querySelector('.trace-badge')) return;
+    const td = row.querySelector('td:nth-child(3)');  // Title cell
+    if (!td) return;
+    const badges = document.createElement('div');
+    badges.style.cssText = 'display:flex;gap:4px;margin-top:3px;flex-wrap:wrap;';
+    if (trace.story_id) {
+      const b = document.createElement('span');
+      b.className = 'trace-badge';
+      b.style.cssText = 'font-size:9px;padding:1px 6px;background:rgba(93,184,255,.1);border:1px solid rgba(93,184,255,.2);border-radius:8px;color:var(--sm);cursor:pointer;';
+      b.textContent = '← ' + trace.story_id;
+      b.title = 'View in Discovery';
+      b.onclick = () => openDiscoveryPersisted(projectId).then(() => {
+        setTimeout(() => {
+          const el = document.getElementById('disc-story-' + trace.story_id);
+          if (el) { el.scrollIntoView({behavior:'smooth',block:'center'}); el.style.outline='2px solid var(--sm)'; setTimeout(()=>el.style.outline='',2000); }
+        }, 300);
+      });
+      badges.appendChild(b);
+    }
+    if (trace.need_id) {
+      const b2 = document.createElement('span');
+      b2.className = 'trace-badge';
+      b2.style.cssText = 'font-size:9px;padding:1px 6px;background:rgba(212,255,58,.08);border:1px solid rgba(212,255,58,.15);border-radius:8px;color:var(--text-faint);';
+      b2.textContent = trace.need_id;
+      badges.appendChild(b2);
+    }
+    td.appendChild(badges);
+  });
+}
+
+function _renderDiscoveryPreview(projectId, data) {
+  const badge   = document.getElementById('discStatusBadge');
+  const preview = document.getElementById('discoveryPreview');
+  if (!badge || !preview) return;
+
+  const status = data.status || 'pending';
+  const statusLabel = { pending:'PENDING', in_progress:'IN PROGRESS', complete:'COMPLETE', approved:'APPROVED' };
+  const statusColor = { pending:'var(--text-faint)', in_progress:'var(--po)', complete:'var(--sm)', approved:'var(--done)' };
+  badge.textContent = statusLabel[status] || status.toUpperCase();
+  badge.style.color = statusColor[status] || 'var(--text-faint)';
+  badge.style.background = status === 'approved' ? 'rgba(122,217,122,.12)' : 'var(--bg-elev-3)';
+
+  const needs = data.stakeholder_needs || [];
+  const stories = data.stories || [];
+
+  if (!needs.length && !stories.length) {
+    preview.innerHTML = `<span style="font-size:11px;color:var(--text-faint);font-style:italic;">No discovery artifacts yet. Click Regenerate to start.</span>`;
+    return;
+  }
+
+  // Show first 4 stakeholder needs as pills + story count
+  const needPills = needs.slice(0, 4).map(n =>
+    `<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:var(--bg-elev-2);border:1px solid var(--border);border-radius:12px;font-size:11px;color:var(--text-dim);">
+      <span style="color:var(--sm);">●</span>${esc(n.title)}
+    </span>`
+  ).join('');
+  const moreNeeds = needs.length > 4 ? `<span style="font-size:11px;color:var(--text-faint);">+${needs.length - 4} more</span>` : '';
+  const storyCount = stories.length ? `<span style="font-size:11px;color:var(--text-faint);margin-left:4px;">· ${stories.length} stories</span>` : '';
+
+  preview.innerHTML = needPills + moreNeeds + storyCount;
+}
+
+// Open Discovery view loaded from persisted data (not from live polling)
+async function openDiscoveryPersisted(projectId) {
+  // Reset Discovery view state before opening
+  _resetDiscoveryView(projectId);
+  showView('discovery');
+
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/discovery`, { headers: userHeader() });
+    const data = r.ok ? await r.json() : null;
+    const needs = (data && data.stakeholder_needs) || [];
+    const stories = (data && data.stories) || [];
+
+    const discGoal = document.getElementById('discGoalText');
+    if (discGoal) discGoal.textContent = (data?.goal || '—').slice(0, 120);
+
+    const stream = document.getElementById('discStream');
+
+    if (!needs.length && !stories.length) {
+      // No discovery yet — show inline "Run Discovery" prompt
+      const needsList = document.getElementById('discNeedsList');
+      if (needsList) needsList.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:12px;padding:20px 0;">
+          <div style="color:var(--text-dim);font-size:13px;">Discovery has not been run for this project yet.</div>
+          <div style="color:var(--text-faint);font-size:12px;">The Product Owner will analyse the goal and generate stakeholder needs, requirements, and stories.</div>
+          <button onclick="seedBacklog('${esc(projectId)}', true)" style="align-self:flex-start;padding:9px 20px;background:var(--sm);border:none;border-radius:4px;color:#0c0e14;font-weight:700;cursor:pointer;font-size:13px;">Run Discovery →</button>
+        </div>`;
+      if (stream) stream.innerHTML = '';
+      return;
+    }
+
+    if (stream) stream.innerHTML = `<div style="padding:4px 0;color:var(--text-faint);font-style:italic;font-size:11px;">Loaded from persisted Discovery artifacts.</div>`;
+
+    _showDiscoveryNeeds(needs);
+    _renderPersistedStories(stories);
+
+    const artifacts = document.getElementById('discArtifacts');
+    if (artifacts && needs.length) artifacts.style.display = '';
+    const approveBtn = document.getElementById('btnApproveDiscovery');
+    if (approveBtn) {
+      if (data.status === 'approved') {
+        approveBtn.textContent = '✓ Discovery Approved';
+        approveBtn.disabled = true;
+        approveBtn.style.opacity = '0.6';
+      } else {
+        approveBtn.textContent = 'Approve Discovery →';
+        approveBtn.disabled = false;
+        approveBtn.style.opacity = '1';
+      }
+    }
+  } catch (_) {
+    const stream = document.getElementById('discStream');
+    if (stream) stream.innerHTML = `<div style="color:var(--danger);font-size:11px;">Could not load Discovery artifacts.</div>`;
+  }
+}
+
+function _resetDiscoveryView(projectId) {
+  // Reset all sections to initial state before loading/polling
+  const needsList = document.getElementById('discNeedsList');
+  if (needsList) needsList.innerHTML = `<div style="color:var(--text-faint);font-size:12px;font-style:italic;">Analysing…</div>`;
+  const storiesSection = document.getElementById('discStoriesSection');
+  if (storiesSection) storiesSection.style.display = 'none';
+  const artifacts = document.getElementById('discArtifacts');
+  if (artifacts) artifacts.style.display = 'none';
+  const stream = document.getElementById('discStream');
+  if (stream) stream.innerHTML = '';
+  // Reset approve button
+  const approveBtn = document.getElementById('btnApproveDiscovery');
+  if (approveBtn) { approveBtn.textContent = 'Approve Discovery →'; approveBtn.disabled = false; approveBtn.style.opacity = '1'; }
+}
+
+function _renderPersistedStories(stories) {
+  const storiesSection = document.getElementById('discStoriesSection');
+  const list = document.getElementById('discItemList');
+  if (!list || !stories.length) return;
+
+  list.innerHTML = stories.map(s => {
+    const pbBadge = s.pb_item_id
+      ? `<span style="font-size:9px;padding:1px 6px;background:var(--bg-elev-3);border-radius:8px;color:var(--text-faint);cursor:pointer;flex-shrink:0;"
+           onclick="highlightBacklogItem('${esc(s.pb_item_id)}')" title="View in Backlog">→ ${esc(s.pb_item_id)}</span>`
+      : '';
+    const snBadge = s.need_id
+      ? `<span style="font-size:9px;padding:1px 6px;background:rgba(93,184,255,.1);border:1px solid rgba(93,184,255,.2);border-radius:8px;color:var(--sm);flex-shrink:0;">${esc(s.need_id)}</span>`
+      : '';
+    return `
+      <div id="disc-story-${esc(s.story_id)}" style="display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--bg-elev-2);border-radius:4px;font-size:12px;">
+        <span style="color:var(--text-faint);font-size:10px;width:52px;flex-shrink:0;">${esc(s.story_id)}</span>
+        ${snBadge}
+        <span style="color:var(--text);flex:1;">${esc(s.title)}</span>
+        <span style="color:var(--text-faint);font-size:10px;flex-shrink:0;">${(s.priority||'med').toUpperCase()} · ${s.story_points||2}pts</span>
+        ${pbBadge}
+      </div>`;
+  }).join('');
+  if (storiesSection) storiesSection.style.display = '';
+}
+
+function highlightBacklogItem(pbItemId) {
+  showView('project-detail');
+  setTimeout(() => {
+    const row = document.querySelector(`tr[data-item-id="${pbItemId}"]`);
+    if (row) {
+      row.scrollIntoView({ behavior:'smooth', block:'center' });
+      row.style.background = 'rgba(212,255,58,.08)';
+      setTimeout(() => { row.style.background = ''; }, 2000);
+    }
+  }, 300);
 }
 
 function renderProjectDetail(project, sprints) {
@@ -2172,7 +2640,25 @@ function renderProjectDetail(project, sprints) {
       <span class="proj-counter par">${project.partial_sprint_count || 0} partial</span>
       <span class="proj-counter blk">${project.blocked_sprint_count || 0} blocked</span>
     </div>
-    <div class="pb-panel" id="backlogPanel" data-project-id="${esc(project.project_id)}">
+    <!-- Discovery section — permanent project artifact -->
+    <div class="pb-panel" id="discoveryPanel" style="margin-bottom:0;border-bottom:none;border-radius:6px 6px 0 0;">
+      <div class="pb-hd" style="padding-bottom:12px;">
+        <div>
+          <div class="pb-title" style="display:flex;align-items:center;gap:8px;">
+            🔍 Discovery
+            <span id="discStatusBadge" style="font-size:9px;padding:2px 7px;border-radius:10px;background:var(--bg-elev-3);color:var(--text-faint);font-weight:700;letter-spacing:.04em;">LOADING</span>
+          </div>
+          <div class="pb-sub">Stakeholder Needs → Requirements → Stories → Backlog</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="pb-btn" onclick="seedBacklog('${esc(project.project_id)}', true)">↻ Regenerate</button>
+          <button class="pb-btn primary" id="viewDiscoveryBtn" onclick="openDiscoveryPersisted('${esc(project.project_id)}')">View Discovery →</button>
+        </div>
+      </div>
+      <div id="discoveryPreview" style="padding:0 0 14px;display:flex;flex-wrap:wrap;gap:8px;"></div>
+    </div>
+
+    <div class="pb-panel" id="backlogPanel" data-project-id="${esc(project.project_id)}" style="border-radius:0 0 6px 6px;border-top:1px dashed var(--border);">
       <div class="pb-hd">
         <div>
           <div class="pb-title">Product Backlog</div>
@@ -2249,6 +2735,9 @@ async function loadBacklog(projectId, readOnly) {
       return;
     }
     const data = await r.json();
+    // F6: Cache approval status for Plan Sprint button rendering
+    if (!window._backlogApproved) window._backlogApproved = {};
+    window._backlogApproved[projectId] = !!data.approved;
     renderBacklog(projectId, data.items || [], !!readOnly);
   } catch (e) {
     body.innerHTML = `<div class="pb-err">Couldn't reach backlog API.</div>`;
@@ -2312,12 +2801,19 @@ function renderBacklog(projectId, items, readOnly) {
     </tr>`;
   }
 
+  // F6: Plan Sprint requires Discovery approval
+  const isApproved = !!(window._backlogApproved && window._backlogApproved[projectId]);
+  const planBtn = isApproved
+    ? `<button class="pb-btn primary" onclick="planSprintFromSelection('${esc(projectId)}')">Plan Sprint →</button>`
+    : `<button class="pb-btn" disabled title="Complete and Approve Discovery first" style="opacity:.45;cursor:not-allowed;">Plan Sprint →</button>
+       <span style="font-size:10px;color:var(--text-faint);margin-left:6px;">Approve Discovery first</span>`;
+
   const planBar = (!readOnly && sel.size > 0) ? `
     <div class="pb-plan-bar" id="pbPlanBar">
       <div class="pb-plan-info"><b>${sel.size}</b> item${sel.size===1?'':'s'} selected for next sprint</div>
-      <div>
+      <div style="display:flex;align-items:center;gap:6px;">
         <button class="pb-btn" onclick="clearBacklogSelection('${esc(projectId)}')">Clear</button>
-        <button class="pb-btn primary" onclick="planSprintFromSelection('${esc(projectId)}')">Plan Sprint →</button>
+        ${planBtn}
       </div>
     </div>` : '';
 
@@ -2332,6 +2828,11 @@ function renderBacklog(projectId, items, readOnly) {
     ${planBar}
     <div id="pbAddSlot"></div>
   `;
+
+  // Apply traceability badges from cached Discovery data
+  if (window._discoveryData && window._discoveryData[projectId]) {
+    _applyBacklogTraceability(projectId, window._discoveryData[projectId]);
+  }
 }
 
 function toggleBacklogSelection(projectId, itemId, checked) {
@@ -2347,24 +2848,130 @@ function clearBacklogSelection(projectId) {
 }
 
 async function seedBacklog(projectId, force) {
-  const btn = document.getElementById('pbSeedBtn') || document.getElementById('pbReseedBtn');
-  const btnOrigText = btn ? btn.textContent : 'Generate Backlog';
-  if (btn) { btn.disabled = true; btn.textContent = 'Generating…'; }
+  // Launch async Discovery job → switch to Discovery view for live event stream
+  const url = `/api/projects/${encodeURIComponent(projectId)}/backlog/seed${force?'?force=true':''}`;
   try {
-    const url = `/api/projects/${encodeURIComponent(projectId)}/backlog/seed${force?'?force=true':''}`;
     const r = await fetch(url, { method:'POST', headers: userHeader() });
     if (!r.ok) {
-      const body = document.getElementById('backlogBody');
-      if (body) body.innerHTML = `<div class="pb-err">Seed failed (${r.status}). <a href="#" onclick="seedBacklog('${esc(projectId)}',${!!force});return false;">Retry</a></div>`;
-      if (btn) { btn.disabled = false; btn.textContent = btnOrigText; }
+      alert(`Discovery failed (${r.status}). Please try again.`);
       return;
     }
-    await loadBacklog(projectId);
+    const d = await r.json();
+    // If backend returned immediately (backlog_exists + skipped), skip to project view
+    if (d.skipped && !force) {
+      await loadBacklog(projectId);
+      return;
+    }
+    // Start async Discovery flow
+    const jobId = d.job_id;
+    if (!jobId) { await loadBacklog(projectId); return; }
+
+    // Prepare Discovery view — full reset then set goal
+    _resetDiscoveryView(projectId);
+    const project = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {headers:userHeader()}).then(r=>r.ok?r.json():null).catch(()=>null);
+    const goalText = project?.project_goal || project?.goal || '—';
+    const discGoal = document.getElementById('discGoalText');
+    if (discGoal) discGoal.textContent = goalText.slice(0, 120);
+
+    showView('discovery');
+    pollDiscovery(projectId, jobId, 0);
   } catch (e) {
-    const body = document.getElementById('backlogBody');
-    if (body) body.innerHTML = `<div class="pb-err">Seed request failed. <a href="#" onclick="seedBacklog('${esc(projectId)}',${!!force});return false;">Retry</a></div>`;
-    if (btn) { btn.disabled = false; btn.textContent = btnOrigText; }
+    alert('Discovery request failed. Please try again.');
   }
+}
+
+let _discPollInterval = null;
+
+function pollDiscovery(projectId, jobId, seenCount) {
+  if (_discPollInterval) clearInterval(_discPollInterval);
+  _discPollInterval = setInterval(async () => {
+    try {
+      const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/backlog/seed/${jobId}/status`, {headers:userHeader()});
+      if (!r.ok) return;
+      const d = await r.json();
+
+      // Render new events
+      const stream = document.getElementById('discStream');
+      if (stream && d.events && d.events.length > seenCount) {
+        const newEvts = d.events.slice(seenCount);
+        seenCount = d.events.length;
+        newEvts.forEach(ev => {
+          const line = document.createElement('div');
+          line.style.cssText = 'padding:2px 0;';
+          line.innerHTML = `<span style="color:var(--po);font-weight:700;">[PO]</span> <span style="color:#8899aa;">${esc(ev.message || '')}</span>`;
+          stream.appendChild(line);
+          stream.scrollTop = stream.scrollHeight;
+        });
+      }
+
+      // Update stakeholder needs as soon as epics are available
+      if (d.epics && d.epics.length) _showDiscoveryNeeds(d.epics);
+
+      if (d.status === 'done') {
+        clearInterval(_discPollInterval);
+        _discPollInterval = null;
+        _showDiscoveryArtifacts(d.epics || [], d.items || []);
+      } else if (d.status === 'failed') {
+        clearInterval(_discPollInterval);
+        _discPollInterval = null;
+        if (stream) stream.innerHTML += `<div style="color:var(--danger);margin-top:8px;">Discovery failed. <a href="#" onclick="backToProjectFromDiscovery();return false;">Go back</a></div>`;
+      }
+    } catch (_) {}
+  }, 1500);
+}
+
+function _showDiscoveryNeeds(epics) {
+  const list = document.getElementById('discNeedsList');
+  if (!list || !epics.length) return;
+  list.innerHTML = epics.map(e => `
+    <div style="display:flex;align-items:flex-start;gap:8px;padding:7px 10px;background:var(--bg-elev-2);border-radius:4px;font-size:12px;">
+      <span style="color:var(--sm);margin-top:1px;flex-shrink:0;">●</span>
+      <div>
+        <div style="color:var(--text);font-weight:600;">${esc(e.title||'')}</div>
+        ${e.description ? `<div style="color:var(--text-dim);font-size:11px;margin-top:2px;">${esc(e.description)}</div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function _showDiscoveryArtifacts(epics, items) {
+  // Stakeholder needs
+  _showDiscoveryNeeds(epics);
+
+  // Generated stories
+  const storiesSection = document.getElementById('discStoriesSection');
+  const list = document.getElementById('discItemList');
+  if (list && items.length) {
+    list.innerHTML = items.map((it, i) => `
+      <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--bg-elev-2);border-radius:4px;font-size:12px;">
+        <span style="color:var(--text-faint);font-size:10px;width:52px;flex-shrink:0;">US-${String(i+1).padStart(3,'0')}</span>
+        <span style="color:var(--text);flex:1;">${esc(it.title||'')}</span>
+        <span style="color:var(--text-faint);font-size:10px;flex-shrink:0;">${(it.priority||'med').toUpperCase()} · ${it.story_points||2}pts</span>
+      </div>`).join('');
+    if (storiesSection) storiesSection.style.display = '';
+  }
+
+  // Show approve button
+  const artifacts = document.getElementById('discArtifacts');
+  if (artifacts) artifacts.style.display = '';
+}
+
+async function approveDiscovery() {
+  const projectId = state.projectId;
+  if (!projectId) return;
+  try {
+    const btn = document.getElementById('btnApproveDiscovery');
+    if (btn) { btn.disabled = true; btn.textContent = 'Approving…'; }
+    const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/backlog/approve`, {method:'POST', headers:userHeader()});
+    if (!r.ok) { alert(`Approve failed (${r.status})`); if (btn) { btn.disabled=false; btn.textContent='Approve Discovery →'; } return; }
+    // Back to project detail — Plan Sprint button now enabled
+    showView('project-detail');
+    await loadBacklog(projectId);
+  } catch (e) { alert('Approve request failed.'); }
+}
+
+function backToProjectFromDiscovery() {
+  if (_discPollInterval) { clearInterval(_discPollInterval); _discPollInterval = null; }
+  showView('project-detail');
 }
 
 function toggleBacklogAdd(projectId) {
@@ -2437,7 +3044,8 @@ function startSprintFlowForProject(projectId, ev) {
   if (ev) ev.stopPropagation();
   state.projectId = projectId;
   const p = (state.projects || []).find(x => x.project_id === projectId);
-  state.projectTitle = p ? p.title : '';
+  state.projectTitle    = p ? p.title : '';
+  state.projectTechStack = p ? (p.technology_stack || null) : null;
   showView('intro');
   const g = document.getElementById('goalInput');
   if (g) {
@@ -2545,8 +3153,11 @@ function cancelSprintFlow() {
 async function loadDashboard() {
   const container = document.getElementById('dashContent');
   if (container) container.innerHTML = '<div class="dash-empty" style="padding:40px 0;text-align:center;">Loading…</div>';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch('/api/sprints', { headers: userHeader() });
+    const res = await fetch('/api/sprints', { headers: userHeader(), signal: ctrl.signal });
+    clearTimeout(timer);
     if (res.ok) {
       const data = await res.json();
       renderDashboard(data.sprints || [], data.user_is_admin || false);
@@ -2554,7 +3165,11 @@ async function loadDashboard() {
       renderDashboard([], false, `API error ${res.status} — could not load sprints.`);
     }
   } catch (e) {
-    renderDashboard([], false, 'Could not reach the API. Is cognitwin-api running?');
+    clearTimeout(timer);
+    const msg = e.name === 'AbortError'
+      ? 'Backend did not respond (8 s timeout). Is cognitwin-api running?'
+      : 'Could not reach the API. Is cognitwin-api running?';
+    renderDashboard([], false, msg);
   }
 }
 
@@ -2650,16 +3265,34 @@ async function openSprintFromDashboard(sprintId, goal) {
     if (cnt) cnt.textContent = '0';
   });
   document.getElementById('completeBanner').classList.remove('show');
+  const _gpp = document.getElementById('gpPanel'); if (_gpp) _gpp.classList.remove('show');
   document.getElementById('streamBody').innerHTML = `<div class="log-line"><span class="log-ts">--:--</span><span class="log-tag system">[SYSTEM]</span><span class="log-msg">Loaded sprint ${esc(sprintId)}</span></div>`;
   const evCnt2 = document.getElementById('evCount'); if (evCnt2) evCnt2.textContent = '0 events';
-  // Show review mode initially (planning phase)
+  document.getElementById('goalDisplay').textContent = goal || sprintId;
+  document.getElementById('info-id').textContent     = sprintId;
+
+  // Auto-approve if sprint is already past planning phase.
+  // When opening an executing/complete sprint from the dashboard, the user
+  // already approved (or the sprint ran autonomously) — go straight to the
+  // Kanban board instead of showing the planning review card again.
+  const _autoApprovePhases = ['executing','running','complete','blocked',
+                               'waiting_sprint_review','reviewed_partial'];
+  const _sprintPhaseHint = (() => {
+    // Try to infer phase from the dashboard entry we just clicked
+    // (goal string sometimes carries phase; otherwise default to unknown).
+    return '';
+  })();
+
+  // We'll let the first poll response decide: if phase is past planning,
+  // _autoApproveOnFirstPoll flag triggers approveSprintPlan() silently.
   state._planApproved = false;
+  state._autoApproveOnFirstPoll = true;   // checked in renderBoard()
+
   const rmEl2 = document.getElementById('reviewMode');
   const amEl2 = document.getElementById('activeMode');
   if (rmEl2) rmEl2.classList.add('visible');
   if (amEl2) amEl2.style.display = 'none';
-  document.getElementById('goalDisplay').textContent = goal || sprintId;
-  document.getElementById('info-id').textContent     = sprintId;
+
   showView('cockpit');
   setPulse('live');
   setSysLabel('LOADING');
@@ -2729,6 +3362,7 @@ const state = {
   _lastEvents:    [],
   _smHealth:      '',           // SM sprint health (healthy/at_risk/critical)
   goalText:       '',           // extracted goal text from events
+  projectTechStack: null,       // Wave 6: technology_stack dict from project record
 };
 
 // ── Navigation persistence ────────────────────────────────────────────────────
@@ -2831,6 +3465,10 @@ async function startSprint() {
     state.sprintId  = data.sprint_id;
     state.startTime = Date.now();
     state._planApproved = false;
+    // Once the sprint moves past planning (to executing/complete), auto-approve so
+    // the Code Output tab and execution view become visible without manual click.
+    // This mirrors the loadSprint() behaviour for already-running sprints.
+    state._autoApproveOnFirstPoll = true;
 
     document.getElementById('goalDisplay').textContent = goal;
     document.getElementById('info-id').textContent     = data.sprint_id;
@@ -2930,6 +3568,116 @@ function stopPolling(phase) {
   if (banner)  banner.classList.add('show');
   setPulse(pulse);
   setSysLabel(sys);
+  // Wave 6: trigger Generated Project panel when sprint is project-scoped
+  if (state.projectId) loadGeneratedProjectPanel(state.projectId);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  WAVE 6: GENERATED PROJECT PANEL
+// ══════════════════════════════════════════════════════════════════════════════
+
+// _updateCockpitStackBadge — refreshes the tech-stack pill in the top bar.
+// Reads state.projectTechStack (populated from project record on load/navigation).
+function _updateCockpitStackBadge() {
+  const badge = document.getElementById('cockpitStackBadge');
+  if (!badge) return;
+  const ts = state.projectTechStack;
+  if (ts && (ts.frontend || ts.backend || ts.database)) {
+    const labels = [
+      ts.frontend && _stackLabel('fe', ts.frontend),
+      ts.backend  && _stackLabel('be', ts.backend),
+      ts.database && _stackLabel('db', ts.database),
+    ].filter(Boolean).join(' · ');
+    badge.textContent = labels;
+    badge.classList.add('visible');
+  } else {
+    badge.textContent = '';
+    badge.classList.remove('visible');
+  }
+}
+
+// _stackLabel — converts raw stack key → short human label for badge display.
+function _stackLabel(layer, key) {
+  const map = {
+    // frontend
+    react:       'React',
+    vue:         'Vue',
+    angular:     'Angular',
+    html_css_js: 'HTML/CSS/JS',
+    svelte:      'Svelte',
+    // backend
+    fastapi:     'FastAPI',
+    flask:       'Flask',
+    django:      'Django',
+    nodejs:      'Node.js',
+    spring:      'Spring',
+    // database
+    postgresql:  'PostgreSQL',
+    mysql:       'MySQL',
+    sqlite:      'SQLite',
+    mongodb:     'MongoDB',
+    redis:       'Redis',
+  };
+  return map[key] || key;
+}
+
+// loadGeneratedProjectPanel — called by stopPolling() after a terminal phase.
+// Fetches GET /api/generated-projects/{projectId} and renders the GP panel.
+async function loadGeneratedProjectPanel(projectId) {
+  const panel = document.getElementById('gpPanel');
+  const body  = document.getElementById('gpPanelBody');
+  if (!panel || !body) return;
+  panel.classList.add('show');
+  body.innerHTML = '<span class="gp-err">Fetching generated project…</span>';
+  try {
+    const res = await fetch(
+      `/api/generated-projects/${encodeURIComponent(projectId)}`,
+      { headers: userHeader() },
+    );
+    if (res.status === 404) {
+      body.innerHTML = '<span class="gp-err">No generated project yet — files will appear after this sprint\'s materializer run completes.</span>';
+      return;
+    }
+    if (!res.ok) {
+      body.innerHTML = `<span class="gp-err">API error ${res.status}</span>`;
+      return;
+    }
+    const gp = await res.json();
+    // ── File counts per layer ──
+    const cf = gp.current_files || {};
+    const feCount = (cf.frontend || []).length;
+    const beCount = (cf.backend  || []).length;
+    const dbCount = (cf.database || []).length;
+    const rtCount = (cf.root     || []).length;
+    const totalFiles = feCount + beCount + dbCount + rtCount;
+    // ── Sprint contributions ──
+    const contribs = (gp.sprint_contributions || []).length;
+    // ── Technology stack ──
+    const ts  = gp.technology_stack || {};
+    const stackStr = [
+      ts.frontend && _stackLabel('fe', ts.frontend),
+      ts.backend  && _stackLabel('be', ts.backend),
+      ts.database && _stackLabel('db', ts.database),
+    ].filter(Boolean).join(' · ') || '—';
+    // ── Last updated ──
+    const updatedAt = (gp.updated_at || '').slice(0, 16).replace('T', ' ');
+    // ── Disk path hint ──
+    const gpDir = `generated_projects/${encodeURIComponent(gp.dir_name || projectId)}/current/`;
+    body.innerHTML = `
+      <span class="gp-stat"><b>ID</b> ${esc(gp.generated_project_id || '—')}</span>
+      <span class="gp-stat"><b>Stack</b> ${esc(stackStr)}</span>
+      <span class="gp-stat"><b>Files</b> ${totalFiles} (fe:${feCount} be:${beCount} db:${dbCount} root:${rtCount})</span>
+      <span class="gp-stat"><b>Sprints</b> ${contribs}</span>
+      <span class="gp-stat"><b>Updated</b> ${esc(updatedAt || '—')}</span>
+      <span class="gp-stat" style="color:var(--text-faint);font-size:9.5px;" title="Physical disk path">📁 ${esc(gpDir)}</span>`;
+    // Also update tech stack badge if not already set
+    if (!state.projectTechStack && ts.frontend) {
+      state.projectTechStack = ts;
+      _updateCockpitStackBadge();
+    }
+  } catch (e) {
+    body.innerHTML = `<span class="gp-err">Could not load generated project: ${esc(String(e))}</span>`;
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -2941,6 +3689,16 @@ function renderBoard(data) {
   document.getElementById('info-phase').textContent    = state.phase;
   applySprintReviewLock(state.phase);
   applyRetroLock(state.phase);
+
+  // Auto-approve: when a sprint is loaded from the dashboard and is already
+  // past the planning phase, skip the review card and go straight to the board.
+  const _pastPlanning = ['executing','running','complete','blocked',
+                         'waiting_sprint_review','reviewed_partial'];
+  if (state._autoApproveOnFirstPoll && !state._planApproved &&
+      _pastPlanning.includes(state.phase)) {
+    state._autoApproveOnFirstPoll = false;
+    approveSprintPlan();   // silently switches to Kanban board
+  }
 
   const columns = { todo: [], inprogress: [], waiting_review: [], done: [], blocked: [] };
   const normStatus = (raw) => {
@@ -2985,6 +3743,7 @@ function renderBoard(data) {
   _set('mr-total',   totalTasks);
   _set('mr-blocked', s.blocked || 0);
   _set('mr-conf',    s.confidence != null ? s.confidence + '%' : '—');
+  if (s.confidence != null) _updateProgressBar(s.confidence);
 
   // Review Mode ↔ Active Sprint switching
   const phase = state.phase;
@@ -2994,8 +3753,11 @@ function renderBoard(data) {
   // ── Review Mode: stays visible until user explicitly clicks Approve ──
   // Never auto-skip — even if sprint moved to executing, user must approve.
   if (!state._planApproved && reviewMode && activeMode) {
-    reviewMode.classList.add('visible');
+    reviewMode.classList.add('visible', 'plan-fullscreen');
     activeMode.style.display = 'none';
+    // F2: Sprint Planning is full-screen — hide sidebar
+    const sidebar = document.getElementById('lc-sidebar');
+    if (sidebar) sidebar.style.display = 'none';
 
     // Populate Sprint Goal
     const goalText = data.sprint_goal || data.product_goal || data.goal || state.goalText || '—';
@@ -3128,12 +3890,33 @@ function _lcMapId(id) {
     'ac-pre':'ac-pre','priority':'priority','backlog':'backlog',
     'sprint-goal':'sprint-goal','sprint-backlog':'sprint-backlog','devstrat':'devstrat',
     'execution':'execution','gates':'gates','arc':'arc','ac':'ac',
-    'po':'po','dod':'po', // DoD maps to PO step (no separate DoD step in sidebar)
+    'po':'po','dod':'dod',
+    'ba-analysis':'ba-analysis','arch-design':'arch-design',
+    'implementation':'implementation','tester-val':'tester-val',
     'increment':'increment',
     'review':'review','backlog-fb':'backlog-fb','retro':'retro',
     'retro-actions':'retro-actions','memory':'memory','updated-backlog':'updated-backlog',
   };
   return MAP[id] || id;
+}
+
+// Show/hide modular vs legacy execution steps based on window._useModular.
+// Called once by fetchModularConfig() and safe to call multiple times.
+function renderLifecycleSteps() {
+  const on = !!window._useModular;
+  const legacyOnly  = ['execution'];
+  const modularOnly = ['ba-analysis','arch-design','implementation','tester-val','dod'];
+  legacyOnly .forEach(id => { const el = document.getElementById('ps-' + id); if (el) el.style.display = on  ? 'none' : ''; });
+  modularOnly.forEach(id => { const el = document.getElementById('ps-' + id); if (el) el.style.display = on  ? '' : 'none'; });
+
+  // Re-number shared gate steps when modular (gates=15, arc=16, ac=17, po=18, increment=19→20)
+  const gateNums = on
+    ? { gates:15, arc:16, ac:17, dod:18, po:19, increment:20 }
+    : { gates:12, arc:13, ac:14, po:15, increment:16 };
+  Object.entries(gateNums).forEach(([id, n]) => {
+    const ic = document.getElementById('psi-' + id);
+    if (ic) ic.textContent = String(n);
+  });
 }
 
 function updateLifecycle(phase, events) {
@@ -3172,6 +3955,14 @@ function updateLifecycle(phase, events) {
   const dodFail    = has('definition of done not satisfied');
   const incDone    = has('increment updated');
 
+  // Modular execution signals
+  const hasBaStart    = has('ba analysis başlıyor') || has('ba analysis:');
+  const hasBaDone     = has('iş ihtiyacı:') || has('ba analysis') && (hasExec || has('teknik tasarım'));
+  const hasArchStart  = has('teknik tasarım hazırlanıyor') || has('architect design');
+  const hasArchDone   = has('strateji:') || has('mimari tasarım tamamlandı');
+  const hasTestStart  = has('doğrulama başlıyor') || has('tester validation');
+  const hasTestDone   = has('validasyon:');
+
   // Post-sprint signals
   const hasFeedback     = has('carry-over') || has('returned to product backlog');
   const hasRetro        = has('retro') || has('retrospective');
@@ -3207,14 +3998,29 @@ function updateLifecycle(phase, events) {
   // ── SPRINT EXECUTION ────────────────────────────────────────────
   if (isExecuting || isComplete) {
     const exDone = isComplete;
-    _lcSet('execution', hasExec  ? (exDone ? 'done' : 'active') : 'active');
-    _lcSet('gates',     hasGates ? (exDone ? 'done' : 'active') : (hasExec ? 'active' : 'locked'));
-    _lcSet('arc',       arcReady || arcFail ? (exDone ? 'done' : 'active') : (hasGates ? 'active' : 'locked'));
-    _lcSet('ac',        acPass || acFail || acSkip ? (exDone ? 'done' : 'active') : (arcReady ? 'active' : 'locked'));
-    _lcSet('po',        poAccept || poReject ? (exDone ? 'done' : 'active') : ((acPass || acSkip) ? 'active' : 'locked'));
+    if (window._useModular) {
+      // Modular path: BA → Arch → Implementation → Tester → Gates → …
+      _lcSet('ba-analysis',    hasBaDone   ? (exDone ? 'done' : 'done') : (hasBaStart   ? 'active' : 'active'));
+      _lcSet('arch-design',    hasArchDone ? (exDone ? 'done' : 'done') : (hasArchStart ? 'active' : (hasBaDone ? 'active' : 'locked')));
+      _lcSet('implementation', hasExec     ? (exDone ? 'done' : 'active') : (hasArchDone ? 'active' : 'locked'));
+      _lcSet('tester-val',     hasTestDone ? (exDone ? 'done' : 'active') : (hasTestStart ? 'active' : (hasExec ? 'active' : 'locked')));
+      _lcSet('gates',     hasGates ? (exDone ? 'done' : 'active') : (hasTestDone ? 'active' : 'locked'));
+      _lcSet('arc',       arcReady || arcFail ? (exDone ? 'done' : 'active') : (hasGates ? 'active' : 'locked'));
+      _lcSet('ac',        acPass || acFail || acSkip ? (exDone ? 'done' : 'active') : (arcReady ? 'active' : 'locked'));
+      _lcSet('dod',       dodDone || dodFail ? (exDone ? 'done' : 'active') : ((acPass || acSkip) ? 'active' : 'locked'));
+      _lcSet('po',        poAccept || poReject ? (exDone ? 'done' : 'active') : (dodDone ? 'active' : 'locked'));
+    } else {
+      // Legacy path: Developer Execution → Gates → …
+      _lcSet('execution', hasExec  ? (exDone ? 'done' : 'active') : 'active');
+      _lcSet('gates',     hasGates ? (exDone ? 'done' : 'active') : (hasExec ? 'active' : 'locked'));
+      _lcSet('arc',       arcReady || arcFail ? (exDone ? 'done' : 'active') : (hasGates ? 'active' : 'locked'));
+      _lcSet('ac',        acPass || acFail || acSkip ? (exDone ? 'done' : 'active') : (arcReady ? 'active' : 'locked'));
+      _lcSet('po',        poAccept || poReject ? (exDone ? 'done' : 'active') : ((acPass || acSkip) ? 'active' : 'locked'));
+    }
     _lcSet('increment', incDone ? 'done' : (poAccept ? 'active' : 'locked'));
   } else {
-    ['execution','gates','arc','ac','po','increment'].forEach(s => _lcSet(s, 'locked'));
+    ['execution','ba-analysis','arch-design','implementation','tester-val',
+     'gates','arc','ac','dod','po','increment'].forEach(s => _lcSet(s, 'locked'));
   }
 
   // ── POST-SPRINT ─────────────────────────────────────────────────
@@ -3238,11 +4044,15 @@ function deriveAgentStates(board) {
     setAgent('po',  'done',  'Backlog and acceptance criteria finalised.');
     setAgent('sm',  'done',  'Sprint closed.');
     setAgent('dev', 'done',  'All assigned tasks processed.');
+    if (window._useModular) {
+      setAgent('ba',   'done', 'Business analysis complete.');
+      setAgent('arch', 'done', 'Architecture design complete.');
+      setAgent('test', 'done', 'Validation complete.');
+    }
     return;
   }
   if (phase === 'planning') {
     setAgent('po',  'thinking', 'Decomposing product goal into user stories…');
-    // SM transitions from idle → talking once sprint planning check starts
     const smHasEvents = Object.values(state.boardTasks).length > 0 ||
       document.getElementById('sm-events').textContent !== '0';
     if (smHasEvents) {
@@ -3251,11 +4061,48 @@ function deriveAgentStates(board) {
       setAgent('sm', 'idle', 'Awaiting backlog');
     }
     setAgent('dev', 'idle', 'Awaiting sprint plan');
+    if (window._useModular) {
+      setAgent('ba',   'idle', 'Awaiting sprint start');
+      setAgent('arch', 'idle', 'Awaiting BA analysis');
+      setAgent('test', 'idle', 'Awaiting implementation');
+    }
   } else if (phase === 'executing') {
     setAgent('po',  'idle',    'Backlog ready — reviewing task outputs.');
     setAgent('sm',  'working', 'Monitoring sprint health, tracking blockers.');
-    setAgent('dev', 'working', 'Implementing sprint tasks…');
+    if (window._useModular) {
+      setAgent('ba',   'working', 'Analysing business needs and scope…');
+      setAgent('arch', 'working', 'Designing technical solution…');
+      setAgent('dev',  'working', 'Implementing sprint tasks…');
+      setAgent('test', 'working', 'Validating implementation…');
+    } else {
+      setAgent('dev', 'working', 'Implementing sprint tasks…');
+    }
   }
+
+  // F5: Show only agents relevant to the current phase
+  _applyAgentVisibility(phase);
+}
+
+function _applyAgentVisibility(phase) {
+  // Execution only shown after approval — during planning, sidebar is hidden anyway
+  const PHASE_VISIBLE = {
+    planning:              new Set(['sm']),
+    executing:             new Set(window._useModular ? ['ba','arch','dev','test'] : ['dev']),
+    waiting_sprint_review: new Set(['po']),
+    reviewed_partial:      new Set(['po']),
+    complete:              new Set(['po','sm']),
+    blocked:               new Set(['sm']),
+  };
+  const visible = PHASE_VISIBLE[phase] || new Set(['po','sm','dev']);
+  ['po','sm','dev'].forEach(role => {
+    const row = document.getElementById('agentRow-' + role);
+    if (row) row.style.display = visible.has(role) ? '' : 'none';
+  });
+  // Modular rows controlled by extraAgentRows + testAgentRow
+  const extra = document.getElementById('extraAgentRows');
+  const testRow = document.getElementById('testAgentRow');
+  if (extra)   extra.style.display   = (window._useModular && visible.has('ba'))   ? '' : 'none';
+  if (testRow) testRow.style.display = (window._useModular && visible.has('test')) ? '' : 'none';
 }
 
 function setAgent(role, stateKey, thought) {
@@ -3286,12 +4133,23 @@ function updateAgentThoughtsFromEvents(events) {
     const ev = latest[agent];
     if (ev) {
       const thoughtEl = document.getElementById('thought-' + role);
-      thoughtEl.classList.remove('empty');
-      thoughtEl.textContent = ev.message;
+      if (thoughtEl) { thoughtEl.classList.remove('empty'); thoughtEl.textContent = ev.message; }
     }
   });
   if (latest.sm) document.getElementById('sm-events').textContent =
     events.filter(e => e.agent === 'sm').length;
+
+  // Modular agent sidebar mini-thoughts + badge updates
+  if (window._useModular) {
+    ['ba','arch','test'].forEach(role => {
+      const ev = latest[role];
+      if (!ev) return;
+      const miniThought = document.getElementById('thought-' + role + '-mini');
+      const badge       = document.getElementById('badge-' + role);
+      if (miniThought) { miniThought.textContent = (ev.message || '').slice(0, 40) || '—'; }
+      if (badge) { badge.className = 'sa-badge working'; badge.textContent = 'working'; }
+    });
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -3321,21 +4179,149 @@ function renderEvents(data) {
     const agent= ev.agent || 'system';
     const isCer= ev.type === 'ceremony';
 
-    const TAG_MAP = { po:'[PO]', sm:'[SM]', dev:'[DEV]', gate:'[GATE]', system:'[SYSTEM]' };
+    const TAG_MAP = { po:'[PO]', sm:'[SM]', dev:'[DEV]', ba:'[BA]', arch:'[ARCH]', test:'[TEST]', gate:'[GATE]', system:'[SYSTEM]' };
     const tag = isCer ? '[CEREMONY]' : (TAG_MAP[agent] || '[SYSTEM]');
     const cls = isCer ? 'system' : agent;
 
+    // Ontology events — emitted with type="ontology" and message starting "[ONTO]"
+    const isOnto = (ev.type === 'ontology') || msg.startsWith('[ONTO]');
+
     const line = document.createElement('div');
     line.className = 'log-line';
-    line.innerHTML =
-      `<span class="log-ts">${ts}</span>` +
-      `<span class="log-tag ${cls}">${tag}</span>` +
-      `<span class="log-msg"></span>`;
-    line.querySelector('.log-msg').textContent = msg;
+    if (isOnto) {
+      // Render ontology events with dedicated [ONTO] tag and light-blue styling
+      line.innerHTML =
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag onto">[ONTO]</span>` +
+        `<span class="log-msg onto-msg"></span>`;
+      line.querySelector('.log-msg').textContent = msg.replace(/^\[ONTO\]\s*/,'');
+    } else {
+      line.innerHTML =
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag ${cls}">${tag}</span>` +
+        `<span class="log-msg"></span>`;
+      line.querySelector('.log-msg').textContent = msg;
+    }
     body.appendChild(line);
   });
 
   body.scrollTop = body.scrollHeight;
+
+  // F4: Update execution hero bar from latest modular agent event
+  _updateExecutionHero(events);
+  // Artifact panel: parse events → show what agents produced
+  _updateArtifactPanel(events);
+}
+
+const _HERO_AGENT_LABELS = { ba:'Business Analyst', arch:'Software Architect', dev:'Developer', test:'Tester' };
+const _HERO_AGENT_COLORS = { ba:'var(--ba)', arch:'var(--arch)', dev:'var(--dev)', test:'var(--test)' };
+
+// ── Artifact Panel ────────────────────────────────────────────────────────────
+// Parses the event stream to extract what each agent produced and displays it
+// as artifact cards in the left panel of the execution cockpit.
+function _updateArtifactPanel(events) {
+  if (!state._planApproved) return;
+
+  // ── Ontology source chips (reused from Planning Preview) ─────────────────
+  // Build a small ontology badge string to append when [ONTO] is present in
+  // the thought message — gives the artifact panel ontology attribution.
+  function _ontoChip(ttlName) {
+    return `<span style="display:inline-block;margin-left:6px;padding:1px 5px;` +
+           `border-radius:2px;border:1px solid rgba(125,211,252,.3);` +
+           `background:rgba(125,211,252,.06);color:#7dd3fc;font-size:8px;` +
+           `font-weight:700;letter-spacing:.04em;">📖 ${ttlName}</span>`;
+  }
+
+  // BA: business need + req_type annotation from "[ONTO]" in thought
+  const baThought = [...events].reverse().find(e => e.agent === 'ba' && e.type === 'thought');
+  if (baThought) {
+    const raw = baThought.message || '';
+    // Extract: "İş ihtiyacı: <need> | [ONTO] Gereksinim tipi: [TYPE] (ttl)"
+    const needPart = raw.split('|')[0].replace(/^iş ihtiyacı:\s*/i, '').trim();
+    const reqMatch = raw.match(/\[ONTO\].*?\[([A-Z_-]+)\]/i);
+    const reqType  = reqMatch ? reqMatch[1] : null;
+    const reqBadge = reqType
+      ? `<span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:2px;` +
+        `background:rgba(167,139,250,.15);border:1px solid rgba(167,139,250,.3);` +
+        `color:var(--ba);font-size:8px;font-weight:800;">${reqType}</span>`
+      : '';
+    const ontoChip = raw.includes('[ONTO]') ? _ontoChip('business_analyst.ttl') : '';
+    _setArtifact('BA',
+      `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Business Need ${ontoChip}</div>` +
+      `${esc(needPart)}${reqBadge}`);
+  }
+
+  // ARCH: strategy + ontology classes from "[ONTO]" in thought
+  const archThought = [...events].reverse().find(e => e.agent === 'arch' && e.type === 'thought');
+  if (archThought) {
+    const raw = archThought.message || '';
+    const stratPart = raw.split(' — ')[0].replace(/^strateji:\s*/i, '').trim();
+    const ontoPart  = raw.includes('[ONTO]') ? raw.split('[ONTO]').pop().trim() : '';
+    const ontoChip  = raw.includes('[ONTO]') ? _ontoChip('software_architect.ttl') : '';
+    _setArtifact('ARCH',
+      `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Technical Decision ${ontoChip}</div>` +
+      `<span style="font-weight:600;">${esc(stratPart)}</span>` +
+      (ontoPart ? `<div style="font-size:9px;color:#7dd3fc;margin-top:4px;opacity:.8;">${esc(ontoPart)}</div>` : ''));
+  }
+
+  // DEV: last dev action event
+  const devAction = [...events].reverse().find(e => e.agent === 'dev' && e.type === 'action');
+  if (devAction) {
+    _setArtifact('DEV', `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Implementation</div>${esc(devAction.message || '')}`);
+  }
+
+  // TEST: validation result + ontology attribution from "[ONTO]" in thought
+  const testThought = [...events].reverse().find(e => e.agent === 'test' && e.type === 'thought');
+  if (testThought) {
+    const msg    = testThought.message || '';
+    const passed = msg.toLowerCase().includes('passed') || msg.toLowerCase().includes('pass');
+    const color  = passed ? 'var(--done)' : 'var(--danger)';
+    const displayMsg = msg.replace(/^validasyon:\s*/i,'').replace(/\s*\|\s*\[ONTO\].*/i,'');
+    const ontoChip   = msg.includes('[ONTO]') ? _ontoChip('tester.ttl') : '';
+    _setArtifact('TEST',
+      `<div style="font-size:10px;color:var(--text-faint);margin-bottom:3px;">Validation Result ${ontoChip}</div>` +
+      `<span style="color:${color};font-weight:700;">${passed ? '✓ PASSED' : '✗ FAILED'}</span> ` +
+      `<span style="font-size:10px;color:var(--text-dim);">${esc(displayMsg)}</span>`);
+  }
+}
+
+function _setArtifact(agent, html) {
+  const panel = document.getElementById('art' + agent);
+  const content = document.getElementById('art' + agent + 'Content');
+  const placeholder = document.getElementById('artPlaceholder');
+  if (panel)   { panel.style.display = ''; }
+  if (content) { content.innerHTML = html; }
+  if (placeholder) placeholder.style.display = 'none';
+}
+
+function _updateProgressBar(confidence) {
+  const bar   = document.getElementById('progressBar');
+  const label = document.getElementById('progressLabel');
+  if (!bar || !label) return;
+  const pct = Math.max(0, Math.min(100, confidence || 0));
+  bar.style.width = pct + '%';
+  bar.style.background = pct >= 80 ? 'var(--done)' : pct >= 40 ? 'var(--po)' : 'var(--text-dim)';
+  label.textContent = pct + '%';
+}
+
+function _updateExecutionHero(events) {
+  if (!state._planApproved) return;
+  const hero = document.getElementById('executionHero');
+  if (!hero) return;
+  const modular = (events || []).filter(e => ['ba','arch','dev','test'].includes(e.agent));
+  if (!modular.length) {
+    // Show generic executing state
+    if (state.phase === 'executing') hero.style.display = 'flex';
+    return;
+  }
+  const last = modular[modular.length - 1];
+  const dot = document.getElementById('heroDot');
+  const agentEl = document.getElementById('heroAgent');
+  const actionEl = document.getElementById('heroAction');
+  if (dot)     dot.style.color   = _HERO_AGENT_COLORS[last.agent] || 'var(--text-dim)';
+  if (agentEl) agentEl.textContent = _HERO_AGENT_LABELS[last.agent] || last.agent.toUpperCase();
+  if (actionEl) actionEl.textContent = last.message || '—';
+  hero.style.display = 'flex';
 }
 
 function formatTs(isoStr) {
@@ -4260,6 +5246,19 @@ function approveSprintPlan() {
   const activeMode = document.getElementById('activeMode');
   if (reviewMode) reviewMode.classList.remove('visible');
   if (activeMode) { activeMode.style.display = 'flex'; }
+  // Show execution body + progress bar
+  const execBody = document.getElementById('executionBody');
+  const execProg = document.getElementById('executionProgress');
+  if (execBody) execBody.style.display = 'flex';
+  if (execProg) execProg.style.display = '';
+  // F2: Restore sidebar after approval
+  const sidebar = document.getElementById('lc-sidebar');
+  if (sidebar) sidebar.style.display = '';
+  // F3: Hide Discovery + Planning phase bands — execution cockpit only
+  ['ph-discovery', 'ph-planning'].forEach(cls => {
+    const band = document.querySelector('.' + cls)?.closest('.phase-band');
+    if (band) band.style.display = 'none';
+  });
   // Update mode banner if we're in executing
   const btn = document.getElementById('btnApprove');
   const note = document.getElementById('approvedNote');
@@ -4345,6 +5344,77 @@ function updatePlanningPreview(events) {
     const nMatch = (backlogEv.message||'').match(/(\d+)\s+story/i);
     if (nMatch) { _set('pvStories', nMatch[1]); }
   }
+
+  // Capacity bar: pvPoints → percentage of 10pt budget
+  const pts = parseInt(document.getElementById('pvPoints')?.textContent) || 0;
+  if (pts > 0) {
+    const pct = Math.min(100, Math.round((pts / 10) * 100));
+    const bar = document.getElementById('pvCapacityBar');
+    const lbl = document.getElementById('pvCapacityLabel');
+    const color = pct > 90 ? 'var(--danger)' : pct > 70 ? 'var(--po)' : 'var(--done)';
+    if (bar) { bar.style.width = pct + '%'; bar.style.background = color; }
+    if (lbl) lbl.textContent = `${pts} / 10 pts — ${pct}% utilization`;
+  }
+
+  // "Why This Sprint?" — derived from health + risk count
+  const why = document.getElementById('pvWhySelected');
+  if (why && state._smHealth) {
+    const riskCount = events.filter(e => (e.message||'').toLowerCase().includes('risk detected:')).length;
+    const healthLabel = { healthy: '✓ Backlog is well-defined', at_risk: '⚠ Some stories need refinement', critical: '⚠ Backlog needs significant work' };
+    const reasons = [ healthLabel[state._smHealth.replace(' ','_')] || '✓ Sprint plan reviewed' ];
+    if (riskCount === 0) reasons.push('✓ No risks identified');
+    else reasons.push(`⚠ ${riskCount} risk${riskCount>1?'s':''} detected — review before approving`);
+    const pts2 = parseInt(document.getElementById('pvPoints')?.textContent) || 0;
+    if (pts2 > 0 && pts2 <= 10) reasons.push('✓ Fits sprint capacity');
+    else if (pts2 > 10) reasons.push('⚠ Exceeds typical capacity (10 pts)');
+    why.innerHTML = reasons.map(r => `<div style="padding:2px 0;">${esc(r)}</div>`).join('');
+  }
+
+  // ── Ontology Sources Panel — extract [ONTO] events and show in Planning Preview ─
+  // Collects distinct ontology source labels from events typed "ontology"
+  // or messages starting with "[ONTO]" and renders them as chips.
+  const ontoEvs = events.filter(e =>
+    e.type === 'ontology' || (e.message || '').startsWith('[ONTO]')
+  );
+  if (ontoEvs.length) {
+    const pvOntoBlock = document.getElementById('pvOntoBlock');
+    const pvOntoList  = document.getElementById('pvOntoList');
+    if (pvOntoBlock) pvOntoBlock.style.display = '';
+    if (pvOntoList) {
+      // Extract source TTL name and concept summary from message
+      // Message format: "[ONTO] <Role>: <ttl1> + <ttl2> — <summary>"
+      const seen = new Set();
+      const chips = [];
+      ontoEvs.forEach(e => {
+        const raw = (e.message || '').replace(/^\[ONTO\]\s*/, '');
+        // Extract role prefix (e.g. "PO:", "BA:", "Arch:")
+        const roleMatch = raw.match(/^([A-Za-z]+):\s*/);
+        const role = roleMatch ? roleMatch[1] : 'SYS';
+        // Extract TTL names (before the " — " separator)
+        const ttlPart = raw.replace(/^[A-Za-z]+:\s*/, '').split(' — ')[0];
+        const summary = raw.includes(' — ') ? raw.split(' — ').slice(1).join(' — ') : '';
+        const key = role + ':' + ttlPart;
+        if (!seen.has(key)) {
+          seen.add(key);
+          // Role color map
+          const roleColors = {
+            PO:'var(--po)', SM:'var(--sm)', BA:'var(--ba)',
+            Arch:'var(--arch)', Test:'var(--test)', SYS:'#fbbf24'
+          };
+          const col = roleColors[role] || '#7dd3fc';
+          chips.push(
+            `<div title="${esc(summary)}" style="display:inline-flex;align-items:center;gap:4px;` +
+            `padding:2px 8px;border-radius:3px;border:1px solid rgba(125,211,252,.25);` +
+            `background:rgba(125,211,252,.06);cursor:default;">` +
+            `<span style="color:${col};font-size:9px;font-weight:800;">${esc(role)}</span>` +
+            `<span style="color:#7dd3fc;font-size:9px;">${esc(ttlPart)}</span>` +
+            `</div>`
+          );
+        }
+      });
+      pvOntoList.innerHTML = chips.join('');
+    }
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -4379,6 +5449,11 @@ document.getElementById('resetBtn').onclick = () => {
   ['mr-done','mr-total','mr-blocked'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '0'; });
   const mrConf = document.getElementById('mr-conf'); if (mrConf) mrConf.textContent = '—';
   ['hs-healthy','hs-at_risk','hs-critical'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('hs-on'); });
+  // Reset Ontology Sources panel
+  const pvOntoBlockReset = document.getElementById('pvOntoBlock');
+  const pvOntoListReset  = document.getElementById('pvOntoList');
+  if (pvOntoBlockReset) pvOntoBlockReset.style.display = 'none';
+  if (pvOntoListReset)  pvOntoListReset.innerHTML = '';
   // Reset sidebar phase steps
   document.querySelectorAll('.phase-step').forEach(el => el.classList.remove('ps-done','ps-active'));
   document.querySelectorAll('.ps-ic').forEach((ic, i) => { if (!ic.textContent.match(/[0-9★]/)) ic.textContent = i + 1; });
@@ -4396,6 +5471,7 @@ document.getElementById('resetBtn').onclick = () => {
   document.getElementById('startBtn').textContent = 'Start Sprint ↵';
   document.getElementById('startBtn').disabled    = false;
   document.getElementById('completeBanner').classList.remove('show');
+  const _gpPanel2 = document.getElementById('gpPanel'); if (_gpPanel2) _gpPanel2.classList.remove('show');
   document.getElementById('streamBody').innerHTML = `
     <div class="log-line">
       <span class="log-ts">--:--</span>
@@ -4437,6 +5513,64 @@ function setPulse(cls) {
 
 function setSysLabel(txt) {
   document.getElementById('sysLabel').textContent = txt;
+}
+
+// ── Modular path badge + sidebar + lifecycle ─────────────────────────────────
+// Reads /api/config once at startup.  Sets window._useModular and:
+//   • Updates topbar badge
+//   • Injects BA/ARCH/TEST rows into #extraAgentRows when ON
+//   • Re-renders lifecycle with modular step list when ON
+// Silent fail — badge stays hidden if the endpoint is unavailable.
+async function fetchModularConfig() {
+  try {
+    const r = await fetch('/api/config');
+    if (!r.ok) return;
+    const d = await r.json();
+    const badge = document.getElementById('modularBadge');
+    if (!badge) return;
+    const on = !!d.use_modular_agents;
+    window._useModular = on;
+
+    // ── Topbar badge ──
+    badge.textContent = on ? 'MODULAR: ON' : 'MODULAR: OFF';
+    badge.style.display = '';
+    if (on) {
+      badge.style.color       = 'var(--done)';
+      badge.style.borderColor = 'rgba(122,217,122,.35)';
+      badge.style.background  = 'rgba(122,217,122,.08)';
+    }
+
+    // ── Sidebar: inject BA / ARCH / TEST rows ──
+    const extra = document.getElementById('extraAgentRows');
+    if (extra) {
+      if (on) {
+        extra.innerHTML =
+          `<div class="sa-row">
+            <span class="sa-dot" style="color:var(--ba);font-size:14px;line-height:1">●</span>
+            <span class="sa-name">BA</span>
+            <span class="sa-badge" id="badge-ba">idle</span>
+            <span class="sa-thought" id="thought-ba-mini">—</span>
+          </div>
+          <div class="sa-row">
+            <span class="sa-dot" style="color:var(--arch);font-size:14px;line-height:1">●</span>
+            <span class="sa-name">ARCH</span>
+            <span class="sa-badge" id="badge-arch">idle</span>
+            <span class="sa-thought" id="thought-arch-mini">—</span>
+          </div>`;
+        extra.style.display = '';
+      } else {
+        extra.innerHTML = '';
+      }
+    }
+
+    // ── TEST row: inject after DEV row ──
+    const testRow = document.getElementById('testAgentRow');
+    if (testRow) testRow.style.display = on ? '' : 'none';
+
+    // ── Lifecycle: re-render with correct step list ──
+    if (typeof renderLifecycleSteps === 'function') renderLifecycleSteps();
+
+  } catch (_) { /* silent — badge stays hidden */ }
 }
 
 // Boot — fail-safe: if init throws, fall back to login view rather than a blank page.

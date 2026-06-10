@@ -418,7 +418,7 @@ def _step_product_owner(
     # output explicitly includes sprint scope, story IDs, and out_of_scope marks.
     draft = ""
     try:
-        from src.pipeline.shared import _safe_chat  # lazy — avoids ollama at module load
+        from src.pipeline.shared import _agile_safe_chat as _safe_chat  # lazy
         resp  = _safe_chat(
             DEFAULT_MODEL,
             [
@@ -441,7 +441,7 @@ def _step_product_owner(
     # Avoids falling to the generic English POLLMAgent pipeline.
     if not _usable(draft):
         try:
-            from src.pipeline.shared import _safe_chat  # noqa: re-import inside guard is fine
+            from src.pipeline.shared import _agile_safe_chat as _safe_chat  # noqa
             in_feats_str = ", ".join(
                 label for pat, label in _SCOPE_IN_PATTERNS if pat.search(original)
             )

@@ -45,6 +45,27 @@ _HUMAN_TASK_REVIEW_MODE: bool = (
     os.getenv("HUMAN_TASK_REVIEW_MODE", "").strip().lower() in ("true", "1", "yes")
 )
 
+# Modular path is now the SINGLE mode (the USE_MODULAR_AGENTS toggle was retired).
+# Kept as a constant so /api/config keeps reporting the cockpit "modular" badge.
+_USE_MODULAR_AGENTS: bool = True
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Config endpoint — read-only, no auth required (non-sensitive feature flag)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@cockpit_router.get("/api/config")
+async def get_config():
+    """Return read-only runtime configuration flags for the cockpit UI.
+
+    Currently exposes:
+      use_modular_agents — whether the modular DevelopmentTeam pipeline is
+                           active (USE_MODULAR_AGENTS env var).
+
+    No sensitive data is exposed.  No backend behaviour is changed.
+    """
+    return {"use_modular_agents": _USE_MODULAR_AGENTS}
+
 # Shared thread pool — keeps sprint runs off the main asyncio event loop
 _executor = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="cockpit-sprint")
 
@@ -396,6 +417,27 @@ def _run_sprint_background(sprint_id: str, goal: str,
         clean_goal = _clean_goal_for_po(goal)
         store = SprintStateStore.for_sprint(sprint_id)
         store.reset_for_isolated_sprint()
+
+        # ── Propagate the project technology stack into sprint state ──────────
+        # reset_for_isolated_sprint() clears technology_stack to {}.  Read the
+        # project record (canonical source) and snapshot it into the sprint
+        # state so the developer LLM and the materializer use the correct stack.
+        if project_id:
+            try:
+                from src.services.api import project_index as _pi  # noqa: PLC0415
+                _project_rec = _pi.get(project_id)
+                if _project_rec:
+                    store.set_technology_stack(_project_rec.get("technology_stack") or {})
+                    logger.debug(
+                        "cockpit: propagated technology_stack for project=%s sprint=%s",
+                        project_id, sprint_id,
+                    )
+            except Exception as _stack_exc:
+                logger.warning(
+                    "cockpit: failed to propagate technology_stack project=%s: %s",
+                    project_id, _stack_exc,
+                )
+
         seeded = _seed_selected_backlog(store, sprint_id, project_id, selected_item_ids or [])
         if seeded:
             registry.append_event(
@@ -460,6 +502,36 @@ def _run_sprint_background(sprint_id: str, goal: str,
         })
         _refresh_project_counts((sprint_index.get_entry(sprint_id) or {}).get("project_id"))
 
+        # ── Materialise sprint output into the GeneratedProject tree ──────────
+        # After a sprint associated with a project completes, route the produced
+        # files into generated_projects/{project_id}/current/{frontend,backend,
+        # database} and snapshot them under sprint_history/{sprint_id}/.
+        # Only runs when project_id is set and run_sprint() succeeded.
+        # The materializer is fail-safe: any I/O error returns None and is logged.
+        if project_id:
+            try:
+                from src.project_materializer.materializer import ProjectMaterializer  # noqa: PLC0415
+                _gp_id = ProjectMaterializer().materialize(sprint_id, project_id)
+                if _gp_id:
+                    sprint_index.update_entry(sprint_id, {"generated_project_id": _gp_id})
+                    registry.append_event(
+                        sprint_id, "system", "generated_project",
+                        f"GeneratedProject ready: {_gp_id}",
+                    )
+                    logger.info(
+                        "cockpit: materialised sprint=%s → generated_project_id=%s",
+                        sprint_id, _gp_id,
+                    )
+                else:
+                    logger.info(
+                        "cockpit: materializer returned None sprint=%s (no files or no project)",
+                        sprint_id,
+                    )
+            except Exception as _mat_exc:
+                logger.warning(
+                    "cockpit: materializer failed sprint=%s: %s", sprint_id, _mat_exc,
+                )
+
         logger.info(
             "cockpit: sprint=%s finished  status=%s  completed=%d  blocked=%d",
             sprint_id, final_status,
@@ -501,6 +573,15 @@ async def start_sprint(req: SprintStartRequest, request: Request):
                     status_code=403,
                     detail="Access denied: you do not own this project.",
                 )
+
+    # Discovery approval gate: sprint cannot start without approved backlog.
+    if project_id:
+        from src.services.api import product_backlog_store as _pbs  # noqa: PLC0415
+        if not _pbs.is_approved(project_id):
+            raise HTTPException(
+                status_code=400,
+                detail="Discovery must be approved before starting a sprint.",
+            )
 
     # Selection-driven planning: derive goal from selected backlog items if absent.
     if selected_ids and project_id:

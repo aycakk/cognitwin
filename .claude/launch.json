@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cognitwin-portal",
+      "runtimeExecutable": "echo",
+      "runtimeArgs": ["portal already running on nginx"],
+      "port": 8080
+    }
+  ]
+}

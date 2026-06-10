@@ -459,3 +459,616 @@ def build_scrum_master_ontology_context() -> str:
 
     lines.append("=== END SCRUM MASTER ONTOLOGY CONTEXT ===")
     return "\n".join(lines)
+
+
+# =============================================================================
+#  PO Sprint graph — product_owner.ttl + agile_core.ttl
+#  Used by POLLMAgent (sprint loop) before epic/story generation.
+#  Separate from _PO_GRAPH (pm_ontology + po_ontology for PersonalPO path).
+# =============================================================================
+
+_PO_SPRINT_GRAPH: Optional[object] = None
+_PO_SPRINT_GRAPH_TRIED: bool = False
+
+
+def _get_po_sprint_graph():
+    """Load and cache the PO Sprint rdflib Graph (product_owner.ttl + agile_core.ttl)."""
+    global _PO_SPRINT_GRAPH, _PO_SPRINT_GRAPH_TRIED
+    if _PO_SPRINT_GRAPH_TRIED:
+        return _PO_SPRINT_GRAPH
+    _PO_SPRINT_GRAPH_TRIED = True
+
+    onto_dir = Path(__file__).resolve().parents[2] / "ontologies"
+    po_files = ("product_owner.ttl", "agile_core.ttl")
+
+    try:
+        from rdflib import Graph
+        g = Graph()
+        loaded = False
+        for fname in po_files:
+            p = onto_dir / fname
+            if p.exists():
+                g.parse(str(p), format="turtle")
+                loaded = True
+                logger.debug("[PO-SPRINT-ONTOLOGY] Loaded: %s", p)
+            else:
+                logger.warning("[PO-SPRINT-ONTOLOGY] File not found: %s", p)
+        _PO_SPRINT_GRAPH = g if loaded else None
+    except Exception as exc:
+        logger.warning("[PO-SPRINT-ONTOLOGY] Load failed: %s", exc)
+        _PO_SPRINT_GRAPH = None
+
+    return _PO_SPRINT_GRAPH
+
+
+def _sparql_po_sprint(query: str) -> list[dict]:
+    """Execute a SPARQL SELECT against the PO Sprint graph."""
+    g = _get_po_sprint_graph()
+    if g is None:
+        return []
+    qres = g.query(query)
+    return [{str(v): str(row[v]) for v in qres.vars} for row in qres]
+
+
+def build_po_sprint_context() -> str:
+    """Build a formatted ontology context block for POLLMAgent (sprint loop).
+
+    Queries product_owner.ttl + agile_core.ttl for:
+      1. Priority vocabulary (Critical/High/Medium/Low + levels)
+      2. RoadmapTier individuals (Now/Next/Later/Vision)
+      3. Epic/Feature/Spike class descriptions
+      4. AcceptanceCriteria rdfs:comment format hint
+
+    The result is injected into decompose_goal() and generate_stories() prompts
+    so epic and story generation is grounded in the PO ontology vocabulary.
+    """
+    if _get_po_sprint_graph() is None:
+        return "[PO-SPRINT-ONTOLOGY: unavailable]"
+
+    lines = ["=== SPRINT PLANLAMA ONTOLOJİ BAĞLAMI ==="]
+
+    # NOTE: Correct namespaces verified from TTL files:
+    #   product_owner.ttl : po:  <http://cognitwin.org/product_owner#>
+    #   agile_core.ttl    : agile: <http://cognitwin.org/agile_core#>
+
+    # ── 1. Priority vocabulary from agile_core.ttl ────────────────────────────
+    priority_rows = _sparql_po_sprint("""
+        PREFIX agile: <http://cognitwin.org/agile_core#>
+        PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?level ?comment WHERE {
+            ?p rdf:type agile:Priority .
+            BIND(STRAFTER(STR(?p), "http://cognitwin.org/agile_core#") AS ?name)
+            OPTIONAL { ?p agile:priorityLevel ?level . }
+            OPTIONAL { ?p rdfs:comment ?comment . }
+        }
+        ORDER BY ?level
+    """)
+    if priority_rows:
+        lines.append("  [ÖNCELİK SEVİYELERİ]")
+        for r in priority_rows:
+            name    = r.get("name", "?")
+            level   = r.get("level", "")
+            comment = r.get("comment", "")
+            suffix  = f" (seviye {level})" if level else ""
+            lines.append(f"  • {name}{suffix}: {comment}" if comment else f"  • {name}{suffix}")
+
+    # ── 2. RoadmapTier individuals from product_owner.ttl ────────────────────
+    tier_rows = _sparql_po_sprint("""
+        PREFIX po:   <http://cognitwin.org/product_owner#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?label ?comment WHERE {
+            ?t rdf:type po:RoadmapTier .
+            ?t po:tierLabel ?label .
+            OPTIONAL { ?t rdfs:comment ?comment . }
+        }
+        ORDER BY ?label
+    """)
+    if tier_rows:
+        lines.append("  [EPİK ROADMAP TİERLERİ]")
+        for r in tier_rows:
+            label   = r.get("label", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {label}: {comment}" if comment else f"  • {label}")
+
+    # ── 3. Epic/Feature/Spike class descriptions from product_owner.ttl ──────
+    class_rows = _sparql_po_sprint("""
+        PREFIX po:   <http://cognitwin.org/product_owner#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?comment WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(?cls IN (po:Epic, po:Feature, po:Spike))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/product_owner#") AS ?name)
+            OPTIONAL { ?cls rdfs:comment ?comment . }
+        }
+    """)
+    if class_rows:
+        lines.append("  [EPİK HİYERARŞİSİ]")
+        for r in class_rows:
+            name    = r.get("name", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {name}: {comment}" if comment else f"  • {name}")
+
+    # ── 4. AcceptanceCriteria format hint from agile_core.ttl ─────────────────
+    ac_rows = _sparql_po_sprint("""
+        PREFIX agile: <http://cognitwin.org/agile_core#>
+        PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?comment WHERE {
+            agile:AcceptanceCriteria rdfs:comment ?comment .
+        }
+    """)
+    if ac_rows:
+        lines.append("  [KABUL KRİTERİ FORMATI]")
+        for r in ac_rows:
+            lines.append(f"  • {r.get('comment', '')}")
+
+    if len(lines) == 1:
+        lines.append("  (PO sprint ontoloji bireyleri bulunamadı)")
+
+    lines.append("=== END SPRINT PLANLAMA ONTOLOJİ ===")
+    return "\n".join(lines)
+
+
+# =============================================================================
+#  BA graph — business_analyst.ttl
+#  Used by BusinessAnalystAgent before requirement classification.
+# =============================================================================
+
+_BA_GRAPH: Optional[object] = None
+_BA_GRAPH_TRIED: bool = False
+
+
+def _get_ba_graph():
+    """Load and cache the Business Analyst rdflib Graph (business_analyst.ttl)."""
+    global _BA_GRAPH, _BA_GRAPH_TRIED
+    if _BA_GRAPH_TRIED:
+        return _BA_GRAPH
+    _BA_GRAPH_TRIED = True
+
+    onto_dir = Path(__file__).resolve().parents[2] / "ontologies"
+    p = onto_dir / "business_analyst.ttl"
+
+    try:
+        from rdflib import Graph
+        g = Graph()
+        if p.exists():
+            g.parse(str(p), format="turtle")
+            logger.debug("[BA-ONTOLOGY] Loaded: %s", p)
+            _BA_GRAPH = g
+        else:
+            logger.warning("[BA-ONTOLOGY] File not found: %s", p)
+            _BA_GRAPH = None
+    except Exception as exc:
+        logger.warning("[BA-ONTOLOGY] Load failed: %s", exc)
+        _BA_GRAPH = None
+
+    return _BA_GRAPH
+
+
+def _sparql_ba(query: str) -> list[dict]:
+    """Execute a SPARQL SELECT against the BA ontology graph."""
+    g = _get_ba_graph()
+    if g is None:
+        return []
+    qres = g.query(query)
+    return [{str(v): str(row[v]) for v in qres.vars} for row in qres]
+
+
+def build_ba_ontology_context() -> str:
+    """Build a formatted ontology context block for BusinessAnalystAgent.
+
+    Queries business_analyst.ttl for:
+      1. Requirement type vocabulary (functional/non-functional/constraint/business_rule)
+      2. Elicitation technique values
+      3. Core BA class descriptions (Need, BusinessNeed, Requirement, UseCase…)
+
+    Returns a plain-text block. Also used by DevelopmentTeamAgent.orchestrate()
+    to pass ontology vocab to BA before analyze() call.
+    """
+    if _get_ba_graph() is None:
+        return "[BA-ONTOLOGY: unavailable]"
+
+    lines = ["=== İŞ ANALİZİ ONTOLOJİ BAĞLAMI ==="]
+
+    # NOTE: Correct namespace verified from TTL file:
+    #   business_analyst.ttl : ba: <http://cognitwin.org/business_analyst#>
+
+    # ── 1. Requirement types ──────────────────────────────────────────────────
+    req_rows = _sparql_ba("""
+        PREFIX ba:   <http://cognitwin.org/business_analyst#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?comment WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(?cls IN (ba:FunctionalRequirement, ba:NonFunctionalRequirement,
+                            ba:BusinessRule, ba:Requirement))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/business_analyst#") AS ?name)
+            OPTIONAL { ?cls rdfs:comment ?comment . }
+        }
+    """)
+    if req_rows:
+        lines.append("  [GEREKSİNİM TİPLERİ]")
+        for r in req_rows:
+            name    = r.get("name", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {name}: {comment}" if comment else f"  • {name}")
+
+    # ── 2. BA core concepts ───────────────────────────────────────────────────
+    concept_rows = _sparql_ba("""
+        PREFIX ba:   <http://cognitwin.org/business_analyst#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?comment WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(?cls IN (ba:Need, ba:StakeholderNeed, ba:BusinessNeed,
+                            ba:UseCase, ba:ProcessModel, ba:GapAnalysis))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/business_analyst#") AS ?name)
+            OPTIONAL { ?cls rdfs:comment ?comment . }
+        }
+        ORDER BY ?name
+    """)
+    if concept_rows:
+        lines.append("  [BA TEMEL KAVRAMLAR]")
+        for r in concept_rows:
+            name    = r.get("name", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {name}: {comment}" if comment else f"  • {name}")
+
+    if len(lines) == 1:
+        lines.append("  (BA ontoloji kavramları bulunamadı)")
+
+    lines.append("=== END İŞ ANALİZİ ONTOLOJİ ===")
+    return "\n".join(lines)
+
+
+def get_ba_requirement_types() -> list[str]:
+    """Return the list of valid ba:requirementType values from the ontology.
+
+    Used by BusinessAnalystAgent._classify_to_requirement_type() to validate
+    and normalise the detected requirement type against the ontology vocabulary.
+    Falls back to a hardcoded default list when ontology is unavailable.
+    """
+    rows = _sparql_ba("""
+        PREFIX ba:   <http://cognitwin.org/business_analyst#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        SELECT DISTINCT ?name WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(?cls IN (ba:FunctionalRequirement, ba:NonFunctionalRequirement,
+                            ba:BusinessRule, ba:Requirement))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/business_analyst#") AS ?name)
+        }
+    """)
+    if rows:
+        # Map OWL class names to the requirementType data property vocabulary
+        _CLASS_TO_TYPE = {
+            "FunctionalRequirement":    "functional",
+            "NonFunctionalRequirement": "non-functional",
+            "BusinessRule":             "business_rule",
+            "Requirement":              "constraint",
+        }
+        return [_CLASS_TO_TYPE.get(r.get("name", ""), r.get("name", "")) for r in rows]
+    # Fallback if ontology unavailable — matches ba:requirementType values
+    return ["functional", "non-functional", "constraint", "business_rule"]
+
+
+# =============================================================================
+#  Architect graph — software_architect.ttl + agile_core.ttl
+#  Used by ArchitectAgent before TechnicalDesign generation.
+# =============================================================================
+
+_ARCH_GRAPH: Optional[object] = None
+_ARCH_GRAPH_TRIED: bool = False
+
+
+def _get_arch_graph():
+    """Load and cache the Architect rdflib Graph (software_architect.ttl + agile_core.ttl)."""
+    global _ARCH_GRAPH, _ARCH_GRAPH_TRIED
+    if _ARCH_GRAPH_TRIED:
+        return _ARCH_GRAPH
+    _ARCH_GRAPH_TRIED = True
+
+    onto_dir = Path(__file__).resolve().parents[2] / "ontologies"
+    arch_files = ("software_architect.ttl", "agile_core.ttl")
+
+    try:
+        from rdflib import Graph
+        g = Graph()
+        loaded = False
+        for fname in arch_files:
+            p = onto_dir / fname
+            if p.exists():
+                g.parse(str(p), format="turtle")
+                loaded = True
+                logger.debug("[ARCH-ONTOLOGY] Loaded: %s", p)
+            else:
+                logger.warning("[ARCH-ONTOLOGY] File not found: %s", p)
+        _ARCH_GRAPH = g if loaded else None
+    except Exception as exc:
+        logger.warning("[ARCH-ONTOLOGY] Load failed: %s", exc)
+        _ARCH_GRAPH = None
+
+    return _ARCH_GRAPH
+
+
+def _sparql_arch(query: str) -> list[dict]:
+    """Execute a SPARQL SELECT against the Architect ontology graph."""
+    g = _get_arch_graph()
+    if g is None:
+        return []
+    qres = g.query(query)
+    return [{str(v): str(row[v]) for v in qres.vars} for row in qres]
+
+
+def build_architect_ontology_context() -> str:
+    """Build a formatted ontology context block for ArchitectAgent.
+
+    Queries software_architect.ttl for:
+      1. QualityAttribute individuals (Performance/Security/Scalability/Maintainability)
+      2. Component type vocabulary
+      3. ADR status vocabulary (proposed/accepted/deprecated/superseded)
+      4. TechnicalDesign core class descriptions
+
+    The result replaces the regex-based developer_ontology.ttl extraction in
+    ArchitectAgent._load_ontology_constraints(). Output shape is a plain-text
+    block that the agent parses into its constraint list.
+    """
+    if _get_arch_graph() is None:
+        return "[ARCH-ONTOLOGY: unavailable]"
+
+    lines = ["=== MİMAR ONTOLOJİ BAĞLAMI ==="]
+
+    # NOTE: Correct namespace verified from TTL file:
+    #   software_architect.ttl : arch: <http://cognitwin.org/software_architect#>
+    # QualityAttribute individuals use rdfs:label (not rdfs:comment).
+
+    # ── 1. QualityAttribute individuals ──────────────────────────────────────
+    qa_rows = _sparql_arch("""
+        PREFIX arch: <http://cognitwin.org/software_architect#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?label WHERE {
+            ?qa rdf:type arch:QualityAttribute .
+            BIND(STRAFTER(STR(?qa), "http://cognitwin.org/software_architect#") AS ?name)
+            OPTIONAL { ?qa rdfs:label ?label . }
+        }
+        ORDER BY ?name
+    """)
+    if qa_rows:
+        lines.append("  [KALİTE ÖZELLİKLERİ]")
+        for r in qa_rows:
+            name  = r.get("name", "?")
+            label = r.get("label", "")
+            lines.append(f"  • {label}" if label else f"  • {name}")
+
+    # ── 2. Core architecture class descriptions ───────────────────────────────
+    class_rows = _sparql_arch("""
+        PREFIX arch: <http://cognitwin.org/software_architect#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?comment WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(?cls IN (arch:TechnicalDesign, arch:ADR, arch:TechnicalConstraint,
+                            arch:Component, arch:ApiContract, arch:IntegrationDesign))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/software_architect#") AS ?name)
+            OPTIONAL { ?cls rdfs:comment ?comment . }
+        }
+        ORDER BY ?name
+    """)
+    if class_rows:
+        lines.append("  [MİMARİ KAVRAMLAR]")
+        for r in class_rows:
+            name    = r.get("name", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {name}: {comment}" if comment else f"  • {name}")
+
+    if len(lines) == 1:
+        lines.append("  (Mimar ontoloji kavramları bulunamadı)")
+
+    lines.append("=== END MİMAR ONTOLOJİ ===")
+    return "\n".join(lines)
+
+
+def get_arch_ontology_constraints(task_type: str = "other",
+                                  missing_files: list[str] | None = None) -> list[str]:
+    """Return a list of ontology constraint strings for ArchitectAgent.
+
+    Replaces the regex-based _load_ontology_constraints() in ArchitectAgent.
+    Queries software_architect.ttl via rdflib to extract semantic constraints.
+    Output is a list[str] identical in shape to the old regex output so that
+    _generate_design_sections(ontology_constraints=...) requires no change.
+    """
+    missing_files = missing_files or []
+    constraints: list[str] = [
+        "Reuse existing ontology concepts before adding new ones.",
+        "Keep the MVP minimal, testable, and role-aligned.",
+    ]
+
+    # Required files (from config — same as before)
+    from src.agents.development_team.config import REQUIRED_FILES
+    norm = task_type if task_type in REQUIRED_FILES else "other"
+    required_list = list(REQUIRED_FILES[norm])
+    if required_list:
+        constraints.append("Required files for this task: " + ", ".join(required_list))
+
+    if missing_files:
+        constraints.append(
+            "File gate warning — missing required files: " + ", ".join(missing_files)
+        )
+
+    # QualityAttribute individuals from software_architect.ttl
+    # Namespace: http://cognitwin.org/software_architect#
+    qa_rows = _sparql_arch("""
+        PREFIX arch: <http://cognitwin.org/software_architect#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name WHERE {
+            ?qa rdf:type arch:QualityAttribute .
+            BIND(STRAFTER(STR(?qa), "http://cognitwin.org/software_architect#") AS ?name)
+        }
+        ORDER BY ?name
+    """)
+    if qa_rows:
+        names = [r.get("name", "") for r in qa_rows if r.get("name")]
+        constraints.append("Quality attributes to consider: " + ", ".join(names))
+
+    # Architecture class names from software_architect.ttl
+    class_rows = _sparql_arch("""
+        PREFIX arch: <http://cognitwin.org/software_architect#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        SELECT ?name WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(STRSTARTS(STR(?cls), "http://cognitwin.org/software_architect#"))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/software_architect#") AS ?name)
+        }
+        ORDER BY ?name
+    """)
+    if class_rows:
+        names = [r.get("name", "") for r in class_rows if r.get("name")][:6]
+        constraints.append("Available architecture ontology classes: " + ", ".join(names))
+
+    prop_rows = _sparql_arch("""
+        PREFIX arch: <http://cognitwin.org/software_architect#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        SELECT ?name WHERE {
+            { ?p rdf:type owl:ObjectProperty . } UNION { ?p rdf:type owl:DatatypeProperty . }
+            FILTER(STRSTARTS(STR(?p), "http://cognitwin.org/software_architect#"))
+            BIND(STRAFTER(STR(?p), "http://cognitwin.org/software_architect#") AS ?name)
+        }
+        ORDER BY ?name
+    """)
+    if prop_rows:
+        names = [r.get("name", "") for r in prop_rows if r.get("name")][:6]
+        constraints.append("Available architecture ontology properties: " + ", ".join(names))
+
+    # Fallback message when ontology unavailable
+    if _get_arch_graph() is None:
+        constraints.append(
+            "Architect ontology unavailable; follow existing role library constraints."
+        )
+
+    return constraints
+
+
+# =============================================================================
+#  Tester graph — tester.ttl
+#  Used by TesterAgent before validation and REDO enrichment.
+# =============================================================================
+
+_TEST_GRAPH: Optional[object] = None
+_TEST_GRAPH_TRIED: bool = False
+
+
+def _get_test_graph():
+    """Load and cache the Tester rdflib Graph (tester.ttl)."""
+    global _TEST_GRAPH, _TEST_GRAPH_TRIED
+    if _TEST_GRAPH_TRIED:
+        return _TEST_GRAPH
+    _TEST_GRAPH_TRIED = True
+
+    onto_dir = Path(__file__).resolve().parents[2] / "ontologies"
+    p = onto_dir / "tester.ttl"
+
+    try:
+        from rdflib import Graph
+        g = Graph()
+        if p.exists():
+            g.parse(str(p), format="turtle")
+            logger.debug("[TEST-ONTOLOGY] Loaded: %s", p)
+            _TEST_GRAPH = g
+        else:
+            logger.warning("[TEST-ONTOLOGY] File not found: %s", p)
+            _TEST_GRAPH = None
+    except Exception as exc:
+        logger.warning("[TEST-ONTOLOGY] Load failed: %s", exc)
+        _TEST_GRAPH = None
+
+    return _TEST_GRAPH
+
+
+def _sparql_test(query: str) -> list[dict]:
+    """Execute a SPARQL SELECT against the Tester ontology graph."""
+    g = _get_test_graph()
+    if g is None:
+        return []
+    qres = g.query(query)
+    return [{str(v): str(row[v]) for v in qres.vars} for row in qres]
+
+
+def build_tester_ontology_context() -> str:
+    """Build a formatted ontology context block for TesterAgent.
+
+    Queries tester.ttl for:
+      1. TestType named individuals (UnitTest/IntegrationTest/AcceptanceTest/RegressionTest)
+      2. TestCase class description (givenWhenThen BDD format)
+      3. DefectReport severity vocabulary (critical/major/minor/trivial)
+      4. Traceability properties (verifiesCriteria, approvesIncrement)
+
+    The result is injected into TesterAgent REDO base_messages so LLM revisions
+    use ontology-defined test vocabulary and BDD structure.
+    """
+    if _get_test_graph() is None:
+        return "[TEST-ONTOLOGY: unavailable]"
+
+    lines = ["=== TEST ONTOLOJİ BAĞLAMI ==="]
+
+    # NOTE: Correct namespace verified from TTL file:
+    #   tester.ttl : test: <http://cognitwin.org/tester#>
+    # TestType individuals are owl:NamedIndividual with test:testType data property.
+
+    # ── 1. TestType individuals (UnitTest/IntegrationTest/AcceptanceTest/RegressionTest) ─
+    test_type_rows = _sparql_test("""
+        PREFIX test: <http://cognitwin.org/tester#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?testType ?comment WHERE {
+            ?t rdf:type owl:NamedIndividual .
+            ?t test:testType ?testType .
+            BIND(STRAFTER(STR(?t), "http://cognitwin.org/tester#") AS ?name)
+            OPTIONAL { ?t rdfs:comment ?comment . }
+        }
+        ORDER BY ?name
+    """)
+    if test_type_rows:
+        lines.append("  [TEST TİPLERİ]")
+        for r in test_type_rows:
+            name     = r.get("name", "?")
+            testType = r.get("testType", "")
+            comment  = r.get("comment", "")
+            lines.append(f"  • {name} ({testType}): {comment}" if comment else f"  • {name} ({testType})")
+
+    # ── 2. givenWhenThen data property description ────────────────────────────
+    bdd_rows = _sparql_test("""
+        PREFIX test: <http://cognitwin.org/tester#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?comment WHERE {
+            test:givenWhenThen rdfs:comment ?comment .
+        }
+    """)
+    if bdd_rows:
+        lines.append("  [BDD TEST SENARYOSU FORMATI]")
+        for r in bdd_rows:
+            lines.append(f"  • {r.get('comment', '')}")
+
+    # ── 3. Tester core classes ────────────────────────────────────────────────
+    class_rows = _sparql_test("""
+        PREFIX test: <http://cognitwin.org/tester#>
+        PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?name ?comment WHERE {
+            ?cls rdf:type owl:Class .
+            FILTER(STRSTARTS(STR(?cls), "http://cognitwin.org/tester#"))
+            BIND(STRAFTER(STR(?cls), "http://cognitwin.org/tester#") AS ?name)
+            OPTIONAL { ?cls rdfs:comment ?comment . }
+        }
+        ORDER BY ?name
+    """)
+    if class_rows:
+        lines.append("  [TEST KAVRAMLARI]")
+        for r in class_rows:
+            name    = r.get("name", "?")
+            comment = r.get("comment", "")
+            lines.append(f"  • {name}: {comment}" if comment else f"  • {name}")
+
+    if len(lines) == 1:
+        lines.append("  (Test ontoloji bireyleri bulunamadı)")
+
+    lines.append("=== END TEST ONTOLOJİ ===")
+    return "\n".join(lines)

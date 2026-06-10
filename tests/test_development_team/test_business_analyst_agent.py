@@ -45,8 +45,8 @@ from src.core.schemas import AgentTask, AgentRole                               
 
 def _make_task(
     text: str = "Test request.",
-    context: dict | None = None,
-    metadata: dict | None = None,
+    context: "dict | None" = None,
+    metadata: "dict | None" = None,
 ) -> AgentTask:
     return AgentTask(
         role=AgentRole.DEVELOPMENT_TEAM,
@@ -120,9 +120,12 @@ class TestBArtifactContract:
         result = ba.analyze(_make_task("build a user login feature"))
         assert len(result.requirements) == 1
 
-    def test_requirements_item_equals_goal_snapshot(self, ba):
+    def test_requirements_item_contains_goal_snapshot(self, ba):
         result = ba.analyze(_make_task("build a user login feature"))
-        assert result.requirements[0] == result.goal_snapshot
+        assert result.goal_snapshot in result.requirements[0], (
+            "Requirements item must contain the goal snapshot text "
+            "(may be prefixed with a type label like '[FUNCTIONAL]')"
+        )
 
     def test_requirements_empty_tuple_when_input_empty(self, ba):
         result = ba.analyze(_make_task(""))
@@ -313,22 +316,22 @@ class TestWorkflowContextAssembly:
     def test_po_output_included_when_long_enough(self, ba):
         ctx = {"po_output": "UserStory: As a user I want to login to the system."}
         result = ba._assemble_workflow_context(ctx)
-        assert "ÜRÜN SAHİBİ HİKAYELERİ" in result
+        assert "PRODUCT OWNER STORIES" in result
 
     def test_sm_output_included_when_long_enough(self, ba):
         ctx = {"sm_output": "Sprint plan: deliver user login in Sprint 1."}
         result = ba._assemble_workflow_context(ctx)
-        assert "SCRUM MASTER SPRINT PLANI" in result
+        assert "SCRUM MASTER SPRINT PLAN" in result
 
     def test_po_excluded_when_shorter_than_15_chars(self, ba):
         ctx = {"po_output": "short text"}   # 10 chars
         result = ba._assemble_workflow_context(ctx)
-        assert "ÜRÜN SAHİBİ HİKAYELERİ" not in result
+        assert "PRODUCT OWNER STORIES" not in result
 
     def test_sm_excluded_when_shorter_than_15_chars(self, ba):
         ctx = {"sm_output": "tiny"}         # 4 chars
         result = ba._assemble_workflow_context(ctx)
-        assert "SCRUM MASTER SPRINT PLANI" not in result
+        assert "SCRUM MASTER SPRINT PLAN" not in result
 
     def test_empty_context_returns_empty_string(self, ba):
         assert ba._assemble_workflow_context({}) == ""
@@ -351,8 +354,8 @@ class TestWorkflowContextAssembly:
             "sm_output":  "Sprint plan: login, session, JWT token generation.",
         }
         result = ba._assemble_workflow_context(ctx)
-        assert "ÜRÜN SAHİBİ HİKAYELERİ"  in result
-        assert "SCRUM MASTER SPRINT PLANI" in result
+        assert "PRODUCT OWNER STORIES"  in result
+        assert "SCRUM MASTER SPRINT PLAN" in result
 
 
 # ---------------------------------------------------------------------------
@@ -486,8 +489,8 @@ class TestAnalyzeIntegration:
         assert result.is_execution_phase is False
         assert result.strategy_hint  in ("direct", "rules")
         assert result.workflow_context != ""
-        assert "ÜRÜN SAHİBİ HİKAYELERİ"  in result.workflow_context
-        assert "SCRUM MASTER SPRINT PLANI" in result.workflow_context
+        assert "PRODUCT OWNER STORIES"  in result.workflow_context
+        assert "SCRUM MASTER SPRINT PLAN" in result.workflow_context
         assert len(result.scope_boundary) >= 1
         assert isinstance(result.requirements, tuple)
 

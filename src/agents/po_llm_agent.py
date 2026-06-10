@@ -192,14 +192,28 @@ class POLLMAgent:
         self,
         goal: str,
         context: str = "",
+        ontology_context: str = "",
     ) -> list[dict[str, str]]:
         """Break a high-level goal string into a list of epic dicts.
 
         Returns: list of {"title": str, "description": str}
         Falls back to a single epic equal to the goal if the LLM fails.
+
+        Parameters
+        ----------
+        goal             : the user's high-level product goal
+        context          : optional cross-sprint history context string
+        ontology_context : optional pre-built ontology context block from
+                           build_po_sprint_context() — injected into the
+                           user prompt to ground epic generation in the PO
+                           ontology vocabulary (Priority levels, RoadmapTier,
+                           Epic/Feature hierarchy, AcceptanceCriteria format).
+                           Defaults to "" (no ontology enrichment) for backward
+                           compatibility with tests and existing callers.
         """
         context_section = f"\nContext from previous sprints: {context}" if context else ""
-        user_prompt = f"Goal: {goal}{context_section}\n\nDecompose this goal into epics:"
+        onto_block = f"\n\n{ontology_context}" if ontology_context else ""
+        user_prompt = f"Goal: {goal}{context_section}{onto_block}\n\nDecompose this goal into epics:"
 
         messages = [
             {"role": "system", "content": _EPIC_SYSTEM_PROMPT},
@@ -207,8 +221,10 @@ class POLLMAgent:
         ]
 
         try:
-            from src.pipeline.shared import _safe_chat  # lazy — avoids ollama import at module load
-            resp   = _safe_chat(self._model, messages)
+            from src.core.llm_provider import get_agile_chat_fn as _agile_llm  # lazy
+            _agile_fn = _agile_llm()
+            _raw_resp = _agile_fn(model=self._model, messages=messages)
+            resp = {"message": {"content": getattr(getattr(_raw_resp, "message", None), "content", "") or ""}}
             raw    = resp.get("message", {}).get("content", "")
             parsed = _extract_json(raw)
 
@@ -235,18 +251,30 @@ class POLLMAgent:
     def generate_stories(
         self,
         epics: list[dict[str, str]],
+        ontology_context: str = "",
     ) -> list[dict[str, Any]]:
         """Generate user stories for a list of epics.
 
         Returns: list of {epic, title, description, acceptance_criteria, priority}
         Falls back to one minimal story per epic if the LLM fails.
+
+        Parameters
+        ----------
+        epics            : list of {"title": str, "description": str} epic dicts
+        ontology_context : optional pre-built ontology context block from
+                           build_po_sprint_context() — injected into the user
+                           prompt to ground story generation in the PO ontology
+                           vocabulary (Priority levels, AC format).
+                           Defaults to "" for backward compatibility.
         """
         if not epics:
             return []
 
         epics_text  = json.dumps(epics, ensure_ascii=False)
+        onto_block  = f"\n\n{ontology_context}" if ontology_context else ""
         user_prompt = (
             f"Epics:\n{epics_text}\n\n"
+            f"{onto_block}"
             "Generate user stories for these epics:"
         )
 

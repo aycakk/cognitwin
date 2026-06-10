@@ -37,7 +37,13 @@ _DEV_TEAM_GATES: list[str] = [
     # against injected codebase + sprint context instead.
     "C2_DEV",  # codebase/sprint grounding
     "C3",      # ontology compliance
-    "C4",      # hallucination markers
+    # C4 (hallucination hedge-word markers) intentionally omitted for the
+    # development team. The C4 patterns ("tahminim|sanırım|galiba|muhtemelen")
+    # are tuned for the academic Q&A tutor agents, where hedging signals an
+    # ungrounded answer. In generated code and its Turkish design rationale
+    # those words occur naturally, so C4 false-positives blocked every story
+    # before any file could be written. Grounding for the dev team is enforced
+    # by C2_DEV (codebase/sprint context) instead.
     "C5",      # role-permission boundary
     "C8",      # acceptance criteria coverage (PASS when no AC defined)
     "A1",      # REDO cycle audit

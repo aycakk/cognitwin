@@ -175,9 +175,16 @@ def get_chat_fn():
     """
     # Read env at call time — after load_dotenv() has run in app.py
     raw_provider = os.environ.get("LLM_PROVIDER", "ollama").lower()
-    model_override = os.environ.get("LLM_MODEL", "")
 
     provider = raw_provider if raw_provider in _PROVIDERS else "ollama"
+    # Model override is provider-scoped: LLM_MODEL drives the API providers,
+    # OLLAMA_MODEL drives ollama. Applying LLM_MODEL to ollama would send a
+    # claude/gpt model id to the local server (404). Keeping them separate lets
+    # the user switch providers by flipping only LLM_PROVIDER.
+    if provider == "ollama":
+        model_override = os.environ.get("OLLAMA_MODEL", "")
+    else:
+        model_override = os.environ.get("LLM_MODEL", "")
     if provider != raw_provider:
         logger.warning(
             "[LLM_PROVIDER] Unknown provider %r — falling back to 'ollama'.",
@@ -191,6 +198,48 @@ def get_chat_fn():
         result = backend(effective_model, messages, **kwargs)
         logger.debug(
             "[LLM_PROVIDER] provider=%r model=%r latency=%.2fs",
+            provider, effective_model, time.perf_counter() - t0,
+        )
+        return result
+
+    return chat_fn
+
+
+def get_agile_chat_fn():
+    """Return a chat callable for the Agile Team pipeline only.
+
+    Reads AGILE_LLM_PROVIDER and AGILE_LLM_MODEL first.
+    Falls back to LLM_PROVIDER / LLM_MODEL when not set — so the
+    existing behaviour is fully preserved if AGILE_LLM_PROVIDER is absent.
+
+    Usage: replace get_chat_fn() with get_agile_chat_fn() in:
+      - src/pipeline/developer_runner.py
+      - src/pipeline/scrum_master_runner.py
+      - src/agents/po_llm_agent.py
+      - src/pipeline/shared._safe_chat (agile workflow path)
+    """
+    raw_provider   = os.environ.get("AGILE_LLM_PROVIDER", "").lower()
+    model_override = os.environ.get("AGILE_LLM_MODEL", "")
+
+    # Fall back to global settings when Agile-specific ones are not set
+    if not raw_provider:
+        raw_provider   = os.environ.get("LLM_PROVIDER", "ollama").lower()
+        model_override = model_override or os.environ.get("LLM_MODEL", "")
+
+    provider = raw_provider if raw_provider in _PROVIDERS else "ollama"
+    if provider != raw_provider:
+        logger.warning(
+            "[AGILE_LLM_PROVIDER] Unknown provider %r — falling back to 'ollama'.",
+            raw_provider,
+        )
+    backend = _PROVIDERS[provider]
+
+    def chat_fn(model: str, messages: list, **kwargs):
+        effective_model = model_override or model
+        t0 = time.perf_counter()
+        result = backend(effective_model, messages, **kwargs)
+        logger.debug(
+            "[AGILE_LLM] provider=%r model=%r latency=%.2fs",
             provider, effective_model, time.perf_counter() - t0,
         )
         return result

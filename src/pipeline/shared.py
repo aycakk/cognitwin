@@ -15,12 +15,17 @@ import logging
 import os
 import re
 
-from src.core.llm_provider import get_chat_fn as _get_chat_fn
+from src.core.llm_provider import get_chat_fn as _get_chat_fn, get_agile_chat_fn as _get_agile_chat_fn
 
 # Provider-agnostic chat callable — selected by LLM_PROVIDER env var.
 # Falls back to ollama if provider is not configured.
 def chat(model: str, messages: list, **kwargs):  # type: ignore[override]
     return _get_chat_fn()(model=model, messages=messages, **kwargs)
+
+# Agile-specific chat callable — selected by AGILE_LLM_PROVIDER env var.
+# Falls back to LLM_PROVIDER when not set.  Used by all Agile team agents.
+def agile_chat(model: str, messages: list, **kwargs):  # type: ignore[override]
+    return _get_agile_chat_fn()(model=model, messages=messages, **kwargs)
 
 logger = logging.getLogger(__name__)
 
@@ -300,18 +305,22 @@ def strip_prompt_labels(context: str) -> str:
 
 
 def _safe_chat(model: str, messages: list) -> dict:
-    """
-    Wrap Ollama chat() so DeveloperOrchestrator receives a plain dict.
-
-    Ollama returns a ChatResponse object; orchestrator expects
-    {"message": {"content": str}}.  This wrapper normalises both shapes.
-
-    The overall timeout is enforced at the API layer via asyncio.wait_for
-    in openai_routes.chat_completions — individual calls here are not
-    independently capped because Ollama does not expose a clean per-call
-    deadline through the Python client's options dict.
-    """
+    """Global chat wrapper — used by Student/HR/PersonalPO paths."""
     resp = chat(
+        model=model,
+        messages=messages,
+        options={"temperature": 0.15, "top_p": 0.9, "num_predict": 1024},
+    )
+    if hasattr(resp, "message"):
+        return {"message": {"content": resp.message.content}}
+    if isinstance(resp, dict):
+        return resp
+    return {"message": {"content": str(resp)}}
+
+
+def _agile_safe_chat(model: str, messages: list) -> dict:
+    """Agile-team chat wrapper — reads AGILE_LLM_PROVIDER (Anthropic when set)."""
+    resp = agile_chat(
         model=model,
         messages=messages,
         options={"temperature": 0.15, "top_p": 0.9, "num_predict": 1024},

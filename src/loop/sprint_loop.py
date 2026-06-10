@@ -80,6 +80,7 @@ from src.agents.composer_orchestrator import (
 )
 from src.agents.po_llm_agent import POLLMAgent
 from src.agents.scrum_master_agent import ScrumMasterAgent
+from src.ontology.loader import build_po_sprint_context
 from src.core.schemas import AgentTask, AgentRole
 from src.gates.evaluator import evaluate_all_gates
 from src.gates.gate_result import build_gate_result
@@ -246,6 +247,23 @@ def _persist_and_build_result(
 ) -> SprintResult:
     avg_conf = round(sum(conf_scores) / len(conf_scores), 2) if conf_scores else 0.0
 
+    # ── Guaranteed file output ────────────────────────────────────────────
+    # Single chokepoint for EVERY exit path (early step-limit returns and the
+    # normal completion path all flow through here). If the developer produced
+    # no parsable code blocks — including the worst case where every story was
+    # blocked or the sprint bailed early — synthesise a fallback artefact so the
+    # materializer always has at least one source file to promote into
+    # generated_projects/. Fail-safe: never raises into the caller.
+    try:
+        from src.loop.sprint_files import (  # noqa: PLC0415
+            list_generated_files, write_fallback_artefact,
+        )
+        if not list_generated_files(sprint_id):
+            outline_stories = completed or blocked
+            write_fallback_artefact(sprint_id, goal or sprint_goal, outline_stories)
+    except Exception as _fe:
+        logger.warning("sprint_loop: guaranteed fallback artefact failed: %s", _fe)
+
     memory_store.append_sprint({
         "sprint_id":         sprint_id,
         "goal":              goal,
@@ -386,7 +404,25 @@ def run_sprint(
         )
         extra_context_parts.append(f"Current roadmap packages: {roadmap_summary}")
     plan_context = "\n\n".join(extra_context_parts)
-    epics = po_agent.decompose_goal(goal, plan_context)
+    # Fetch PO ontology context BEFORE LLM calls — makes POLLMAgent ontology-driven.
+    # build_po_sprint_context() queries product_owner.ttl + agile_core.ttl via rdflib/SPARQL
+    # (Priority vocabulary, RoadmapTier individuals, Epic hierarchy, AC format).
+    # Silent on failure — returns "[PO-SPRINT-ONTOLOGY: unavailable]" which is filtered below.
+    _po_onto_raw = build_po_sprint_context()
+    po_onto_ctx  = "" if _po_onto_raw.startswith("[PO-SPRINT-ONTOLOGY:") else _po_onto_raw
+
+    # Emit ontology signal so the terminal log shows which TTLs shaped generation.
+    if po_onto_ctx:
+        _onto_concepts = [l.strip().lstrip("•").strip() for l in po_onto_ctx.split("\n")
+                          if l.strip().startswith("•")]
+        _emit("system", "ontology",
+              f"[ONTO] PO: product_owner.ttl + agile_core.ttl — "
+              f"{len(_onto_concepts)} concepts loaded "
+              f"(Priority levels, RoadmapTier, AC format)")
+    else:
+        _emit("system", "ontology", "[ONTO] PO: ontology unavailable — using static prompts")
+
+    epics = po_agent.decompose_goal(goal, plan_context, ontology_context=po_onto_ctx)
     step_count += 1
     _emit("po", "action", f"Decomposed into {len(epics)} epic(s) — generating user stories")
 
@@ -400,7 +436,7 @@ def run_sprint(
             prefix="[STEP LIMIT — PLAN/epics] ",
         )
 
-    stories = po_agent.generate_stories(epics)
+    stories = po_agent.generate_stories(epics, ontology_context=po_onto_ctx)
     step_count += 1
     _emit("po", "action", f"{len(stories)} user story/stories generated — adding to backlog")
 
@@ -515,6 +551,27 @@ def run_sprint(
         dev_query      = _build_dev_query(story, task_id)
         sprint_context = state_store.read_context_block()
 
+        # Enrich sprint_context with the story description + acceptance criteria.
+        # This gives C2_DEV gate more shared vocabulary to match against the
+        # developer output — critical for new-project sprints where the sprint
+        # state only contains the goal + task assignment (very sparse context).
+        if story:
+            _story_desc = (story.get("description") or story.get("user_story_en") or "").strip()
+            _story_ac   = story.get("acceptance_criteria") or []
+            if _story_desc or _story_ac:
+                _task_ctx_parts = []
+                if _story_desc:
+                    _task_ctx_parts.append(f"Story: {_story_desc}")
+                if _story_ac:
+                    _task_ctx_parts.append(
+                        "Acceptance Criteria:\n" + "\n".join(f"- {a}" for a in _story_ac)
+                    )
+                sprint_context = (
+                    sprint_context
+                    + "\n\nTASK CONTEXT:\n"
+                    + "\n".join(_task_ctx_parts)
+                )
+
         logger.info(
             "sprint_loop: EXECUTE story=%s task=%s step=%d",
             story_id, task_id, step_count,
@@ -530,10 +587,17 @@ def run_sprint(
             dev_task = AgentTask(
                 role=AgentRole.DEVELOPER,
                 masked_input=dev_query,
-                metadata={"strategy": "auto"},
+                metadata={
+                    "strategy": "auto",
+                    "event_callback":  event_callback,
+                    "source_story_id": story_id,
+                },
                 context={
                     "acceptance_criteria": story.get("acceptance_criteria", []) if story else [],
                     "source_story_id":     story_id,
+                    # Propagate the project technology stack so the developer
+                    # produces stack-appropriate code instead of hardcoded defaults.
+                    "technology_stack": (state_store.load().get("technology_stack") or {}),
                 },
             )
 
@@ -776,19 +840,40 @@ def run_sprint(
 
         # ── Finalise task state ───────────────────────────────────────
         if task_completed:
-            # Write any code files produced by the developer
+            # Write any code files produced by the developer.
+            # write_developer_files() parses fenced markdown code blocks from the
+            # developer LLM output and writes them to
+            # runtime/sprint_runs/{sprint_id}/generated_files/.
+            # Returns list of filenames written; empty list when no code blocks found.
+            _written_files: list[str] = []
             try:
                 from src.loop.sprint_files import write_developer_files  # noqa: PLC0415
-                written = write_developer_files(sprint_id, task_id, final_result)
-                if written:
-                    _emit("dev", "artifact", f"Generated files: {', '.join(written)}", task_id)
+                _written_files = write_developer_files(sprint_id, task_id, final_result)
+                if _written_files:
+                    _emit(
+                        "dev", "artifact",
+                        f"Generated files: {', '.join(_written_files)} "
+                        f"[{len(_written_files)} file(s) written to disk]",
+                        task_id,
+                    )
+                    logger.info(
+                        "sprint_loop: written %d file(s) for task=%s: %s",
+                        len(_written_files), task_id, _written_files,
+                    )
             except Exception as _fe:
                 logger.warning("sprint_loop: sprint_files write failed: %s", _fe)
+
+            # Derive artifact_type from what was actually written to disk.
+            # "file"      → developer produced fenced code blocks; files are on disk.
+            # "text_plan" → developer produced prose only; no real files written.
+            # This replaces the previous hardcoded getattr(..., "text_plan") which
+            # always returned "text_plan" regardless of actual output.
+            _artifact_type = "file" if _written_files else "text_plan"
 
             ok = state_store.complete_task(
                 task_id,
                 final_result[:500],
-                artifact_type=getattr(response, "artifact_type", "text_plan"),
+                artifact_type=_artifact_type,
             )
             if not ok:
                 # AC enforcement blocked completion — treat as escalation
@@ -885,14 +970,19 @@ def run_sprint(
         from src.loop.sprint_files import (  # noqa: PLC0415
             list_generated_files, write_fallback_artefact,
         )
-        if not list_generated_files(sprint_id) and completed_stories:
+        # Fire whenever the developer produced no parsable code blocks —
+        # including the worst case where every story was blocked. This is the
+        # last line of defence guaranteeing the materializer always has a
+        # source file to promote into generated_projects/.
+        if not list_generated_files(sprint_id):
+            outline_stories = completed_stories or blocked_stories
             accepted_payload = [
                 {
                     "title": s.get("title", ""),
                     "story_id": s.get("story_id", ""),
                     "description": (state_store.get_story(s.get("story_id", "")) or {}).get("description", ""),
                 }
-                for s in completed_stories
+                for s in outline_stories
             ]
             written = write_fallback_artefact(sprint_id, goal, accepted_payload)
             if written:

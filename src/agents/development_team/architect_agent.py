@@ -86,6 +86,13 @@ from src.core.schemas import AgentTask
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Inference parameters — Decision BD-1
+# Aligned with legacy path (_safe_chat in pipeline/shared.py).
+# Applied to the design-section LLM call inside this agent.
+# ---------------------------------------------------------------------------
+_LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 1024}
+
 
 # ---------------------------------------------------------------------------
 # LLM system prompt for design section generation
@@ -425,51 +432,19 @@ class ArchitectAgent:
     ) -> list[str]:
         """
         Build the ontology constraint list for *task_type*.
-        Source: developer_orchestrator.py:170  retrieve_ontology_constraints()
+
+        Previously read developer_ontology.ttl with regex pattern matching.
+        Now delegates to get_arch_ontology_constraints() in src.ontology.loader,
+        which queries software_architect.ttl via rdflib/SPARQL.
+
+        Output is list[str] — same shape as before so _generate_design_sections()
+        receives the same type without modification.
         """
-        missing_files = missing_files or []
-        constraints: list[str] = [
-            "Reuse existing ontology concepts before adding new ones.",
-            "Keep the MVP minimal, testable, and role-aligned.",
-        ]
-
-        normalized = self._normalize_task_type(task_type)
-        required_list = list(REQUIRED_FILES[normalized])
-        if required_list:
-            constraints.append(
-                "Required files for this task: " + ", ".join(required_list)
-            )
-
-        if missing_files:
-            constraints.append(
-                "File gate warning — missing required files: "
-                + ", ".join(missing_files)
-            )
-
-        if self.ontology_path.exists():
-            try:
-                text = self.ontology_path.read_text(encoding="utf-8")
-                classes = self._collect_ontology_terms(text, "Class")
-                props   = self._collect_ontology_terms(text, "Property")
-                if classes:
-                    constraints.append(
-                        "Available ontology classes: " + ", ".join(classes[:6])
-                    )
-                if props:
-                    constraints.append(
-                        "Available ontology properties: " + ", ".join(props[:6])
-                    )
-            except Exception:
-                constraints.append(
-                    "Developer ontology file exists but could not be parsed."
-                )
-        else:
-            constraints.append(
-                "Developer ontology file not found; "
-                "follow existing role library constraints."
-            )
-
-        return constraints
+        from src.ontology.loader import get_arch_ontology_constraints
+        return get_arch_ontology_constraints(
+            task_type=task_type,
+            missing_files=list(missing_files or []),
+        )
 
     def _collect_ontology_terms(self, text: str, term_type: str) -> list[str]:
         """
@@ -954,12 +929,18 @@ class ArchitectAgent:
         - chat_fn is None (no LLM available)
         - strategy == "rules" (meta-prompt request, not a design task)
         - is_execution_phase is True (uses role_packet path instead)
+        - workflow_context is non-empty (SM sprint plan is the specification;
+          a parallel architectural design call would duplicate and potentially
+          contradict the Scrum Master's technical direction. Deterministic
+          TechnicalDesign fields are still populated; design sections are not.)
         """
         if self.chat_fn is None:
             return False
         if strategy == "rules":
             return False
         if ba_artifact.is_execution_phase:
+            return False
+        if ba_artifact.workflow_context.strip():
             return False
         return True
 
@@ -1018,11 +999,12 @@ class ArchitectAgent:
         )
 
         response = self.chat_fn(
-            model=self.default_model,
-            messages=[
+            model    = self.default_model,
+            messages = [
                 {"role": "system", "content": _DESIGN_SYSTEM_PROMPT},
                 {"role": "user",   "content": user_prompt},
             ],
+            options  = _LLM_OPTIONS,
         )
         raw = str((response or {}).get("message", {}).get("content", "")).strip()
         if not raw:

@@ -67,5 +67,27 @@ data/student/profile.json
 data/sprints/state/*.json
 data/*.bak-*
 
+# Runtime buyer/budget state and token ledger (regenerated per run)
+data/buyer/budget_state.json
+data/buyer/token_ledger.jsonl
+
+# Runtime project & sprint indexes and generated backlogs
+data/projects/project_index.json
+data/projects/product_backlogs/
+data/sprints/sprint_index.json
+
+# Sprint runner outputs — raw LLM artifacts, regenerated on every run
+# Contains generated_files/ per sprint; never commit these to the repo
+runtime/
+
+# Generated project workspaces — user-owned local output, not part of the codebase
+# Structure: generated_projects/{project_id}/workspace/ + sprints/ + project.json
+# These stay on the developer's machine and are NOT pushed to GitHub
+generated_projects/*
+!generated_projects/.gitkeep
+
 # Microsoft Office temporary lock files
 ~$*
+
+# Local-only docker overrides (host bind-mounts etc.) — never commit
+docker-compose.override.yml

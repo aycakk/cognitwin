@@ -223,8 +223,8 @@ class ScrumMasterAgent:
 
         if not task_match:
             return (
-                "Görev atama için bir görev ID'si gerekli (örn. T-001).\n"
-                f"Sprint backlog'undaki görevler: {self._task_list_short(tasks)}"
+                "A task ID is required to assign a task (e.g. T-001).\n"
+                f"Tasks in the sprint backlog: {self._task_list_short(tasks)}"
             )
 
         task_id = task_match.group(1).upper()
@@ -235,8 +235,8 @@ class ScrumMasterAgent:
         task = next((t for t in tasks if t["id"] == task_id), None)
         if task is None:
             return (
-                f"Görev {task_id} sprint backlog'unda bulunamadı.\n"
-                f"Mevcut görevler: {self._task_list_short(tasks)}"
+                f"Task {task_id} was not found in the sprint backlog.\n"
+                f"Available tasks: {self._task_list_short(tasks)}"
             )
 
         task["assignee"]    = dev_id
@@ -246,12 +246,12 @@ class ScrumMasterAgent:
         self._store.save(state)
 
         return (
-            f"Görev Atandı\n"
+            f"Task Assigned\n"
             f"  ID       : {task_id}\n"
-            f"  Başlık   : {task.get('title', '-')}\n"
-            f"  Atanan   : {dev_id}\n"
-            f"  Durum    : {task['status']}\n"
-            f"  Öncelik  : {task.get('priority', 'medium')}\n"
+            f"  Title    : {task.get('title', '-')}\n"
+            f"  Assignee : {dev_id}\n"
+            f"  Status   : {task['status']}\n"
+            f"  Priority : {task.get('priority', 'medium')}\n"
             f"  Sprint   : {state['sprint']['id']}"
         )
 
@@ -262,27 +262,27 @@ class ScrumMasterAgent:
 
         if not blocked:
             return (
-                f"Sprint '{state['sprint']['id']}' içinde şu an "
-                "engellenmiş görev bulunmuyor.\n"
-                "Sprint akışı sağlıklı görünüyor."
+                f"There are currently no blocked tasks in sprint "
+                f"'{state['sprint']['id']}'.\n"
+                "The sprint flow looks healthy."
             )
 
         lines = [
-            f"Engellenmiş Görevler — Sprint: {state['sprint']['id']}",
-            f"Hedef: {state['sprint'].get('goal', '-')}",
+            f"Blocked Tasks — Sprint: {state['sprint']['id']}",
+            f"Goal: {state['sprint'].get('goal', '-')}",
             "",
         ]
         for t in blocked:
             lines += [
                 f"  • [{t['id']}] {t.get('title', '-')}",
-                f"    Atanan  : {t.get('assignee', 'atanmamış')}",
-                f"    Engel   : {t.get('blocker', 'açıklama girilmemiş')}",
-                f"    Öncelik : {t.get('priority', 'medium')}",
+                f"    Assignee : {t.get('assignee', 'unassigned')}",
+                f"    Blocker  : {t.get('blocker', 'no description provided')}",
+                f"    Priority : {t.get('priority', 'medium')}",
                 "",
             ]
         lines.append(
-            f"Toplam {len(blocked)} engellenmiş görev. "
-            "Bu engelleri sprint günü içinde çözün."
+            f"{len(blocked)} blocked task(s) in total. "
+            "Resolve these impediments within the sprint day."
         )
         return "\n".join(lines)
 
@@ -293,9 +293,8 @@ class ScrumMasterAgent:
 
         if not tasks:
             return (
-                f"Sprint '{sprint.get('id', '?')}' henüz görev içermiyor.\n"
-                "Sprint backlog'unu oluşturmak için 'görev ekle: <başlık>' "
-                "komutunu kullanın."
+                f"Sprint '{sprint.get('id', '?')}' does not contain any tasks yet.\n"
+                "Use the 'add task: <title>' command to build the sprint backlog."
             )
 
         counts: dict[str, int] = {"todo": 0, "in_progress": 0, "blocked": 0, "done": 0}
@@ -311,22 +310,22 @@ class ScrumMasterAgent:
 
         completion = (done_pts / total_pts * 100) if total_pts else 0.0
         health = (
-            "Kritik" if counts["blocked"] > 1
-            else "Risk Var" if counts["blocked"] == 1
-            else "İyi"
+            "Critical" if counts["blocked"] > 1
+            else "At Risk" if counts["blocked"] == 1
+            else "Good"
         )
 
         return "\n".join([
-            f"Sprint Durum Raporu — {sprint.get('id', '?')}",
-            f"  Hedef       : {sprint.get('goal', '-')}",
-            f"  Tarih       : {sprint.get('start', '-')} ->{sprint.get('end', '-')}",
-            f"  Toplam      : {len(tasks)} görev",
-            f"  Yapılacak   : {counts['todo']}",
-            f"  Devam Eden  : {counts['in_progress']}",
-            f"  Engellenmiş : {counts['blocked']}",
-            f"  Tamamlandı  : {counts['done']}",
-            f"  Tamamlanma  : %{completion:.0f}  (story point bazlı)",
-            f"  Sprint Sağlığı: {health}",
+            f"Sprint Status Report — {sprint.get('id', '?')}",
+            f"  Goal        : {sprint.get('goal', '-')}",
+            f"  Dates       : {sprint.get('start', '-')} ->{sprint.get('end', '-')}",
+            f"  Total       : {len(tasks)} tasks",
+            f"  To Do       : {counts['todo']}",
+            f"  In Progress : {counts['in_progress']}",
+            f"  Blocked     : {counts['blocked']}",
+            f"  Done        : {counts['done']}",
+            f"  Completion  : {completion:.0f}%  (story-point based)",
+            f"  Sprint Health: {health}",
         ])
 
     def _handle_standup(self, state: dict) -> str:
@@ -337,32 +336,32 @@ class ScrumMasterAgent:
         blocked = [t for t in tasks if t.get("status") == "blocked"]
 
         lines = [
-            f"Günlük Standup — {date.today()} | Sprint: {sprint.get('id', '?')}",
-            f"Hedef: {sprint.get('goal', '-')}",
+            f"Daily Standup — {date.today()} | Sprint: {sprint.get('id', '?')}",
+            f"Goal: {sprint.get('goal', '-')}",
             "",
-            "Her takım üyesi için:",
-            "  1. Dün ne tamamladın?",
-            "  2. Bugün ne yapacaksın?",
-            "  3. Önünde engel var mı?",
+            "For each team member:",
+            "  1. What did you complete yesterday?",
+            "  2. What will you do today?",
+            "  3. Are there any impediments in your way?",
         ]
 
         if in_prog:
-            lines += ["", "Devam Eden Görevler:"]
+            lines += ["", "In-Progress Tasks:"]
             for t in in_prog:
                 lines.append(
                     f"  • [{t['id']}] {t.get('title', '-')}"
-                    f" ->{t.get('assignee', 'atanmamış')}"
+                    f" ->{t.get('assignee', 'unassigned')}"
                 )
 
         if blocked:
-            lines += ["", "⚠ Engellenmiş (Acil İnceleme):"]
+            lines += ["", "⚠ Blocked (Urgent Review):"]
             for t in blocked:
                 lines.append(
                     f"  • [{t['id']}] {t.get('title', '-')}"
-                    f" | Engel: {t.get('blocker', '?')}"
+                    f" | Blocker: {t.get('blocker', '?')}"
                 )
 
-        lines += ["", "Scrum Master Notu: Engelleri sprint günü içinde çözün."]
+        lines += ["", "Scrum Master Note: Resolve the impediments within the sprint day."]
         return "\n".join(lines)
 
     def _handle_retrospective(self, state: dict) -> str:
@@ -374,30 +373,30 @@ class ScrumMasterAgent:
         todo    = [t for t in tasks if t.get("status") == "todo"]
 
         lines = [
-            f"Sprint Retrospektif — {sprint.get('id', '?')}",
-            f"Hedef: {sprint.get('goal', '-')}",
+            f"Sprint Retrospective — {sprint.get('id', '?')}",
+            f"Goal: {sprint.get('goal', '-')}",
             "",
-            "İyi Gidenler (Keep):",
-            "  • Neler beklendiği gibi ilerledi?",
-            "  • Hangi pratikler bir sonraki sprintte devam etmeli?",
+            "What Went Well (Keep):",
+            "  • What progressed as expected?",
+            "  • Which practices should continue in the next sprint?",
             "",
-            "İyileştirilebilecekler (Improve):",
-            "  • Neler beklenenden yavaş veya zorlu ilerledi?",
+            "What Can Be Improved (Improve):",
+            "  • What progressed slower or harder than expected?",
         ]
         if blocked:
-            lines.append(f"  • {len(blocked)} görev engellendi — nedenleri nelerdi?")
+            lines.append(f"  • {len(blocked)} task(s) were blocked — what were the reasons?")
         if todo:
-            lines.append(f"  • {len(todo)} görev tamamlanamadı — neden?")
+            lines.append(f"  • {len(todo)} task(s) were not completed — why?")
 
         lines += [
             "",
-            "Aksiyon Maddeleri (Actions):",
-            "  • Bu sprintten öğrenilen en önemli ders nedir?",
-            "  • Bir sonraki sprintte değiştirmek istediğiniz bir şey nedir?",
+            "Action Items (Actions):",
+            "  • What is the most important lesson learned from this sprint?",
+            "  • What is one thing you want to change in the next sprint?",
             "",
-            f"Özet: {len(done)} tamamlandı | "
-            f"{len(todo)} kaldı | "
-            f"{len(blocked)} engellenmiş",
+            f"Summary: {len(done)} done | "
+            f"{len(todo)} remaining | "
+            f"{len(blocked)} blocked",
         ]
         return "\n".join(lines)
 
@@ -413,23 +412,23 @@ class ScrumMasterAgent:
 
         lines = [
             f"Sprint Review — {sprint.get('id', '?')}",
-            f"  Hedef  : {sprint.get('goal', '-')}",
-            f"  Tarih  : {sprint.get('start', '-')} ->{sprint.get('end', '-')}",
+            f"  Goal   : {sprint.get('goal', '-')}",
+            f"  Dates  : {sprint.get('start', '-')} ->{sprint.get('end', '-')}",
             "",
-            f"Tamamlanan ({len(done)}/{len(tasks)}):",
+            f"Completed ({len(done)}/{len(tasks)}):",
         ]
         for t in done:
             lines.append(f"  [OK][{t['id']}] {t.get('title', '-')}")
 
         if remain:
-            lines += ["", f"Tamamlanmayan ({len(remain)}):"]
+            lines += ["", f"Not Completed ({len(remain)}):"]
             for t in remain:
                 lines.append(
                     f"  [--][{t['id']}] {t.get('title', '-')} — {t.get('status', '-')}"
                 )
 
         lines.append(
-            f"\nVelocity: {done_pts} / {total_pts} story point tamamlandı."
+            f"\nVelocity: {done_pts} / {total_pts} story points completed."
         )
         return "\n".join(lines)
 
@@ -446,7 +445,7 @@ class ScrumMasterAgent:
         team   = state.get("team", [])
 
         if not team:
-            return "Takımda kayıtlı geliştirici bulunamadı."
+            return "No registered developer found on the team."
 
         load: dict[str, int] = {m["id"]: 0 for m in team}
         for t in tasks:
@@ -460,27 +459,27 @@ class ScrumMasterAgent:
             if not t.get("assignee") and t.get("status") == "todo"
         ]
 
-        lines = ["Görev Dağılımı Önerisi (Scrum Master Delegasyon Kuralı):", ""]
+        lines = ["Task Distribution Suggestion (Scrum Master Delegation Rule):", ""]
 
         if not unassigned:
-            lines.append("Atanmayı bekleyen görev yok — tüm görevler atanmış durumda.")
+            lines.append("No task awaiting assignment — all tasks are assigned.")
         else:
             for i, task in enumerate(unassigned):
                 dev    = sorted_devs[i % len(sorted_devs)]
                 reason = (
-                    "en düşük yük"
+                    "lowest load"
                     if load.get(dev["id"], 0) == min(load.values())
-                    else "kapasite dengesi"
+                    else "capacity balance"
                 )
                 lines.append(
                     f"  • [{task['id']}] {task.get('title', '-')}"
-                    f" ->öneri: {dev['id']}"
-                    f"  ({reason}, aktif görev: {load.get(dev['id'], 0)})"
+                    f" ->suggestion: {dev['id']}"
+                    f"  ({reason}, active tasks: {load.get(dev['id'], 0)})"
                 )
 
-        lines += ["", "Mevcut Geliştirici Yükleri:"]
+        lines += ["", "Current Developer Loads:"]
         for m in team:
-            lines.append(f"  {m['id']}: {load.get(m['id'], 0)} aktif görev")
+            lines.append(f"  {m['id']}: {load.get(m['id'], 0)} active task(s)")
 
         return "\n".join(lines)
 
@@ -523,12 +522,12 @@ class ScrumMasterAgent:
         self._store.save(state)
 
         return (
-            f"Yeni görev eklendi\n"
+            f"New task added\n"
             f"  ID      : {new_id}\n"
-            f"  Başlık  : {title[:80]}\n"
-            f"  Durum   : todo\n"
+            f"  Title   : {title[:80]}\n"
+            f"  Status  : todo\n"
             f"  Sprint  : {state['sprint']['id']}\n"
-            "  Not: Atamak için ->'{id} developer-default üzerine ata'"
+            "  Note: To assign ->'assign {id} to developer-default'"
         )
 
     def _handle_update_task(self, query: str, state: dict) -> str:
@@ -548,14 +547,14 @@ class ScrumMasterAgent:
 
         if not task_match:
             return (
-                "Görev güncelleme için görev ID'si gerekli (örn. T-001).\n"
-                f"Mevcut görevler: {self._task_list_short(tasks)}"
+                "A task ID is required to update a task (e.g. T-001).\n"
+                f"Available tasks: {self._task_list_short(tasks)}"
             )
 
         task_id = task_match.group(1).upper()
         task    = next((t for t in tasks if t["id"] == task_id), None)
         if task is None:
-            return f"Görev {task_id} bulunamadı."
+            return f"Task {task_id} not found."
 
         if status_match:
             raw = status_match.group(1).lower()
@@ -574,14 +573,14 @@ class ScrumMasterAgent:
             task["updated_at"] = datetime.now().isoformat(timespec="seconds")
             self._store.save(state)
             return (
-                f"Görev {task_id} güncellendi.\n"
-                f"  Başlık : {task.get('title', '-')}\n"
-                f"  Durum  : {new_status}"
+                f"Task {task_id} updated.\n"
+                f"  Title  : {task.get('title', '-')}\n"
+                f"  Status : {new_status}"
             )
 
         return (
-            f"Görev {task_id} bulundu ama yeni durum belirtilmedi.\n"
-            "Geçerli durumlar: todo | in_progress | blocked | done"
+            f"Task {task_id} found but no new status was specified.\n"
+            "Valid statuses: todo | in_progress | blocked | done"
         )
 
     def _handle_set_goal(self, query: str, state: dict) -> str:
@@ -592,16 +591,16 @@ class ScrumMasterAgent:
         )
         if not goal_match:
             return (
-                "Sprint hedefi belirtilmedi.\n"
-                "Örnek: 'sprint hedefi: Kimlik doğrulama modülünü tamamla'"
+                "No sprint goal was specified.\n"
+                "Example: 'set goal: Complete the authentication module'"
             )
         goal = goal_match.group(1).strip()
         state["sprint"]["goal"] = goal
         self._store.save(state)
         return (
-            f"Sprint hedefi güncellendi.\n"
+            f"Sprint goal updated.\n"
             f"  Sprint : {state['sprint']['id']}\n"
-            f"  Hedef  : {goal}"
+            f"  Goal   : {goal}"
         )
 
     def _handle_sprint_analysis(self, query: str, state: dict) -> str:
@@ -626,9 +625,9 @@ class ScrumMasterAgent:
 
         if not tasks:
             return (
-                f"Sprint '{sprint.get('id', '?')}' henüz görev içermiyor. "
-                "Risk analizi yapılamaz.\n"
-                "Görev eklemek için: 'görev ekle: <başlık>'"
+                f"Sprint '{sprint.get('id', '?')}' does not contain any tasks yet. "
+                "Risk analysis cannot be performed.\n"
+                "To add a task: 'add task: <title>'"
             )
 
         risks: list[tuple[int, str]] = []  # (severity, description)
@@ -640,8 +639,8 @@ class ScrumMasterAgent:
             sev      = 3 if priority == "high" else 2
             risks.append((sev, (
                 f"[BLOCKER] [{t['id']}] {t.get('title', '-')} "
-                f"— öncelik: {priority}, "
-                f"engel: {t.get('blocker') or 'açıklama girilmemiş'}"
+                f"— priority: {priority}, "
+                f"blocker: {t.get('blocker') or 'no description provided'}"
             )))
 
         # ── Signal 2: High-priority tasks not yet started ────────────────────
@@ -649,13 +648,13 @@ class ScrumMasterAgent:
             if t.get("priority") == "high" and t.get("status") == "todo":
                 if not t.get("assignee"):
                     risks.append((3, (
-                        f"[ATANMAMIş + YÜKSEK ÖNCELİK] [{t['id']}] {t.get('title', '-')} "
-                        "— başlamadı ve atanmamış"
+                        f"[UNASSIGNED + HIGH PRIORITY] [{t['id']}] {t.get('title', '-')} "
+                        "— not started and unassigned"
                     )))
                 else:
                     risks.append((2, (
-                        f"[BAŞLANMADI] [{t['id']}] {t.get('title', '-')} "
-                        "— yüksek öncelikli, henüz todo"
+                        f"[NOT STARTED] [{t['id']}] {t.get('title', '-')} "
+                        "— high priority, still todo"
                     )))
 
         # ── Signal 3: WIP limit ───────────────────────────────────────────────
@@ -664,8 +663,8 @@ class ScrumMasterAgent:
         wip_limit   = team_size * 2
         if len(in_progress) > wip_limit:
             risks.append((2, (
-                f"[WIP LIMIT AŞILDI] Devam eden görev: {len(in_progress)} "
-                f"(takım büyüklüğü {team_size} için önerilen üst sınır: {wip_limit})"
+                f"[WIP LIMIT EXCEEDED] In-progress tasks: {len(in_progress)} "
+                f"(recommended upper bound for team size {team_size}: {wip_limit})"
             )))
 
         # ── Signal 4: Bus factor ──────────────────────────────────────────────
@@ -675,9 +674,9 @@ class ScrumMasterAgent:
             if t.get("assignee") and t.get("status") != "done"
         }
         if len(team) > 1 and len(active_assignees) <= 1:
-            sole = next(iter(active_assignees), "bilinmiyor")
+            sole = next(iter(active_assignees), "unknown")
             risks.append((2, (
-                f"[BUS FACTOR] Tüm aktif görevler tek geliştiriciye atanmış ({sole})"
+                f"[BUS FACTOR] All active tasks are assigned to a single developer ({sole})"
             )))
 
         # ── Signal 5: Unassigned tasks ────────────────────────────────────────
@@ -687,7 +686,7 @@ class ScrumMasterAgent:
         ]
         if unassigned:
             risks.append((1, (
-                f"[ATANMAMIş] {len(unassigned)} görev sahipsiz: "
+                f"[UNASSIGNED] {len(unassigned)} task(s) have no owner: "
                 + ", ".join(t["id"] for t in unassigned)
             )))
 
@@ -700,66 +699,66 @@ class ScrumMasterAgent:
         completion_pct = (done_pts / total_pts * 100) if total_pts else 0.0
         if completion_pct < 30 and blocked:
             risks.append((2, (
-                f"[TESLİMAT BASKISI] %{completion_pct:.0f} tamamlandı "
-                f"ve {len(blocked)} engel açık — sprint hedefi risk altında"
+                f"[DELIVERY PRESSURE] {completion_pct:.0f}% completed "
+                f"and {len(blocked)} impediment(s) open — sprint goal is at risk"
             )))
 
         # Sort highest severity first
         risks.sort(key=lambda r: r[0], reverse=True)
 
-        _SEV_LABEL = {3: "KRİTİK", 2: "ORTA", 1: "DÜŞÜK"}
+        _SEV_LABEL = {3: "CRITICAL", 2: "MEDIUM", 1: "LOW"}
 
         lines = [
-            f"Sprint Risk Analizi — {sprint.get('id', '?')}",
-            f"Hedef: {sprint.get('goal', '-')}",
+            f"Sprint Risk Analysis — {sprint.get('id', '?')}",
+            f"Goal: {sprint.get('goal', '-')}",
             "",
         ]
 
         if not risks:
             lines += [
-                "Sprint sağlıklı — tespit edilen kritik risk yok.",
+                "Sprint is healthy — no critical risk detected.",
                 "",
-                f"Durum: {len(in_progress)} devam eden | "
-                f"{sum(1 for t in tasks if t.get('status') == 'done')} tamamlanan | "
-                "0 engellenmiş",
+                f"Status: {len(in_progress)} in progress | "
+                f"{sum(1 for t in tasks if t.get('status') == 'done')} done | "
+                "0 blocked",
             ]
             return "\n".join(lines)
 
         top_sev, top_desc = risks[0]
         lines += [
-            f"En Riskli Konu [{_SEV_LABEL.get(top_sev, '?')}]:",
+            f"Highest-Risk Item [{_SEV_LABEL.get(top_sev, '?')}]:",
             f"  {top_desc}",
             "",
-            f"Tüm Risk Sinyalleri ({len(risks)} adet):",
+            f"All Risk Signals ({len(risks)} total):",
         ]
         for sev, desc in risks:
             lines.append(f"  [{_SEV_LABEL.get(sev, '?')}] {desc}")
 
         lines += [
             "",
-            f"Sprint Tamamlanma: %{completion_pct:.0f}  ({done_pts}/{total_pts} story point)",
+            f"Sprint Completion: {completion_pct:.0f}%  ({done_pts}/{total_pts} story points)",
             "",
-            "Scrum Master Önerisi:",
+            "Scrum Master Recommendation:",
         ]
 
         if blocked:
             lines.append(
-                f"  → {len(blocked)} engel var. "
-                "Bugünkü standup'ta öncelikli olarak tartışın."
+                f"  → There are {len(blocked)} impediment(s). "
+                "Discuss them as a priority in today's standup."
             )
         high_unassigned = [t for t in unassigned if t.get("priority") == "high"]
         if high_unassigned:
             lines.append(
-                f"  → {len(high_unassigned)} yüksek öncelikli görev atanmamış. "
-                "Hemen sahiplenin."
+                f"  → {len(high_unassigned)} high-priority task(s) are unassigned. "
+                "Take ownership immediately."
             )
         if len(in_progress) > wip_limit:
             lines.append(
-                f"  → Devam eden görev sayısını {wip_limit}'e indirin; "
-                "odak artırır, teslim hızlanır."
+                f"  → Reduce the number of in-progress tasks to {wip_limit}; "
+                "it improves focus and speeds up delivery."
             )
         if not blocked and not high_unassigned and len(in_progress) <= wip_limit:
-            lines.append("  → Mevcut ritmi koruyun; minor riskleri günlük takipte tutun.")
+            lines.append("  → Keep the current pace; track minor risks in the daily standup.")
 
         return "\n".join(lines)
 
@@ -837,21 +836,21 @@ class ScrumMasterAgent:
         story_match = re.search(r"\b(S-\d+)\b", query, re.I)
         if not story_match:
             return (
-                "Hikaye terfi ettirmek için hikaye ID'si gerekli (örn. S-001).\n"
-                "Kullanım: S-001 sprint'e ekle"
+                "A story ID is required to promote a story (e.g. S-001).\n"
+                "Usage: add S-001 to sprint"
             )
         story_id = story_match.group(1).upper()
 
         task_id = self._store.promote_story_to_sprint_task(story_id)
         if task_id is None:
-            return f"Hikaye bulunamadı: {story_id}"
+            return f"Story not found: {story_id}"
 
         return (
-            f"Hikaye sprint'e eklendi\n"
-            f"  Hikaye : {story_id}\n"
-            f"  Görev  : {task_id}\n"
-            f"  Durum  : todo\n"
-            f"  Not: Atamak için -> '{task_id} developer-default üzerine ata'"
+            f"Story added to sprint\n"
+            f"  Story  : {story_id}\n"
+            f"  Task   : {task_id}\n"
+            f"  Status : todo\n"
+            f"  Note: To assign -> 'assign {task_id} to developer-default'"
         )
 
     def _handle_general(self, state: dict) -> str:
@@ -864,21 +863,21 @@ class ScrumMasterAgent:
 
         return "\n".join([
             f"Scrum Master Agent — Sprint: {sprint.get('id', '?')}",
-            f"Hedef: {sprint.get('goal', '-')}",
-            f"Toplam: {total} görev | Tamamlanan: {done} | Engellenmiş: {blocked}",
+            f"Goal: {sprint.get('goal', '-')}",
+            f"Total: {total} tasks | Done: {done} | Blocked: {blocked}",
             "",
-            "Desteklenen komutlar:",
-            "  • Sprint durumu nedir?",
-            "  • Engellenmiş görevler neler?",
-            "  • T-001 developer-default üzerine ata",
-            "  • Günlük standup",
-            "  • Retrospektif",
+            "Supported commands:",
+            "  • What is the sprint status?",
+            "  • What are the blocked tasks?",
+            "  • assign T-001 to developer-default",
+            "  • Daily standup",
+            "  • Retrospective",
             "  • Sprint review",
-            "  • Görev ekle: <başlık>",
-            "  • T-001 durumunu done olarak güncelle",
-            "  • Sprint hedefi: <hedef metni>",
-            "  • S-001 sprint'e ekle",
-            "  • Görevi kime delegasyonu yapmalıyım?",
+            "  • add task: <title>",
+            "  • update T-001 status to done",
+            "  • set goal: <goal text>",
+            "  • add S-001 to sprint",
+            "  • Who should I delegate the task to?",
         ])
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -887,5 +886,5 @@ class ScrumMasterAgent:
 
     def _task_list_short(self, tasks: list[dict]) -> str:
         if not tasks:
-            return "(boş backlog)"
+            return "(empty backlog)"
         return ", ".join(t["id"] for t in tasks[:12])
