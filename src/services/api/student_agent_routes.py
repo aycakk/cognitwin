@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 from src.services.api.student_intent import (
     _classify_intent,
     _detect_subintent,
+    classify_message,
     _resolve_output_policy,
     _SUBINTENT_DEFAULT,
 )
@@ -390,8 +391,8 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     # Both intent and subintent are classified here — before run_pipeline — so
     # the pipeline can gate retrieval (email_draft skips academic namespace),
     # choose the right system prompt, and allow tutoring answers when empty.
-    _pre_intent    = _classify_intent(req.message, req.mode)
-    _pre_subintent = _detect_subintent(req.message)
+    # Hybrid: regex fast-path, LLM fallback only when unconfident + opted in.
+    _pre_intent, _pre_subintent = classify_message(req.message, req.mode)
 
     if not (is_self_contained and parsed_brief.get("has_brief")):
         try:

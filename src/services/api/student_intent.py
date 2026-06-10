@@ -10,8 +10,11 @@ Public API used by student_agent_routes and tests:
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 _INTENTS = {
     "study_plan", "exam_prep", "assignment_help", "email_draft",
@@ -55,6 +58,24 @@ _INTENT_KEYWORDS: list[tuple[str, re.Pattern]] = [
 ]
 
 
+def _classify_intent_traced(message: str, mode: Optional[str]) -> tuple[str, bool]:
+    """Pick a single intent, reporting whether the choice was confident.
+
+    Returns (intent, matched). `matched` is True when a task-mode button or a
+    keyword rule fired; False when the message fell through to the
+    `academic_qa` default — the signal the hybrid layer uses to decide whether
+    to consult the LLM fallback.
+    """
+    if mode and mode in _MODE_TO_INTENT:
+        return _MODE_TO_INTENT[mode], True
+    # `mode in _KEYWORD_FALLBACK_MODES` or unset/unknown → keyword fallback.
+    text = message or ""
+    for intent, rx in _INTENT_KEYWORDS:
+        if rx.search(text):
+            return intent, True
+    return "academic_qa", False
+
+
 def _classify_intent(message: str, mode: Optional[str]) -> str:
     """Pick a single intent.
 
@@ -62,14 +83,7 @@ def _classify_intent(message: str, mode: Optional[str]) -> str:
     pins the intent regardless of what the student typed. View/ask modes
     (`ask`, `dashboard`, `validation`) defer to keyword classification.
     """
-    if mode and mode in _MODE_TO_INTENT:
-        return _MODE_TO_INTENT[mode]
-    # `mode in _KEYWORD_FALLBACK_MODES` or unset/unknown → keyword fallback.
-    text = message or ""
-    for intent, rx in _INTENT_KEYWORDS:
-        if rx.search(text):
-            return intent
-    return "academic_qa"
+    return _classify_intent_traced(message, mode)[0]
 
 
 # ── Subintent detection ───────────────────────────────────────────────────────
@@ -121,6 +135,19 @@ _SUBINTENT_KEYWORDS: list[tuple[str, re.Pattern]] = [
 _SUBINTENT_DEFAULT = "concept_explanation"
 
 
+def _detect_subintent_traced(message: str) -> tuple[str, bool]:
+    """Classify the current ask, reporting whether a rule fired.
+
+    Returns (subintent, matched). `matched` is False when the message fell
+    through to the ``concept_explanation`` default.
+    """
+    text = message or ""
+    for subintent, rx in _SUBINTENT_KEYWORDS:
+        if rx.search(text):
+            return subintent, True
+    return _SUBINTENT_DEFAULT, False
+
+
 def _detect_subintent(message: str) -> str:
     """Classify *what the student is asking right now* inside any workspace.
 
@@ -129,11 +156,7 @@ def _detect_subintent(message: str) -> str:
     Falls back to ``concept_explanation`` — the safest minimum that never
     generates schedule blocks or checklists.
     """
-    text = message or ""
-    for subintent, rx in _SUBINTENT_KEYWORDS:
-        if rx.search(text):
-            return subintent
-    return _SUBINTENT_DEFAULT
+    return _detect_subintent_traced(message)[0]
 
 
 # ── Output policy dispatch ────────────────────────────────────────────────────
@@ -175,4 +198,46 @@ def _resolve_output_policy(intent: str, subintent: str) -> str:
         or _OUTPUT_POLICY.get(("*", subintent))
         or "explanation"
     )
+
+
+# ── Hybrid classification (regex fast-path + optional LLM fallback) ────────────
+# The regex path stays authoritative for confident matches. The LLM is consulted
+# ONLY when the message fell through to a default label AND the fallback is
+# opted in (STUDENT_INTENT_LLM=1). A task-mode button always pins the intent —
+# the LLM may then refine only the subintent the regex was unsure about.
+
+def classify_message(message: str, mode: Optional[str]) -> tuple[str, str]:
+    """Return (intent, subintent), using the LLM fallback when regex is unconfident.
+
+    Pure-regex behaviour is preserved when the fallback is disabled (the
+    default) or when both labels matched a rule — so existing callers and tests
+    see no change unless an operator opts in.
+    """
+    intent, intent_matched = _classify_intent_traced(message, mode)
+    subintent, sub_matched = _detect_subintent_traced(message)
+    mode_pinned = bool(mode and mode in _MODE_TO_INTENT)
+    source = "regex"
+
+    if not (intent_matched and sub_matched):
+        try:
+            from src.services.api.intent_llm import classify_intent_llm, is_enabled
+            if is_enabled():
+                llm = classify_intent_llm(message)
+                if llm:
+                    source = "llm"
+                    # Respect an explicit task-mode button for intent; only let
+                    # the LLM override the parts the regex was unsure about.
+                    if not mode_pinned and not intent_matched:
+                        intent = llm["intent"]
+                    if not sub_matched:
+                        subintent = llm["subintent"]
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.info("hybrid intent fallback skipped (%s)", exc)
+
+    logger.info(
+        "[INTENT] source=%s intent=%s subintent=%s mode=%r "
+        "regex_intent_matched=%s regex_sub_matched=%s",
+        source, intent, subintent, mode, intent_matched, sub_matched,
+    )
+    return intent, subintent
 
