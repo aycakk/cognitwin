@@ -20,8 +20,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_BUYER_TOTAL = 100
+_DEFAULT_BUYER_TOTAL_FALLBACK = 100
 GLOBAL_SESSION_KEY = "__global__"
+
+
+def _resolve_default_buyer_total() -> int:
+    """Read the default buyer budget from env when present."""
+    raw = os.environ.get("COGNITWIN_BUYER_DEFAULT_TOTAL", "").strip()
+    if not raw:
+        return _DEFAULT_BUYER_TOTAL_FALLBACK
+    try:
+        value = int(raw)
+    except ValueError:
+        return _DEFAULT_BUYER_TOTAL_FALLBACK
+    return value if value > 0 else _DEFAULT_BUYER_TOTAL_FALLBACK
+
+
+DEFAULT_BUYER_TOTAL = _resolve_default_buyer_total()
 
 
 class BuyerTokenStore:

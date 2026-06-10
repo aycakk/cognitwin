@@ -74,6 +74,11 @@
       box-shadow: 0 16px 48px rgba(96, 165, 250, 0.12);
     }
 
+    .card.buyer:hover {
+      border-color: #fb923c;
+      box-shadow: 0 16px 48px rgba(251, 146, 60, 0.14);
+    }
+
     .card.hr:hover {
       border-color: #a78bfa;
       box-shadow: 0 16px 48px rgba(167, 139, 250, 0.12);
@@ -95,6 +100,7 @@
     .card.agile    .badge { background: #1e3a5f; color: #60a5fa; }
     .card.personal .badge { background: #3b1f5f; color: #c084fc; }
     .card.hr       .badge { background: #2e1a5e; color: #a78bfa; }
+    .card.buyer   .badge { background: #4a250f; color: #fdba74; }
 
     .card-title {
       font-size: 1.2rem;
@@ -138,6 +144,7 @@
     .card.agile    .cta { background: #60a5fa; }
     .card.personal .cta { background: #c084fc; }
     .card.hr       .cta { background: #a78bfa; }
+    .card.buyer    .cta { background: #fb923c; }
 
     .card.personal:hover {
       border-color: #c084fc;
@@ -212,7 +219,6 @@
     </a>
 
     <span class="or">or</span>
-
     <!-- ── Agile Workspace ───────────────────────────── -->
     <a class="card agile" id="agile-card" href="#">
 
@@ -255,6 +261,27 @@
       <span class="cta">Open HR Workspace →</span>
     </a>
 
+    <span class="or">or</span>
+
+    <!-- ── Buyer Workspace ───────────────────────────── -->
+    <a class="card buyer" id="buyer-card" href="#">
+      <span class="icon">🛍️</span>
+      <span class="badge">Buyer</span>
+      <span class="card-title">Buyer Workspace</span>
+
+      <p class="desc">
+        Fashion buying analysis for season, assortment,<br />
+        vendor RFQ, risk, and budget-aware recommendations.
+      </p>
+
+      <p class="model-list">
+        <strong>Fashion Buyer Agent</strong><br />
+        <strong>cognitwin-buyer</strong>
+      </p>
+
+      <span class="cta">Open Buyer Workspace →</span>
+    </a>
+
   </div>
 
   <footer>
@@ -268,6 +295,7 @@
       document.getElementById('po-card').href       = '/personal_po_agent.html';
       document.getElementById('agile-card').href    = '/cockpit.html';
       document.getElementById('hr-card').href       = '/hr_agent.html';
+      document.getElementById('buyer-card').href   = '/buyer_agent.html';
     })();
   </script>
 
