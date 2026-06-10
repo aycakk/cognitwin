@@ -403,7 +403,7 @@ def run_pipeline(task: AgentTask, user_hash: Optional[str] = None) -> AgentRespo
         agent_role=agent_role,
         query=query,
         redo_rules=_redo_rules,
-        gate_kwargs={"subintent": task.subintent},
+        gate_kwargs={"subintent": task.subintent, "ontology_context": ontology_context},
         limit_message_template=(
             "⚠ Doğrulama başarısız (Gate {gate}). "
             "Yanıt güvenli biçimde teslim edilemiyor.\n"

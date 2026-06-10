@@ -496,6 +496,7 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         raw_gate_report = evaluate_all_gates(
             answer, gate_vector_ctx, gate_is_empty, "StudentAgent", redo_log,
             subintent=_pre_subintent,
+            ontology_context=ontology_block,
         )
     except Exception as exc:
         logger.warning("evaluate_all_gates failed: %s", exc)

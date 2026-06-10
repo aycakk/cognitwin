@@ -67,6 +67,16 @@ _REVISION_HINTS: dict[str, str] = {
         "Re-read each criterion and ensure your response explicitly covers it "
         "with relevant keywords, examples, or implementation details."
     ),
+    "C9": (
+        "This answer is derived from the academic structure (ontology) rather than "
+        "a retrieved record — begin it with 'Akademik yapıya göre…' so the source "
+        "of the inference is clear to the student."
+    ),
+    "C_STAB": (
+        "Remove internal technical jargon (gate, redo, ontology, ChromaDB, SPARQL, "
+        "blindspot, PII, ASP-NEG, C1..C8) from the answer and keep it concise — the "
+        "student must see only plain academic language."
+    ),
 }
 
 _DEFAULT_HINT = "Review your response against the failing gate's evidence and revise accordingly."

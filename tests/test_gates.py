@@ -430,3 +430,90 @@ class TestC4EnglishHallucinationGap:
             "Flip this assertion when English markers are added."
         )
         assert label is None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  C_STAB — check_stability (output stability: jargon leak + length cap)
+# ─────────────────────────────────────────────────────────────────────────────
+
+from src.gates.c_stability import check_stability
+
+
+class TestCStability:
+    def test_clean_answer_passes(self):
+        passed, reason = check_stability("Sınav 12 Mayıs tarihinde yapılacak.")
+        assert passed is True
+        assert reason is None
+
+    @pytest.mark.parametrize("term", [
+        "ontology", "ChromaDB", "SPARQL", "blindspot", "redo", "PII", "gate",
+    ])
+    def test_jargon_leak_fails(self, term):
+        passed, reason = check_stability(f"Yanıt {term} üzerinden üretildi.")
+        assert passed is False
+        assert reason.startswith("jargon:")
+
+    def test_gate_code_leak_fails(self):
+        passed, reason = check_stability("C2 gate bunu doğruladı.")
+        assert passed is False
+        assert reason.startswith("jargon:")
+
+    def test_runaway_length_fails(self):
+        passed, reason = check_stability("a" * 801)
+        assert passed is False
+        assert reason.startswith("too_long:")
+
+    def test_at_length_cap_passes(self):
+        passed, reason = check_stability("a" * 800)
+        assert passed is True
+
+    def test_policy_assigns_c_stab_to_student(self):
+        from src.governance.policy import GATE_POLICY
+        assert "C_STAB" in GATE_POLICY["StudentAgent"]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  C9 — check_ontology_attribution (prefix rule for ontology-only answers)
+# ─────────────────────────────────────────────────────────────────────────────
+
+from src.gates.c9_ontology_attribution import check_ontology_attribution
+
+
+class TestC9OntologyAttribution:
+    _ONTO = "[Exam] OR701\n[Role] InstructorAgent"
+
+    def test_empty_ontology_not_applicable(self):
+        passed, reason = check_ontology_attribution("herhangi bir yanıt", "")
+        assert passed is True
+        assert reason is None
+
+    def test_ontology_only_without_prefix_fails(self):
+        passed, reason = check_ontology_attribution(
+            "OR701 dersini InstructorAgent veriyor.", self._ONTO,
+        )
+        assert passed is False
+        assert reason == "missing_prefix"
+
+    def test_ontology_only_with_prefix_passes(self):
+        passed, reason = check_ontology_attribution(
+            "Akademik yapıya göre OR701 dersini InstructorAgent veriyor.", self._ONTO,
+        )
+        assert passed is True
+        assert reason is None
+
+    def test_date_present_exempts_prefix(self):
+        # A concrete date implies a memory-record answer (SOURCE A), prefix-exempt.
+        passed, reason = check_ontology_attribution(
+            "OR701 sınavı 12.05.2026 tarihinde.", self._ONTO,
+        )
+        assert passed is True
+
+    def test_no_ontology_label_match_passes(self):
+        passed, reason = check_ontology_attribution(
+            "Bambaşka bir konudan bahsediyorum.", self._ONTO,
+        )
+        assert passed is True
+
+    def test_policy_assigns_c9_to_student(self):
+        from src.governance.policy import GATE_POLICY
+        assert "C9" in GATE_POLICY["StudentAgent"]

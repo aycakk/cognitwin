@@ -30,6 +30,8 @@ from src.gates.c4_hallucination import check_hallucination as _check_c4
 from src.gates.c5_role_permission import check_role_permission as _check_c5
 from src.gates.c6_anti_sycophancy import check_anti_sycophancy as _check_c6
 from src.gates.c7_blindspot import check_blindspot as _check_c7
+from src.gates.c_stability import check_stability as _check_stability
+from src.gates.c9_ontology_attribution import check_ontology_attribution as _check_c9
 from src.ontology.loader import _get_ontology_graph, _sparql, OntologyLoadError
 
 logger = logging.getLogger(__name__)
@@ -319,6 +321,46 @@ def gate_c8_acceptance_criteria(
     return passed, evidence
 
 
+def gate_c_stability(draft: str) -> tuple[bool, str]:
+    """C_STAB — Output stability: no internal-jargon leak, within length cap.
+
+    Decision logic lives in src.gates.c_stability. Registered as "C_STAB"
+    (not "C8") because the evaluator already uses "C8" for the developer
+    acceptance-criteria gate.
+    """
+    passed, reason = _check_stability(draft)
+    if passed:
+        return True, "Kararlılık ve jargon denetimi geçti."
+    kind, _, detail = reason.partition(":")
+    if kind == "jargon":
+        return False, (
+            f"Teknik jargon sızıntısı tespit edildi: '{detail}' "
+            "— bu terim kullanıcıya gösterilmemeli."
+        )
+    # kind == "too_long"
+    return False, (
+        f"Yanıt çok uzun ({detail} karakter). "
+        "Kısa ve öz bir yanıt yeniden üretilmeli."
+    )
+
+
+def gate_c9_ontology_attribution(
+    draft: str,
+    ontology_context: str,
+) -> tuple[bool, str]:
+    """C9 — Ontology-only answers must carry the 'Akademik yapıya göre…' prefix.
+
+    Decision logic lives in src.gates.c9_ontology_attribution.
+    """
+    passed, reason = _check_c9(draft, ontology_context)
+    if passed:
+        return True, "Ontoloji önek kuralı karşılandı."
+    return False, (
+        "Ontoloji çıkarımı tespit edildi ancak "
+        "'Akademik yapıya göre…' öneki eksik."
+    )
+
+
 def gate_a1_redo_checksum(redo_log: list[dict]) -> tuple[bool, str]:
     """A1 — No zombie REDO cycles (more than one open cycle is anomalous).
 
@@ -348,6 +390,7 @@ def evaluate_all_gates(
     agile_payload: dict | None = None,
     subintent: str = "",
     schema_sections: "tuple[str, ...] | None" = None,
+    ontology_context: str = "",
 ) -> dict:
     """
     Execute the gate set defined in GATE_POLICY[agent_role] and return a
@@ -404,6 +447,10 @@ def evaluate_all_gates(
         _gate_dispatch["C6"] = gate_c6_anti_sycophancy(draft)
     if "C7" in role_gates:
         _gate_dispatch["C7"] = gate_c7_blindspot(draft, is_empty, subintent=subintent)
+    if "C9" in role_gates:
+        _gate_dispatch["C9"] = gate_c9_ontology_attribution(draft, ontology_context)
+    if "C_STAB" in role_gates:
+        _gate_dispatch["C_STAB"] = gate_c_stability(draft)
     if "A1" in role_gates:
         _gate_dispatch["A1"] = gate_a1_redo_checksum(redo_log)
     if "C8" in role_gates:
@@ -440,6 +487,7 @@ def evaluate_all_gates_rich(
     agile_payload: dict | None = None,
     subintent: str = "",
     schema_sections: "tuple[str, ...] | None" = None,
+    ontology_context: str = "",
 ) -> dict:
     """
     Same as evaluate_all_gates() but attaches revision_hint and confidence_score
@@ -467,6 +515,7 @@ def evaluate_all_gates_rich(
         agile_payload=agile_payload,
         subintent=subintent,
         schema_sections=schema_sections,
+        ontology_context=ontology_context,
     )
 
     enriched: dict[str, dict] = {}

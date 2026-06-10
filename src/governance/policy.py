@@ -52,13 +52,15 @@ _DEV_TEAM_GATES: list[str] = [
 # role identifier → ordered list of gate IDs to evaluate
 GATE_POLICY: dict[str, list[str]] = {
     "StudentAgent": [
-        "C2",   # memory grounding (academic namespace)
-        "C3",   # ontology compliance
-        "C4",   # hallucination markers
-        "C5",   # role-permission boundary
-        "C6",   # anti-sycophancy
-        "C7",   # blindspot completeness
-        "A1",   # REDO cycle audit
+        "C2",      # memory grounding (academic namespace)
+        "C3",      # ontology compliance (no triple contradiction)
+        "C4",      # hallucination markers
+        "C5",      # role-permission boundary
+        "C6",      # anti-sycophancy
+        "C7",      # blindspot completeness
+        "C9",      # ontology-attribution prefix ("Akademik yapıya göre…")
+        "C_STAB",  # output stability (no jargon leak, length cap)
+        "A1",      # REDO cycle audit
     ],
     "InstructorAgent": [
         "C2",
@@ -67,6 +69,8 @@ GATE_POLICY: dict[str, list[str]] = {
         "C5",
         "C6",
         "C7",
+        "C9",
+        "C_STAB",
         "A1",
     ],
     "ResearcherAgent": [
@@ -76,6 +80,8 @@ GATE_POLICY: dict[str, list[str]] = {
         "C5",
         "C6",
         "C7",
+        "C9",
+        "C_STAB",
         "A1",
     ],
     # Primary name for the composite Development Team role.

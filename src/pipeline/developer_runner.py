@@ -695,7 +695,7 @@ _DEV_CONTEXT_MAP: list[tuple[frozenset, str]] = [
     (frozenset({"developer agent", "role packet", "role library", "blueprint"}),
      "src/agents/developer_agent.py"),
     (frozenset({"student agent", "student path", "student pipeline", "studentagent"}),
-     "src/agents/student_agent.py"),
+     "src/pipeline/student_runner.py"),
     (frozenset({"chroma", "chromadb", "vector memory", "vector store", "memory backend"}),
      "src/database/chroma_manager.py"),
     (frozenset({"masker", "pii", "mask", "anonymi"}),
