@@ -49,7 +49,11 @@ services:
       - cognitwin_logs:/app/logs
       - cognitwin_data:/app/data
       - cognitwin_runtime:/app/runtime
-      - cognitwin_generated_projects:/app/generated_projects
+      # Host bind-mount (relative, portable): every generated project appears
+      # directly under ./generated_projects/<name>/ in the cloned repo on any
+      # machine. The folder is gitignored, so the produced files never get
+      # committed — only the empty .gitkeep is tracked.
+      - ./generated_projects:/app/generated_projects
     depends_on:
       ollama:
         condition: service_healthy
@@ -129,5 +133,4 @@ volumes:
   cognitwin_logs:
   cognitwin_data:
   cognitwin_runtime:
-  cognitwin_generated_projects:
   n8n_data:

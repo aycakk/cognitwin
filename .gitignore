@@ -66,6 +66,7 @@ data/student_notes.json
 data/student/profile.json
 data/sprints/state/*.json
 data/*.bak-*
+data/audit/redo_audit.jsonl
 
 # Runtime buyer/budget state and token ledger (regenerated per run)
 data/buyer/budget_state.json
