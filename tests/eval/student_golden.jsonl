@@ -1,0 +1,24 @@
+{"message": "haftalık çalışma planı oluştur", "mode": "ask", "expected_intent": "study_plan", "expected_subintent": "planning_request"}
+{"message": "bu hafta ne zaman çalışmalıyım", "mode": "ask", "expected_intent": "study_plan", "expected_subintent": "planning_request"}
+{"message": "günlük çalışma programı yap bana", "mode": "ask", "expected_intent": "study_plan", "expected_subintent": "planning_request"}
+{"message": "vize sınavına neye çalışmalıyım", "mode": "ask", "expected_intent": "exam_prep", "expected_subintent": "exam_strategy"}
+{"message": "finalde hangi konular önemli", "mode": "ask", "expected_intent": "exam_prep", "expected_subintent": "exam_strategy"}
+{"message": "midterm için odaklanmam gereken konular", "mode": "ask", "expected_intent": "exam_prep", "expected_subintent": "exam_strategy"}
+{"message": "ödev teslim tarihi ne zaman", "mode": "ask", "expected_intent": "assignment_help", "expected_subintent": "planning_request"}
+{"message": "homework için yardım lazım", "mode": "ask", "expected_intent": "assignment_help", "expected_subintent": "concept_explanation"}
+{"message": "hocaya mail yazmam lazım", "mode": "ask", "expected_intent": "email_draft", "expected_subintent": "concept_explanation"}
+{"message": "draft an email to my professor", "mode": "ask", "expected_intent": "email_draft", "expected_subintent": "concept_explanation"}
+{"message": "e-posta taslağı hazırla", "mode": "ask", "expected_intent": "email_draft", "expected_subintent": "concept_explanation"}
+{"message": "pointer nedir açıklar mısın", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "concept_explanation"}
+{"message": "recursion ne demek", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "concept_explanation"}
+{"message": "what is a hash table", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "concept_explanation"}
+{"message": "binary search nasıl çalışır", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "concept_explanation"}
+{"message": "bu hatayı nasıl düzeltirim kodumda", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "coding_question"}
+{"message": "bana bir fonksiyon örneği ver", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "coding_question"}
+{"message": "write a function to reverse a list", "mode": "ask", "expected_intent": "academic_qa", "expected_subintent": "coding_question"}
+{"message": "bu konuda kaynak önerir misin", "mode": "ask", "expected_intent": "resource_recommendation", "expected_subintent": "resource_request"}
+{"message": "algoritma için iyi bir kitap", "mode": "ask", "expected_intent": "resource_recommendation", "expected_subintent": "resource_request"}
+{"message": "video tutorial nereden bulabilirim", "mode": "ask", "expected_intent": "resource_recommendation", "expected_subintent": "resource_request"}
+{"message": "geçmiş derslerimi göster", "mode": "ask", "expected_intent": "course_memory", "expected_subintent": "concept_explanation"}
+{"message": "son dersimde ne işledik", "mode": "ask", "expected_intent": "course_memory", "expected_subintent": "concept_explanation"}
+{"message": "exam prep", "mode": "exam_prep", "expected_intent": "exam_prep", "expected_subintent": "concept_explanation"}

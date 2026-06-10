@@ -14,7 +14,8 @@ from src.core.llm_provider import get_chat_fn as _get_chat_fn
 logger = logging.getLogger(__name__)
 
 from src.core.schemas import AgentTask, AgentResponse, AgentRole, TaskStatus
-from src.gates.evaluator import evaluate_all_gates
+from src.gates.evaluator import evaluate_all_gates, evaluate_all_gates_rich
+from src.observability.gate_metrics import record_gate_metrics
 from src.ingestion.persona_log import append_log, now_iso
 from src.ingestion.persona_profiler import extract_persona_profile
 from src.pipeline.redo import run_redo_loop
@@ -455,6 +456,27 @@ def run_pipeline(
             status=TaskStatus.FAILED,
             redo_log=redo_log,
         )
+
+    # ── Metrics — one rich snapshot of the final draft ───────────────────────
+    # The REDO loop uses evaluate_all_gates for its decisions; we re-evaluate
+    # once here with the rich variant to capture avg_confidence + per-gate pass
+    # for observability.  Failure must never affect the response.
+    try:
+        _rich = evaluate_all_gates_rich(
+            draft, combined_context, combined_is_empty, agent_role, redo_log,
+            subintent=task.subintent, ontology_context=ontology_context,
+        )
+        record_gate_metrics(
+            agent_role=agent_role,
+            intent=task.intent or "",
+            subintent=task.subintent or "",
+            gate_report=_rich,
+            redo_count=len(redo_log),
+            blindspot=is_empty,
+            session_id=session_id,
+        )
+    except Exception as _metrics_exc:  # pragma: no cover - defensive
+        logger.info("gate metrics snapshot failed: %s", _metrics_exc)
 
     # ── Stage 4 — Emission ────────────────────────────────────────────────────
     # Only prepend a blindspot block when retrieval was genuinely empty.
