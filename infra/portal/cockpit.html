@@ -434,6 +434,22 @@
       color: var(--done); font-size: 11.5px; display: none; align-items: center; gap: 10px; }
     .complete-banner.show { display: flex; }
     .complete-banner strong { font-family: 'Fraunces', serif; font-size: 13px; }
+    /* Wave 6: tech-stack badge in top bar */
+    .tech-stack-badge { font-size:9.5px; padding:2px 8px; border-radius:10px;
+      background:rgba(93,184,255,.10); border:1px solid rgba(93,184,255,.20);
+      color:var(--sm); letter-spacing:.04em; white-space:nowrap; display:none; }
+    .tech-stack-badge.visible { display:inline-block; }
+    /* Wave 6: Generated Project panel shown after sprint terminal phase */
+    .gp-panel { display:none; padding:12px 18px; border-bottom:1px solid var(--border);
+      background:linear-gradient(90deg,rgba(212,255,58,.04),transparent);
+      flex-direction:column; gap:6px; }
+    .gp-panel.show { display:flex; }
+    .gp-panel-title { font-size:10.5px; font-weight:700; color:var(--dev);
+      letter-spacing:.07em; text-transform:uppercase; }
+    .gp-panel-body  { display:flex; gap:18px; flex-wrap:wrap; align-items:center; }
+    .gp-stat { font-size:10.5px; color:var(--text-dim); }
+    .gp-stat b { color:var(--text); }
+    .gp-err { font-size:10px; color:var(--text-faint); font-style:italic; }
     .tabs { display: flex; gap: 2px; padding: 0 18px;
       border-bottom: 1px solid var(--border); background: var(--bg); }
     .tab { background: none; border: none; color: var(--text-dim); font-family: inherit;
@@ -1201,6 +1217,7 @@
     <button class="topbtn" id="backToDashBtn" style="display:none;" onclick="backToProjects()">← Projects</button>
     <div class="logo">CognitWin<span class="dot">.</span><span class="sub">Scrum Cockpit</span></div>
     <span id="cockpitProjectLabel" style="font-size:10.5px;color:var(--text-faint);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+    <span id="cockpitStackBadge" class="tech-stack-badge"></span>
     <div class="sys-status">
       <div class="pulse" id="pulse"></div>
       <span id="sysLabel">IDLE</span>
@@ -1543,6 +1560,14 @@
       <div class="complete-banner" id="completeBanner">
         <strong id="completeTitle">✓ Sprint Complete.</strong>
         <span id="completeText"></span>
+      </div>
+
+      <!-- Wave 6: Generated Project panel — shown after sprint reaches terminal phase -->
+      <div class="gp-panel" id="gpPanel">
+        <div class="gp-panel-title">⬡ Generated Project</div>
+        <div class="gp-panel-body" id="gpPanelBody">
+          <span class="gp-err">Loading…</span>
+        </div>
       </div>
 
       <div class="tabs">
@@ -1993,6 +2018,8 @@ function showView(name) {
       document.getElementById('profileBtn').style.display    = '';
       const lbl = document.getElementById('cockpitProjectLabel');
       if (lbl) lbl.textContent = state.projectTitle ? '· ' + state.projectTitle : '';
+      // Wave 6: show technology stack badge
+      _updateCockpitStackBadge();
     }
   }
 
@@ -2359,8 +2386,9 @@ async function loadProjectDetail(projectId) {
       return;
     }
     const project = await pRes.json();
-    state.projectId    = project.project_id;
-    state.projectTitle = project.title || '';
+    state.projectId       = project.project_id;
+    state.projectTitle    = project.title || '';
+    state.projectTechStack = project.technology_stack || null;  // Wave 6
     let sprints = [];
     if (sRes.ok) {
       const sd = await sRes.json();
@@ -3016,7 +3044,8 @@ function startSprintFlowForProject(projectId, ev) {
   if (ev) ev.stopPropagation();
   state.projectId = projectId;
   const p = (state.projects || []).find(x => x.project_id === projectId);
-  state.projectTitle = p ? p.title : '';
+  state.projectTitle    = p ? p.title : '';
+  state.projectTechStack = p ? (p.technology_stack || null) : null;
   showView('intro');
   const g = document.getElementById('goalInput');
   if (g) {
@@ -3236,6 +3265,7 @@ async function openSprintFromDashboard(sprintId, goal) {
     if (cnt) cnt.textContent = '0';
   });
   document.getElementById('completeBanner').classList.remove('show');
+  const _gpp = document.getElementById('gpPanel'); if (_gpp) _gpp.classList.remove('show');
   document.getElementById('streamBody').innerHTML = `<div class="log-line"><span class="log-ts">--:--</span><span class="log-tag system">[SYSTEM]</span><span class="log-msg">Loaded sprint ${esc(sprintId)}</span></div>`;
   const evCnt2 = document.getElementById('evCount'); if (evCnt2) evCnt2.textContent = '0 events';
   document.getElementById('goalDisplay').textContent = goal || sprintId;
@@ -3332,6 +3362,7 @@ const state = {
   _lastEvents:    [],
   _smHealth:      '',           // SM sprint health (healthy/at_risk/critical)
   goalText:       '',           // extracted goal text from events
+  projectTechStack: null,       // Wave 6: technology_stack dict from project record
 };
 
 // ── Navigation persistence ────────────────────────────────────────────────────
@@ -3537,6 +3568,116 @@ function stopPolling(phase) {
   if (banner)  banner.classList.add('show');
   setPulse(pulse);
   setSysLabel(sys);
+  // Wave 6: trigger Generated Project panel when sprint is project-scoped
+  if (state.projectId) loadGeneratedProjectPanel(state.projectId);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  WAVE 6: GENERATED PROJECT PANEL
+// ══════════════════════════════════════════════════════════════════════════════
+
+// _updateCockpitStackBadge — refreshes the tech-stack pill in the top bar.
+// Reads state.projectTechStack (populated from project record on load/navigation).
+function _updateCockpitStackBadge() {
+  const badge = document.getElementById('cockpitStackBadge');
+  if (!badge) return;
+  const ts = state.projectTechStack;
+  if (ts && (ts.frontend || ts.backend || ts.database)) {
+    const labels = [
+      ts.frontend && _stackLabel('fe', ts.frontend),
+      ts.backend  && _stackLabel('be', ts.backend),
+      ts.database && _stackLabel('db', ts.database),
+    ].filter(Boolean).join(' · ');
+    badge.textContent = labels;
+    badge.classList.add('visible');
+  } else {
+    badge.textContent = '';
+    badge.classList.remove('visible');
+  }
+}
+
+// _stackLabel — converts raw stack key → short human label for badge display.
+function _stackLabel(layer, key) {
+  const map = {
+    // frontend
+    react:       'React',
+    vue:         'Vue',
+    angular:     'Angular',
+    html_css_js: 'HTML/CSS/JS',
+    svelte:      'Svelte',
+    // backend
+    fastapi:     'FastAPI',
+    flask:       'Flask',
+    django:      'Django',
+    nodejs:      'Node.js',
+    spring:      'Spring',
+    // database
+    postgresql:  'PostgreSQL',
+    mysql:       'MySQL',
+    sqlite:      'SQLite',
+    mongodb:     'MongoDB',
+    redis:       'Redis',
+  };
+  return map[key] || key;
+}
+
+// loadGeneratedProjectPanel — called by stopPolling() after a terminal phase.
+// Fetches GET /api/generated-projects/{projectId} and renders the GP panel.
+async function loadGeneratedProjectPanel(projectId) {
+  const panel = document.getElementById('gpPanel');
+  const body  = document.getElementById('gpPanelBody');
+  if (!panel || !body) return;
+  panel.classList.add('show');
+  body.innerHTML = '<span class="gp-err">Fetching generated project…</span>';
+  try {
+    const res = await fetch(
+      `/api/generated-projects/${encodeURIComponent(projectId)}`,
+      { headers: userHeader() },
+    );
+    if (res.status === 404) {
+      body.innerHTML = '<span class="gp-err">No generated project yet — files will appear after this sprint\'s materializer run completes.</span>';
+      return;
+    }
+    if (!res.ok) {
+      body.innerHTML = `<span class="gp-err">API error ${res.status}</span>`;
+      return;
+    }
+    const gp = await res.json();
+    // ── File counts per layer ──
+    const cf = gp.current_files || {};
+    const feCount = (cf.frontend || []).length;
+    const beCount = (cf.backend  || []).length;
+    const dbCount = (cf.database || []).length;
+    const rtCount = (cf.root     || []).length;
+    const totalFiles = feCount + beCount + dbCount + rtCount;
+    // ── Sprint contributions ──
+    const contribs = (gp.sprint_contributions || []).length;
+    // ── Technology stack ──
+    const ts  = gp.technology_stack || {};
+    const stackStr = [
+      ts.frontend && _stackLabel('fe', ts.frontend),
+      ts.backend  && _stackLabel('be', ts.backend),
+      ts.database && _stackLabel('db', ts.database),
+    ].filter(Boolean).join(' · ') || '—';
+    // ── Last updated ──
+    const updatedAt = (gp.updated_at || '').slice(0, 16).replace('T', ' ');
+    // ── Disk path hint ──
+    const gpDir = `generated_projects/${encodeURIComponent(projectId)}/current/`;
+    body.innerHTML = `
+      <span class="gp-stat"><b>ID</b> ${esc(gp.generated_project_id || '—')}</span>
+      <span class="gp-stat"><b>Stack</b> ${esc(stackStr)}</span>
+      <span class="gp-stat"><b>Files</b> ${totalFiles} (fe:${feCount} be:${beCount} db:${dbCount} root:${rtCount})</span>
+      <span class="gp-stat"><b>Sprints</b> ${contribs}</span>
+      <span class="gp-stat"><b>Updated</b> ${esc(updatedAt || '—')}</span>
+      <span class="gp-stat" style="color:var(--text-faint);font-size:9.5px;" title="Physical disk path">📁 ${esc(gpDir)}</span>`;
+    // Also update tech stack badge if not already set
+    if (!state.projectTechStack && ts.frontend) {
+      state.projectTechStack = ts;
+      _updateCockpitStackBadge();
+    }
+  } catch (e) {
+    body.innerHTML = `<span class="gp-err">Could not load generated project: ${esc(String(e))}</span>`;
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -5330,6 +5471,7 @@ document.getElementById('resetBtn').onclick = () => {
   document.getElementById('startBtn').textContent = 'Start Sprint ↵';
   document.getElementById('startBtn').disabled    = false;
   document.getElementById('completeBanner').classList.remove('show');
+  const _gpPanel2 = document.getElementById('gpPanel'); if (_gpPanel2) _gpPanel2.classList.remove('show');
   document.getElementById('streamBody').innerHTML = `
     <div class="log-line">
       <span class="log-ts">--:--</span>

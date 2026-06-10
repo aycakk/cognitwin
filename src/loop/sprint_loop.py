@@ -595,7 +595,7 @@ def run_sprint(
                 context={
                     "acceptance_criteria": story.get("acceptance_criteria", []) if story else [],
                     "source_story_id":     story_id,
-                    # Propagate the project technology stack so the modular SDA
+                    # Propagate the project technology stack so the developer
                     # produces stack-appropriate code instead of hardcoded defaults.
                     "technology_stack": (state_store.load().get("technology_stack") or {}),
                 },

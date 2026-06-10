@@ -186,16 +186,17 @@ class SprintStateStore:
         except Exception:
             return ""
 
-        # ── Technology stack block ───────────────────────────────────────────
+        # \u2500\u2500 Technology stack block \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
         stack_block = ""
         try:
             from src.core.technology_stack import TechnologyStack
-            raw_stack = self.load().get("technology_stack") or {}
+            with self.state_lock():
+                raw_stack = self.load().get("technology_stack") or {}
             stack_block = TechnologyStack.from_dict(raw_stack).to_context_block()
         except Exception:
             pass
 
-        # ── Sprint context block ─────────────────────────────────────────────
+        # \u2500\u2500 Sprint context block \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
         lines = ["=== SPRINT CONTEXT ==="]
         lines.append(f"Sprint Goal: {sprint_goal}")
 
@@ -942,8 +943,8 @@ class SprintStateStore:
 
         The stack dict is normalised through TechnologyStack.from_dict() so
         that unknown values are silently coerced to defaults rather than
-        stored raw.  Safe to call before the sprint loop starts (the cockpit
-        calls this from the sprint background thread before execution).
+        stored raw.  Safe to call before the sprint loop starts (Wave 4
+        calls this from start_sprint() before the background thread runs).
         """
         from src.core.technology_stack import TechnologyStack
         normalised = TechnologyStack.from_dict(stack or {}).to_dict()

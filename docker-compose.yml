@@ -47,6 +47,7 @@ services:
       - cognitwin_logs:/app/logs
       - cognitwin_data:/app/data
       - cognitwin_runtime:/app/runtime
+      - cognitwin_generated_projects:/app/generated_projects
     depends_on:
       ollama:
         condition: service_healthy
@@ -85,9 +86,12 @@ services:
     image: ollama/ollama:latest
     container_name: cognitwin-ollama-bootstrap
     restart: "no"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     environment:
       OLLAMA_HOST: "http://ollama:11434"
-    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.2}"]
+    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.2} || echo 'WARNING: model pull failed — API will start without pre-pulled model'"]
     depends_on:
       ollama:
         condition: service_healthy
@@ -123,4 +127,5 @@ volumes:
   cognitwin_logs:
   cognitwin_data:
   cognitwin_runtime:
+  cognitwin_generated_projects:
   n8n_data:

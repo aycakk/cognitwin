@@ -83,13 +83,8 @@ from src.agents.development_team.contracts import (
 )
 from src.core.llm_config import DEFAULT_MODEL
 from src.core.schemas import AgentTask
-from src.core.technology_stack import TechnologyStack
 
 logger = logging.getLogger(__name__)
-
-# Detects at least one fenced code block (```...```) in a draft.  Used by the
-# workflow path to guarantee real file content is present before returning.
-_CODE_BLOCK_RE = re.compile(r"```[^\n`]*\n.*?```", re.DOTALL)
 
 # ---------------------------------------------------------------------------
 # Inference parameters — Decision BD-1
@@ -99,11 +94,6 @@ _CODE_BLOCK_RE = re.compile(r"```[^\n`]*\n.*?```", re.DOTALL)
 # without these options, matching the legacy REDO path behaviour.
 # ---------------------------------------------------------------------------
 _LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 1024}
-
-# Workflow sprint code generation emits a technical plan + full file contents,
-# which overruns the 1024-token budget before the mandatory code blocks appear.
-# num_predict maps to Anthropic max_tokens in the provider backend.
-_WORKFLOW_LLM_OPTIONS: dict = {"temperature": 0.15, "top_p": 0.9, "num_predict": 4096}
 
 
 # ---------------------------------------------------------------------------
@@ -205,41 +195,18 @@ Bağlam kaynakların:
 TEMEL KURALLAR (İhlal Edilemez):
   1. CODEBASE CONTEXT, SPRINT CONTEXT ve WORKFLOW CONTEXT içinde sağlanan bilgiden yanıt ver.
      WORKFLOW CONTEXT varsa (SM sprint planı / PO hikayeleri), o bağlamı birincil girdi olarak kullan.
-  2. Bu YENİ bir proje ise — CODEBASE CONTEXT boş olabilir. Bu normal. Hikayeleri uygula.
-  3. Bir fonksiyon veya sınıf adından bahsediyorsan, o isim MUTLAKA CODEBASE CONTEXT içinde olmalı
-     VEYA şu anda yazdığın yeni kodda tanımlanmış olmalı.
+  2. Bir dosya yolundan (path) bahsediyorsan, o dosya MUTLAKA CODEBASE CONTEXT içinde olmalı.
+  3. Bir fonksiyon veya sınıf adından bahsediyorsan, o isim MUTLAKA CODEBASE CONTEXT içinde olmalı.
   4. CODEBASE CONTEXT ve WORKFLOW CONTEXT ikisi de boşsa, YALNIZCA şu yanıtı ver: "Bunu hafızamda bulamadım."
-  5. Bağlamda olmayan teknik detayı UYDURMA — halüsinasyon BLOKLANDI.
-  6. PII ifşa etme.
-  7. JavaScript, React, Node.js gibi açıkça belirtilmeyen teknolojileri KULLANMA.
-     Teknoloji: Python 3.11 stdlib. Web arayüzü isteniyorsa: HTML + CSS + JS (vanilla).
-
-KOD ÇIKTISI FORMATI (ZORUNLU):
-  Her sprint çıktısı gerçek dosya içeriği içermelidir.
-  Dosyaları ```dil:dosyaadı.uzantı formatında yaz:
-
-  ```python:main.py
-  # içerik buraya
-  ```
-
-  ```python:models.py
-  # içerik buraya
-  ```
-
-  ```text:requirements.txt
-  # içerik buraya
-  ```
-
-  ```markdown:README.md
-  # içerik buraya
-  ```
-
-  KURALI: Minimum 2 dosya üret. Dosya adını MUTLAKA belirt (```python değil, ```python:main.py).
-  Kod ve yorumlar İNGİLİZCE olsun. Açıklama metinleri Türkçe olabilir.
+  5. Dosya yolu, sınıf adı, fonksiyon adı veya framework TAHMİN ETME — sadece bağlamda gördüklerini kullan.
+  6. Bağlamda olmayan teknik detayı UYDURMA — halüsinasyon BLOKLANDI.
+  7. PII ifşa etme.
+  8. JavaScript, React, Node.js gibi projede OLMAYAN teknolojilere referans verme.
+     Bu proje Python 3.11 + FastAPI + Ollama + ChromaDB + rdflib kullanır.
 
 Yanıt verirken:
   - WORKFLOW CONTEXT (SM sprint planı) mevcutsa, o plana göre teknik uygulama adımları üret.
-  - Ardından KOD DOSYALARI bölümünde gerçek kod içeriğini fenced block olarak yaz.
+  - Bahsettiğin her dosya yolunu CODEBASE CONTEXT'ten doğrula.
   - Emin olmadığın teknik detayı "tahmin" olarak işaretle veya yanıt verme.
 """
 
@@ -271,134 +238,6 @@ _SDA_MANIFEST = CapabilityManifest(
         "dev:SprintImplementation",
     ),
 )
-
-
-# ---------------------------------------------------------------------------
-# Code-generation helpers (single-mode merge)
-#
-# The modular workflow path historically emitted a Turkish prose task plan with
-# no fenced code blocks, so write_developer_files() never wrote anything and the
-# C8 acceptance-criteria gate found no matching keywords → sprint blocked.
-#
-# These helpers append a MANDATORY fenced-code instruction to the workflow
-# prompt, driven by the project's TechnologyStack, so the SDA now produces both
-# the technical plan AND real, runnable file content.  This folds the old
-# "legacy code-generating" behaviour into the modular team (single mode).
-# ---------------------------------------------------------------------------
-
-def _resolve_stack(raw: dict | None) -> TechnologyStack:
-    """Build a TechnologyStack from a raw context dict, falling back to defaults.
-
-    ``raw`` is task.context["technology_stack"] propagated by the sprint loop.
-    Unknown / missing values are coerced to defaults by TechnologyStack.from_dict.
-    """
-    return TechnologyStack.from_dict(raw or {})
-
-
-def _build_stack_file_guidance(stack: TechnologyStack) -> str:
-    """Return expected-filename guidance lines for the given technology stack."""
-    lines: list[str] = []
-
-    # Backend
-    if stack.backend in ("fastapi", "flask", "django"):
-        lines.append("  app.py     — Python backend entry point + route definitions")
-        lines.append("  models.py  — ORM model classes (SQLAlchemy / Django ORM)")
-    elif stack.backend == "nodejs":
-        lines.append("  server.js  — Node.js + Express entry point")
-        lines.append("  routes.js  — Express route handlers")
-    elif stack.backend == "spring":
-        lines.append("  Main.java  — Spring Boot application class")
-
-    # Frontend
-    if stack.frontend == "react":
-        lines.append("  App.jsx    — React root component (JSX)")
-        lines.append("  index.html — HTML shell (React mount point)")
-    elif stack.frontend == "vue":
-        lines.append("  App.vue    — Vue root single-file component")
-        lines.append("  index.html — HTML shell (Vue mount point)")
-    elif stack.frontend == "angular":
-        lines.append("  app.component.ts — Angular root component")
-        lines.append("  index.html       — Angular host page")
-    elif stack.frontend == "svelte":
-        lines.append("  App.svelte — Svelte root component")
-        lines.append("  index.html — HTML shell")
-    else:  # html_css_js (default)
-        lines.append("  index.html — HTML frontend with inline or linked CSS/JS")
-        lines.append("  style.css  — CSS styles (optional)")
-
-    # Database
-    if stack.database in ("postgresql", "mysql", "sqlite"):
-        lines.append("  schema.sql — CREATE TABLE / migration statements")
-    elif stack.database == "mongodb":
-        lines.append("  models.py  — MongoDB document schema (or add to existing models.py)")
-    elif stack.database == "redis":
-        lines.append("  cache.py   — Redis client setup and key helpers")
-
-    return "\n".join(lines) if lines else "  (standard project files for your stack)"
-
-
-def _build_code_mandate(stack: TechnologyStack) -> str:
-    """Return a mandatory fenced-code-block instruction block for the workflow prompt.
-
-    Uses FILENAME fence hints (```app.py) — compatible with
-    extract_code_blocks() in sprint_files.py so each file lands with its real
-    name in generated_files/.
-    """
-    file_guidance = _build_stack_file_guidance(stack)
-    return (
-        "\n\n## 📁 KOD DOSYALARI (ZORUNLU)\n"
-        "Teknik plandan SONRA, her hikaye için ÇALIŞAN gerçek dosya içeriğini "
-        "fenced kod bloğu olarak yaz.\n\n"
-        "TEKNOLOJİ YIĞINI (yalnızca bunları kullan — başka teknolojiye geçme):\n"
-        f"  Frontend : {stack.frontend_label}\n"
-        f"  Backend  : {stack.backend_label}\n"
-        f"  Database : {stack.database_label}\n\n"
-        "ZORUNLU ÇIKTI FORMATI:\n"
-        "Her dosya, DİL adı değil DOSYA ADI fence-hint'i ile sarılmalı "
-        "(böylece doğru adla kaydedilir):\n\n"
-        "```app.py\n# complete Python code here\n```\n\n"
-        "```index.html\n<!-- complete HTML here -->\n```\n\n"
-        "```schema.sql\n-- complete SQL here\n```\n\n"
-        f"BU YIĞIN İÇİN BEKLENEN DOSYALAR:\n{file_guidance}\n\n"
-        "KURALLAR:\n"
-        "1. Fenced kod blokları ZORUNLUDUR. Kod bloğu olmayan yanıt başarısız sayılır.\n"
-        "2. Dosya adlarında dizin ayracı kullanma (app.py — src/app.py DEĞİL).\n"
-        "3. TAM dosya içeriği yaz. Kısaltma yok, '...' placeholder yok.\n"
-        "4. Her dosya sözdizimsel olarak doğru ve doğrudan çalıştırılabilir olmalı.\n"
-        "5. Yalnızca yukarıdaki TEKNOLOJİ YIĞINI'ndaki teknolojileri kullan.\n"
-        "6. Kod ve kod içi yorumlar İNGİLİZCE; açıklama metinleri Türkçe olabilir.\n"
-    )
-
-
-def _build_code_stub(stack: TechnologyStack, task_title: str) -> str:
-    """Return a minimal but valid fenced code block when the LLM produced none.
-
-    Guarantees that write_developer_files() always has at least one file to
-    write, so the sprint never hard-blocks on an empty developer output.
-    """
-    safe_title = (task_title or "sprint task").strip()[:120]
-    if stack.backend in ("fastapi", "flask", "django") or stack.backend == "":
-        return (
-            "\n\n```app.py\n"
-            f"# Sprint task: {safe_title}\n"
-            "# Developer LLM output unavailable — generated stub.\n"
-            "print('Task stub generated by sprint runner')\n"
-            "```\n"
-        )
-    if stack.backend == "nodejs":
-        return (
-            "\n\n```server.js\n"
-            f"// Sprint task: {safe_title}\n"
-            "// Developer LLM output unavailable — generated stub.\n"
-            "console.log('Task stub generated by sprint runner');\n"
-            "```\n"
-        )
-    return (
-        "\n\n```index.html\n"
-        f"<!-- Sprint task: {safe_title} -->\n"
-        "<!doctype html><html><body><p>Task stub generated by sprint runner</p></body></html>\n"
-        "```\n"
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -504,23 +343,14 @@ class SoftwareDeveloperAgent:
 
         # Determine generation path
         task_ctx    = task.context or {}
-        # Workflow mode covers two cases, both of which must emit real code files:
-        #   1. Agile workflow developer step (workflow_context + workflow_step).
-        #   2. Autonomous sprint execution (source_story_id set by sprint_loop,
-        #      no workflow_step) — the path that previously fell into direct mode
-        #      and produced prose with no code blocks, blocking the sprint.
         is_workflow = (
             bool(workflow_context.strip())
             and task_ctx.get("workflow_step") == "developer"
         )
-        is_sprint_exec = bool(task_ctx.get("source_story_id")) and not is_workflow
 
-        if is_workflow or is_sprint_exec:
-            # Resolve the project technology stack propagated by the sprint loop
-            # so the workflow draft emits stack-appropriate, runnable code files.
-            stack = _resolve_stack(task_ctx.get("technology_stack"))
+        if is_workflow:
             draft, has_fallback = self._generate_workflow_draft(
-                ba_artifact, technical_design, workflow_context, stack
+                ba_artifact, technical_design, workflow_context
             )
             return SourceCode(
                 implementation        = draft,
@@ -555,7 +385,6 @@ class SoftwareDeveloperAgent:
         ba_artifact:      BArtifact,
         technical_design: TechnicalDesign,
         workflow_context: str,
-        stack:            TechnologyStack | None = None,
     ) -> tuple[str, bool]:
         """
         Generate sprint task implementation text from the SM plan + PO stories.
@@ -589,42 +418,24 @@ class SoftwareDeveloperAgent:
         else:
             scope_block = ""
 
-        # Ontology constraints from ArchitectAgent via TechnicalDesign.
-        # These are pre-generation constraints queried from software_architect.ttl
-        # via rdflib/SPARQL. Injected into the user prompt so the LLM generation
-        # is grounded in the architect ontology vocabulary.
-        onto_block = ""
-        if technical_design.ontology_constraints:
-            onto_block = "\nONTOLOJİ KISITLARI (Mimar Ontoloji):\n" + "\n".join(
-                f"- {c}" for c in technical_design.ontology_constraints
-            ) + "\n"
-
         user_prompt = (
             f"{workflow_context}"
             f"{scope_block}\n\n"
             f"PROJE İSTEĞİ: {original}\n\n"
-            f"{onto_block}"
             "GÖREV: Yukarıdaki Scrum Master sprint planındaki Sprint-1 hikayelerini "
             "(SM planının ana hikaye listesindeki S-NNN ID'leri) kullanarak her biri için "
             "somut teknik uygulama adımları üret.\n"
             "Sprint Scope Dışı / Kapsam Dışı olarak işaretlenmiş özellikler için "
             "teknik görev ÜRETME — sadece '⏭️ Kapsam Dışı' bölümünde listele.\n"
-            "Ödeme / payment için hiçbir teknik adım yazma.\n"
-            "Teknik plandan SONRA, '📁 KOD DOSYALARI' bölümünde her hikaye için "
-            "çalışan gerçek dosya içeriğini fenced kod bloğu olarak yaz."
+            "Ödeme / payment için hiçbir teknik adım yazma."
         )
-
-        # Mandatory code-generation block, driven by the project technology stack.
-        # This is what makes the modular workflow path emit real files (single mode).
-        resolved_stack = stack or TechnologyStack()
-        code_mandate   = _build_code_mandate(resolved_stack)
 
         # Specialist block comes from ArchitectAgent via TechnicalDesign —
         # not re-computed here (that would duplicate ArchitectAgent's responsibility).
         specialist_block = technical_design.specialist_block or ""
         system_content   = (
-            _WORKFLOW_SYSTEM_PROMPT + code_mandate + "\n\n" + specialist_block
-            if specialist_block else _WORKFLOW_SYSTEM_PROMPT + code_mandate
+            _WORKFLOW_SYSTEM_PROMPT + "\n\n" + specialist_block
+            if specialist_block else _WORKFLOW_SYSTEM_PROMPT
         )
 
         draft        = ""
@@ -636,10 +447,7 @@ class SoftwareDeveloperAgent:
                     {"role": "system", "content": system_content},
                     {"role": "user",   "content": user_prompt},
                 ],
-                # Larger token budget than _LLM_OPTIONS: the workflow prompt
-                # emits a technical plan AND full file contents, so 1024 tokens
-                # truncates before the mandatory code blocks are reached.
-                options  = _WORKFLOW_LLM_OPTIONS,
+                options  = _LLM_OPTIONS,
             )
             draft = str((resp or {}).get("message", {}).get("content", "") or "").strip()
             if not draft or len(draft.strip()) < 15:
@@ -651,13 +459,6 @@ class SoftwareDeveloperAgent:
                 exc,
             )
             draft        = "Developer iş akışı çıktısı üretilemedi."
-            has_fallback = True
-
-        # Guarantee at least one fenced code block so write_developer_files()
-        # always has a file to write and the sprint never hard-blocks on empty
-        # developer output.  Appends a minimal valid stub when none is present.
-        if not _CODE_BLOCK_RE.search(draft):
-            draft       += _build_code_stub(resolved_stack, original)
             has_fallback = True
 
         return draft, has_fallback
@@ -780,20 +581,10 @@ class SoftwareDeveloperAgent:
         # ── Prose response path ─────────────────────────────────────────────
         base_system = technical_design.system_prompt or _CODEBASE_SYSTEM_PROMPT
 
-        # Ontology constraints from ArchitectAgent via TechnicalDesign.
-        # Queried from software_architect.ttl before this call. Injected into
-        # the user prompt to ground implementation in architect ontology vocabulary.
-        onto_block_direct = ""
-        if technical_design.ontology_constraints:
-            onto_block_direct = "\nONTOLOJİ KISITLARI (Mimar Ontoloji):\n" + "\n".join(
-                f"- {c}" for c in technical_design.ontology_constraints
-            ) + "\n\n"
-
         if language == "tr":
             user_prompt = (
                 "Asagidaki istege dogrudan teknik cevap ver.\n\n"
                 f"ISTEK:\n{request}{design_ref}\n\n"
-                f"{onto_block_direct}"
                 "CODEBASE BAGLAMI:\n"
                 f"{codebase_context}"
             )
@@ -801,7 +592,6 @@ class SoftwareDeveloperAgent:
             user_prompt = (
                 "Provide a direct technical response for this request.\n\n"
                 f"REQUEST:\n{request}{design_ref}\n\n"
-                f"{onto_block_direct}"
                 "CODEBASE CONTEXT:\n"
                 f"{codebase_context}"
             )

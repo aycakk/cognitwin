@@ -28,6 +28,8 @@ Test groups
   TestSourceMapDocumentation         — all source-mapped methods are callable
 """
 
+from __future__ import annotations  # PEP 604 (X | None) hints on Python 3.9
+
 import json
 import sys
 from pathlib import Path
@@ -77,15 +79,7 @@ _STUB_WORKFLOW_RESPONSE = (
     "**Uygulama Adımları:**\n"
     "1. User modeli oluştur\n"
     "2. POST /api/auth/login endpoint yaz\n"
-    "**Tahmini Efor:** 5 saat\n\n"
-    "## 📁 KOD DOSYALARI\n\n"
-    "```app.py\n"
-    "from fastapi import FastAPI\n"
-    "app = FastAPI()\n\n"
-    "@app.post('/api/auth/login')\n"
-    "def login():\n"
-    "    return {'token': 'stub'}\n"
-    "```\n"
+    "**Tahmini Efor:** 5 saat\n"
 )
 
 
@@ -143,8 +137,8 @@ def _make_ba(
 
 def _make_task(
     masked_input: str = "implement user login feature",
-    context:      "dict | None" = None,
-    metadata:     "dict | None" = None,
+    context:      dict | None = None,
+    metadata:     dict | None = None,
 ) -> AgentTask:
     return AgentTask(
         role         = AgentRole.DEVELOPMENT_TEAM,

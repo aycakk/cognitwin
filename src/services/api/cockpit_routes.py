@@ -418,16 +418,20 @@ def _run_sprint_background(sprint_id: str, goal: str,
         store = SprintStateStore.for_sprint(sprint_id)
         store.reset_for_isolated_sprint()
 
-        # Propagate the project technology stack into sprint state.
-        # reset_for_isolated_sprint() clears technology_stack; read the project
-        # record (canonical source) and snapshot it so the developer LLM produces
-        # stack-appropriate code.
+        # ── Propagate the project technology stack into sprint state ──────────
+        # reset_for_isolated_sprint() clears technology_stack to {}.  Read the
+        # project record (canonical source) and snapshot it into the sprint
+        # state so the developer LLM and the materializer use the correct stack.
         if project_id:
             try:
                 from src.services.api import project_index as _pi  # noqa: PLC0415
                 _project_rec = _pi.get(project_id)
                 if _project_rec:
                     store.set_technology_stack(_project_rec.get("technology_stack") or {})
+                    logger.debug(
+                        "cockpit: propagated technology_stack for project=%s sprint=%s",
+                        project_id, sprint_id,
+                    )
             except Exception as _stack_exc:
                 logger.warning(
                     "cockpit: failed to propagate technology_stack project=%s: %s",
@@ -502,6 +506,7 @@ def _run_sprint_background(sprint_id: str, goal: str,
         # After a sprint associated with a project completes, route the produced
         # files into generated_projects/{project_id}/current/{frontend,backend,
         # database} and snapshot them under sprint_history/{sprint_id}/.
+        # Only runs when project_id is set and run_sprint() succeeded.
         # The materializer is fail-safe: any I/O error returns None and is logged.
         if project_id:
             try:
@@ -522,9 +527,9 @@ def _run_sprint_background(sprint_id: str, goal: str,
                         "cockpit: materializer returned None sprint=%s (no files or no project)",
                         sprint_id,
                     )
-            except Exception as _pe:
+            except Exception as _mat_exc:
                 logger.warning(
-                    "cockpit: sprint=%s materialize failed: %s", sprint_id, _pe
+                    "cockpit: materializer failed sprint=%s: %s", sprint_id, _mat_exc,
                 )
 
         logger.info(
