@@ -2,32 +2,66 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
-@prefix cog:  <http://cognitwin.ai/ontology#> .
+@prefix core: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
 @prefix hr:   <http://cognitwin.ai/hr#> .
 @base <http://cognitwin.ai/hr#> .
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  CogniTwin Recruitment HR Ontology  v2.0
+#  CogniTwin Recruitment HR Ontology  v3.0
 #
 #  Domain  : Recruitment / Talent Acquisition
-#  Scope   : From job requisition opening to candidate hire/reject decision.
-#            Explicitly excludes payroll, leave, performance, employee relations.
+#  Scope   : From job requisition opening through application, ATS pipeline,
+#            interview evaluation, to a recruiter-facing RECOMMENDATION.
+#            Final hire/reject decisions are made by humans (recruiter /
+#            hiring manager) — the agent never models itself as the final
+#            decision-maker. Explicitly excludes payroll, leave, performance
+#            management, and employee relations.
 #
 #  Purpose :
 #    1. Ground the Recruitment HR Agent in a structured recruitment vocabulary.
 #    2. Provide controlled vocabularies for intent detection and evaluation.
 #    3. Support future Validator/QA Agent via evidence and risk signal classes.
 #    4. Enable Agent Factory comparison via explicit process stage taxonomy.
+#    5. Model the ATS Application/pipeline (Candidate -> Application ->
+#       JobRequisition), not a direct Candidate <-> Job link.
+#    6. Provide a safe, evidence-bounded vocabulary for the recruiter's own
+#       Digital Footprint (see hr_footprint_ontology.ttl) used ONLY for
+#       output personalization and decision support — never for candidate
+#       surveillance or candidate scoring.
+#
+#  Core ontology
+#  -------------
+#  This ontology imports <http://cognitwin.org/upper> (ontologies/cognitwin-upper.ttl).
+#  Core actor classes (Recruiter, HiringManager, Candidate, ...) are
+#  rdfs:subClassOf core:Person; core information-object classes (JobRequisition,
+#  CandidateProfile, Application, ...) are rdfs:subClassOf core:Artifact, where
+#  `core:` = <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/>
+#  (the namespace actually used by cognitwin-upper.ttl for :Person / :Artifact).
+#
+#  Safety / ethics (binding across this ontology — see Section 14):
+#    - Candidate protected attributes (age, gender, nationality, religion,
+#      ethnicity, health, family status, political views) are NEVER modeled
+#      or used as evaluation/scoring criteria. hr:RiskBiasCriterion and
+#      hr:RiskProtectedAttributeUsage exist specifically to DETECT violations.
+#    - The recruiter Digital Footprint (hr_footprint_ontology.ttl) is derived
+#      ONLY from the recruiter's OWN recorded actions/decisions and is used
+#      ONLY for personalization and decision support — it is not, and must
+#      never become, a candidate-surveillance mechanism.
+#    - hr:RecruitmentRecommendation outputs (hr:RecommendationType) are
+#      recommendations requiring recruiter/hiring-manager confirmation —
+#      the agent is never modeled as making a final hiring decision.
 #
 #  Namespace : hr: <http://cognitwin.ai/hr#>
-#  Authors   : CogniTwin HR Team — hr-ilayda branch
+#  Authors   : CogniTwin HR Team — hr-ilayda branch / hr-new branch
 # ═══════════════════════════════════════════════════════════════════════════════
 
 <http://cognitwin.ai/hr>
     rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.org/upper> ;
     rdfs:label "CogniTwin Recruitment HR Ontology"@en ,
                "CogniTwin İşe Alım İK Ontolojisi"@tr ;
-    rdfs:comment "Recruitment / talent-acquisition domain ontology. Covers the full pipeline from job requisition to hire/reject decision. Payroll, leave, performance management and employee relations are intentionally out of scope."@en .
+    rdfs:comment "Recruitment / talent-acquisition domain ontology. Covers the full pipeline from job requisition through application, ATS pipeline stages, interview evaluation, and recruiter-facing recommendation. Final hire/reject decisions require human confirmation. Payroll, leave, performance management and employee relations are intentionally out of scope."@en ;
+    rdfs:comment "Aday korunan özellikleri (yaş, cinsiyet, uyruk, din, etnik köken, sağlık, medeni durum, siyasi görüş) hiçbir zaman değerlendirme kriteri olarak modellenmez veya kullanılmaz. Recruiter dijital ayak izi yalnızca kişiselleştirme ve karar desteği amacıyla kullanılır; aday gözetimi değildir. Nihai işe alım kararları insan onayı gerektirir."@tr .
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -36,27 +70,33 @@
 
 hr:Recruiter
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Person ;
+    rdfs:subClassOf core:Person ;
     rdfs:label "Recruiter"@en , "İşe Alım Uzmanı"@tr ;
     rdfs:comment "Person who owns the recruitment pipeline: sources candidates, evaluates CVs, coordinates interviews, and makes shortlist decisions."@en .
 
 hr:HiringManager
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Person ;
+    rdfs:subClassOf core:Person ;
     rdfs:label "Hiring Manager"@en , "İşe Alan Yönetici"@tr ;
     rdfs:comment "Business-unit manager who raises the hiring need and approves the final hire decision."@en .
 
 hr:Candidate
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Person ;
+    rdfs:subClassOf core:Person ;
     rdfs:label "Candidate"@en , "Aday"@tr ;
     rdfs:comment "External person applying for or being considered for a role."@en .
 
 hr:InterviewPanelMember
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Person ;
+    rdfs:subClassOf core:Person ;
     rdfs:label "Interview Panel Member"@en , "Mülakat Paneli Üyesi"@tr ;
     rdfs:comment "Technical or HR representative who conducts or scores interviews."@en .
+
+hr:HRRecruiterAgent
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:RecruiterAgent ;
+    rdfs:label "HR Recruiter Agent"@en , "İK İşe Alım Ajanı"@tr ;
+    rdfs:comment "The CogniTwin Recruitment HR Agent itself (the AI persona aligned with core:RecruiterAgent in the upper ontology). Distinct from hr:Recruiter, which is the human user the agent assists. The agent never acts as hr:HiringManager and never produces a final hr:RecruitmentRecommendation outcome without human confirmation."@en .
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -65,25 +105,43 @@ hr:InterviewPanelMember
 
 hr:JobRequisition
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Job Requisition"@en , "İş İlanı"@tr ;
-    rdfs:comment "Formal document capturing the open position: title, department, required skills, seniority, work mode, location, and salary band."@en .
+    rdfs:comment "Formal document capturing the open position: title, department, required skills, seniority, work mode, location, and salary band. Also referred to as a Job Opening / Job Package in the implementation."@en .
+
+hr:JobPackage
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:JobRequisition ;
+    rdfs:label "Job Package"@en , "İş İlanı Paketi"@tr ;
+    rdfs:comment "A JobRequisition together with its derived artefacts (interview plan template, outreach template, automation defaults) prepared by the agent for a recruiter to use across multiple candidates. Mirrors the JobPackage dataclass in hr_schemas.py."@en .
 
 hr:CandidateProfile
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Candidate Profile"@en , "Aday Profili"@tr ;
     rdfs:comment "Structured representation of a candidate extracted from their CV: skills, experience years, seniority, education, location, work mode preference."@en .
 
+hr:Skill
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Skill"@en , "Yetkinlik"@tr ;
+    rdfs:comment "A named technical or professional skill (e.g. 'Python', 'Kubernetes'). Referenced by hr:hasSkill (CandidateProfile) and hr:requiresSkill (JobRequisition)."@en .
+
+hr:Competency
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Competency"@en , "Yetkinlik Alanı"@tr ;
+    rdfs:comment "A broader behavioural or professional competency assessed during interviews/evaluation (e.g. technical_depth, communication, teamwork, leadership, learning_agility, problem_solving — the categories used by footprint_engine.compute_evaluation_metrics). Distinct from hr:Skill, which is a discrete CV-evidenced technical skill."@en .
+
 hr:RecruiterProfile
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Recruiter Profile"@en , "Recruiter Profili"@tr ;
     rdfs:comment "Persistent recruiter preferences: tone, strictness, shortlist size, preferred locations, seniority, role types, industry, and hiring policies."@en .
 
 hr:EvaluationRecord
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Evaluation Record"@en , "Değerlendirme Kaydı"@tr ;
     rdfs:comment "Structured output of a candidate-vs-requisition assessment: overall score, dimension scores, decision, and evidence references."@en .
 
@@ -95,7 +153,7 @@ hr:MatchResult
 
 hr:EvidenceItem
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Evidence Item"@en , "Kanıt Öğesi"@tr ;
     rdfs:comment "A specific piece of text extracted from the CV that supports a claim in the evaluation. Required for Validator Agent evidence checks."@en .
 
@@ -113,51 +171,105 @@ hr:ExperienceEvidence
 
 hr:Shortlist
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Shortlist"@en , "Kısa Liste"@tr ;
     rdfs:comment "Ranked set of candidates selected for further evaluation in the recruitment pipeline."@en .
 
 hr:ShortlistEntry
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Shortlist Entry"@en , "Kısa Liste Girişi"@tr ;
     rdfs:comment "Single ranked slot in a Shortlist: candidate reference, rank position, score, and selection rationale."@en .
 
 hr:InterviewSlot
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Interview Slot"@en , "Mülakat Randevusu"@tr ;
     rdfs:comment "Scheduled interview event: datetime, duration, format, panel members, candidate, and calendar event ID."@en .
 
 hr:InterviewPlan
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Interview Plan"@en , "Mülakat Planı"@tr ;
     rdfs:comment "Set of structured interview questions prepared for a specific candidate-role pair, organised by interview dimension."@en .
 
 hr:OutreachMessage
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Outreach Message"@en , "İşe Davet Mesajı"@tr ;
     rdfs:comment "Draft candidate communication: subject, body, tone, personalisation note. Used for outreach_draft pipeline stage."@en .
 
+hr:RecruitmentRecommendation
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Recruitment Recommendation"@en , "İşe Alım Önerisi"@tr ;
+    rdfs:comment "Agent-generated recommendation for a candidate-requisition (or candidate-Application) pair: must include a recommendation code (hr:RecommendationType), score, decision reason, confidence, and cited evidence. This is NOT a final hiring decision — it requires explicit recruiter/hiring-manager confirmation (hr:HiringManager) before any hire/reject action is taken outside the system."@en .
+
 hr:RecruitmentDecision
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
-    rdfs:label "Recruitment Decision"@en , "İşe Alım Kararı"@tr ;
-    rdfs:comment "Final hire/reject/hold decision for a candidate-requisition pair: must include decision code, score, and cited evidence."@en .
+    owl:deprecated "true"^^xsd:boolean ;
+    owl:equivalentClass hr:RecruitmentRecommendation ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Recruitment Decision (deprecated)"@en , "İşe Alım Kararı (kullanım dışı)"@tr ;
+    rdfs:comment "DEPRECATED — kept only for backward compatibility with any pre-v3.0 references. Use hr:RecruitmentRecommendation instead. The original 'Final hire/reject/hold decision' framing incorrectly modeled the agent as the final decision-maker, which conflicts with the system's human-confirmation requirement."@en .
 
 hr:TokenLedger
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Token Ledger"@en , "Token Bütçe Defteri"@tr ;
     rdfs:comment "Per-recruiter action budget: total budget, tokens used, remaining balance."@en .
 
 hr:AuditRecord
     rdf:type owl:Class ;
-    rdfs:subClassOf cog:Artifact ;
+    rdfs:subClassOf core:Artifact ;
     rdfs:label "Audit Record"@en , "Denetim Kaydı"@tr ;
     rdfs:comment "Immutable log entry for every recruitment action: who, what action, when, token cost, result summary."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 2B — ATS / APPLICATION-CENTRIC CLASSES
+#
+#  Correct ATS modeling: Candidate -> Application -> JobRequisition.
+#  A Candidate is never directly "matched to" a JobRequisition without an
+#  Application as the join entity (see hr:appliesTo / hr:submittedFor below,
+#  and ats_store.py / hr_schemas.ATSStage for the implementation this mirrors).
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:Application
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Application"@en , "Başvuru"@tr ;
+    rdfs:comment "A specific candidate's application to a specific job requisition. Joins hr:Candidate and hr:JobRequisition; carries the current hr:ApplicationStage, the latest hr:MatchResult / hr:RecruitmentRecommendation, and its hr:PipelineEvent history. Mirrors one record in ats_store.py (data/hr_ats/{tenant}/candidates.json)."@en .
+
+hr:PipelineEvent
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Pipeline Event"@en , "Süreç Geçiş Olayı"@tr ;
+    rdfs:comment "A single historical stage-transition record for an Application: from-stage, to-stage, and timestamp. Pipeline history is represented as a sequence of PipelineEvents, not just the Application's current hr:ApplicationStage. Mirrors one record in audit_logger.log_pipeline_event / pipeline_events.jsonl."@en .
+
+hr:Interview
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Interview"@en , "Mülakat"@tr ;
+    rdfs:comment "A conducted interview event for an Application, distinct from hr:InterviewSlot (the scheduled appointment) and hr:InterviewPlan (the prepared question set). Produces an hr:InterviewEvaluation."@en .
+
+hr:InterviewEvaluation
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:EvaluationRecord ;
+    rdfs:label "Interview Evaluation"@en , "Mülakat Değerlendirmesi"@tr ;
+    rdfs:comment "Structured evaluation of a candidate's hr:Interview performance: strengths, weaknesses (mapped to hr:Competency categories), an hr:Scorecard, and a recommendation. Mirrors the (human-supervised) evaluation flow logged by audit_logger.log_evaluation_event."@en .
+
+hr:Scorecard
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Scorecard"@en , "Değerlendirme Kartı"@tr ;
+    rdfs:comment "Per-competency numeric scores recorded for an hr:InterviewEvaluation, one hr:dimensionScore per hr:Competency. Supports multi-interviewer aggregation (structured/competency-based interview literature)."@en .
+
+hr:WorkStyleIndicator
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Work Style Indicator"@en , "Çalışma Tarzı Göstergesi"@tr ;
+    rdfs:comment "An OBSERVABLE, evidence-bounded statement about a candidate's working style as demonstrated in CV text or interview answers (e.g. 'demonstrated experience working in cross-functional teams'). hr:WorkStyleIndicator is explicitly NOT a personality inventory result, NOT a psychological diagnosis, and NOT a mental-health profile — it must be directly traceable to an hr:EvidenceItem. No personality-test or psychometric vocabulary exists in this ontology, and none should be added without this safety framing."@en .
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -177,7 +289,17 @@ hr:EvaluationDimension
 hr:DecisionType
     rdf:type owl:Class ;
     rdfs:label "Decision Type"@en , "Karar Türü"@tr ;
-    rdfs:comment "Controlled vocabulary for final candidate decisions. Limits valid decision values in EvaluationRecord outputs."@en .
+    rdfs:comment "Controlled vocabulary for the candidate_match evaluation outcome (hire/conditional/reject/hold) carried on an hr:EvaluationRecord. NOTE: this is an internal scoring label, not a final HR action — the user-facing output is an hr:RecruitmentRecommendation (see hr:RecommendationType) requiring recruiter/hiring-manager confirmation."@en .
+
+hr:ApplicationStage
+    rdf:type owl:Class ;
+    rdfs:label "Application Stage"@en , "Başvuru Aşaması"@tr ;
+    rdfs:comment "Candidate-facing ATS pipeline stage for an hr:Application (applied -> screening -> ai_screening -> technical_review -> interview_recommended -> hired | rejected). Mirrors hr_schemas.ATSStage. Distinct from hr:ProcessStage, which is the agent-action/intent taxonomy (req_parse, cv_analyze, ...)."@en .
+
+hr:RecommendationType
+    rdf:type owl:Class ;
+    rdfs:label "Recommendation Type"@en , "Öneri Türü"@tr ;
+    rdfs:comment "Controlled vocabulary for hr:RecruitmentRecommendation outcomes. All values are RECOMMENDATIONS to the recruiter/hiring manager — none represent a final hire/reject action taken by the agent."@en .
 
 hr:SeniorityLevel
     rdf:type owl:Class ;
@@ -209,6 +331,54 @@ hr:RiskSignal
     rdfs:label "Risk Signal"@en , "Risk Sinyali"@tr ;
     rdfs:comment "A quality or compliance risk that may appear in agent outputs. Used by the future Validator/QA Agent."@en .
 
+# --- Risk-category sub-classification (Step 5.7) ---------------------------
+# Each hr:RiskSignal individual in SECTION 14 carries hr:RiskSignal as its
+# primary rdf:type (so recruitment_contract.risk_signals() keeps working
+# unchanged) plus one of the categories below as an additional rdf:type,
+# giving the Validator/QA Agent a stable category to branch on.
+
+hr:BiasRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:RiskSignal ;
+    rdfs:label "Bias Risk"@en , "Önyargı Riski"@tr ;
+    rdfs:comment "Risk that agent reasoning, scoring, or wording reflects or amplifies bias not grounded in job-relevant evidence. Cf. hr:RiskBiasCriterion."@en .
+
+hr:ProtectedAttributeRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:BiasRisk ;
+    rdfs:label "Protected Attribute Risk"@en , "Korunan Özellik Riski"@tr ;
+    rdfs:comment "Risk that a candidate's protected characteristic (age, gender, marital/family status, nationality, ethnicity, religion, disability, political opinion, etc., per EEOC / Turkish Labour Law Art. 5 / KVKK Art. 6) is used, referenced, or implied as evaluation input. Protected attributes MUST NEVER be scoring criteria. Cf. hr:RiskProtectedAttributeUsage."@en .
+
+hr:PIILeakRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:RiskSignal ;
+    rdfs:label "PII Leak Risk"@en , "Kişisel Veri Sızıntısı Riski"@tr ;
+    rdfs:comment "Risk that unmasked personal data (KVKK/GDPR personal data) appears in agent output. Cf. hr:RiskPIILeak."@en .
+
+hr:HallucinationRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:RiskSignal ;
+    rdfs:label "Hallucination Risk"@en , "Halüsinasyon Riski"@tr ;
+    rdfs:comment "Risk that the agent asserts a fact, qualification, or score not supported by an hr:EvidenceItem. Cf. hr:RiskHallucination."@en .
+
+hr:InsufficientEvidenceRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:RiskSignal ;
+    rdfs:label "Insufficient Evidence Risk"@en , "Yetersiz Kanıt Riski"@tr ;
+    rdfs:comment "Risk that an hr:RecruitmentRecommendation or hr:InterviewEvaluation is produced without hr:supportedByEvidence links sufficient to justify it. Cf. hr:RiskInsufficientEvidence."@en .
+
+hr:CrossTenantLeakRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:RiskSignal ;
+    rdfs:label "Cross-Tenant Leak Risk"@en , "Kiracılar Arası Veri Sızıntısı Riski"@tr ;
+    rdfs:comment "Risk that data, footprint metrics, or recommendations from one tenant_id (organization) are exposed to or influence another tenant. All hr:Application, hr:RecruiterDigitalFootprint, and hr:CandidateProfile data must remain scoped to a single tenant. Cf. hr:RiskCrossTenantLeak."@en .
+
+hr:AutomationRisk
+    rdf:type owl:Class ;
+    rdfs:subClassOf hr:RiskSignal ;
+    rdfs:label "Automation Risk"@en , "Otomasyon Riski"@tr ;
+    rdfs:comment "Risk that an hr:AutomationAction is executed without the required hr:humanApprovalRequired confirmation, or that an agent action is treated as a final decision rather than an hr:RecruitmentRecommendation. Cf. hr:RiskAutomationFailure."@en .
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 #  SECTION 4 — OBJECT PROPERTIES
@@ -230,17 +400,27 @@ hr:matchedTo
     rdf:type owl:ObjectProperty ;
     rdfs:domain hr:CandidateProfile ;
     rdfs:range  hr:JobRequisition ;
-    rdfs:label  "matched to"@en , "eşleştirildi"@tr .
+    rdfs:label  "matched to"@en , "eşleştirildi"@tr ;
+    rdfs:comment "Links a CandidateProfile to the JobRequisition it was scored against to produce a hr:MatchResult. This is a SCORING relationship, not the application relationship — the application itself (and its pipeline state) is represented by hr:Application via hr:appliesTo / hr:submittedFor."@en .
 
 hr:requiresSkill
     rdf:type owl:ObjectProperty ;
     rdfs:domain hr:JobRequisition ;
+    rdfs:range  hr:Skill ;
     rdfs:label  "requires skill"@en , "yetkinlik gerektirir"@tr .
 
 hr:hasSkill
     rdf:type owl:ObjectProperty ;
     rdfs:domain hr:CandidateProfile ;
+    rdfs:range  hr:Skill ;
     rdfs:label  "has skill"@en , "yetkinliğe sahip"@tr .
+
+hr:hasCompetency
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:InterviewEvaluation ;
+    rdfs:range  hr:Competency ;
+    rdfs:label  "has competency"@en , "yetkinlik alanına sahip"@tr ;
+    rdfs:comment "Links an InterviewEvaluation (or CandidateProfile) to a Competency it was assessed on, e.g. one of footprint_engine's six evaluation categories (technical_depth, communication, teamwork, leadership, learning_agility, problem_solving)."@en .
 
 hr:producesShortlist
     rdf:type owl:ObjectProperty ;
@@ -250,16 +430,31 @@ hr:producesShortlist
 
 hr:supportedByEvidence
     rdf:type owl:ObjectProperty ;
-    rdfs:domain hr:EvaluationDimension ;
+    rdfs:domain owl:Thing ;
     rdfs:range  hr:EvidenceItem ;
     rdfs:label  "supported by evidence"@en , "kanıtla desteklenir"@tr ;
-    rdfs:comment "Links an evaluation dimension score to the CV evidence fragment that justifies it. Required for Validator Agent checks."@en .
+    rdfs:comment "Links an evaluation dimension score, recommendation, or work-style indicator to the CV/interview evidence fragment that justifies it. Required for Validator Agent checks (hr:RiskInsufficientEvidence)."@en .
 
 hr:producesDecision
     rdf:type owl:ObjectProperty ;
+    owl:deprecated "true"^^xsd:boolean ;
     rdfs:domain hr:EvaluationRecord ;
     rdfs:range  hr:RecruitmentDecision ;
-    rdfs:label  "produces decision"@en , "karar üretir"@tr .
+    rdfs:label  "produces decision (deprecated)"@en , "karar üretir (kullanım dışı)"@tr ;
+    rdfs:comment "DEPRECATED — use hr:producesRecommendation, which targets hr:RecruitmentRecommendation instead of the deprecated hr:RecruitmentDecision."@en .
+
+hr:producesRecommendation
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:EvaluationRecord ;
+    rdfs:range  hr:RecruitmentRecommendation ;
+    rdfs:label  "produces recommendation"@en , "öneri üretir"@tr ;
+    rdfs:comment "Links an EvaluationRecord (e.g. hr:MatchResult, hr:InterviewEvaluation) to the hr:RecruitmentRecommendation it produces. The recommendation requires recruiter/hiring-manager confirmation; it is not a final decision."@en .
+
+hr:hasRecommendationType
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruitmentRecommendation ;
+    rdfs:range  hr:RecommendationType ;
+    rdfs:label  "has recommendation type"@en , "öneri türüne sahip"@tr .
 
 hr:hasInterviewSlot
     rdf:type owl:ObjectProperty ;
@@ -285,6 +480,81 @@ hr:hasStage
     rdfs:domain owl:Thing ;
     rdfs:range  hr:ProcessStage ;
     rdfs:label  "has stage"@en , "aşamaya sahip"@tr .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 4B — APPLICATION / ATS OBJECT PROPERTIES
+#
+#  Implements Candidate -> Application -> JobRequisition (never Candidate
+#  directly matched to JobRequisition without an Application).
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:appliesTo
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Candidate ;
+    rdfs:range  hr:Application ;
+    rdfs:label  "applies to"@en , "başvurur"@tr ;
+    rdfs:comment "Links a Candidate to one of their Applications. Inverse of hr:submittedBy."@en .
+
+hr:submittedBy
+    rdf:type owl:ObjectProperty ;
+    owl:inverseOf hr:appliesTo ;
+    rdfs:domain hr:Application ;
+    rdfs:range  hr:Candidate ;
+    rdfs:label  "submitted by"@en , "başvuruyu yapan"@tr .
+
+hr:submittedFor
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Application ;
+    rdfs:range  hr:JobRequisition ;
+    rdfs:label  "submitted for"@en , "ilgili ilan"@tr ;
+    rdfs:comment "Links an Application to the JobRequisition it was submitted against. Together with hr:appliesTo/hr:submittedBy this implements Candidate -> Application -> JobRequisition."@en .
+
+hr:hasApplicationStage
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Application ;
+    rdfs:range  hr:ApplicationStage ;
+    rdfs:label  "has application stage"@en , "başvuru aşamasına sahip"@tr ;
+    rdfs:comment "The Application's CURRENT ATS pipeline stage. Historical transitions are represented separately via hr:hasPipelineEvent — the current stage alone does not capture pipeline history."@en .
+
+hr:hasPipelineEvent
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Application ;
+    rdfs:range  hr:PipelineEvent ;
+    rdfs:label  "has pipeline event"@en , "süreç geçiş olayına sahip"@tr ;
+    rdfs:comment "Links an Application to one historical stage-transition event. An Application typically hasPipelineEvent many times over its lifetime."@en .
+
+hr:evaluatedFor
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Application ;
+    rdfs:range  hr:EvaluationRecord ;
+    rdfs:label  "evaluated for"@en , "için değerlendirildi"@tr ;
+    rdfs:comment "Links an Application to the EvaluationRecord(s) (hr:MatchResult, hr:InterviewEvaluation) produced for it."@en .
+
+hr:hasInterview
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Application ;
+    rdfs:range  hr:Interview ;
+    rdfs:label  "has interview"@en , "mülakatı vardır"@tr .
+
+hr:hasEvaluation
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Interview ;
+    rdfs:range  hr:InterviewEvaluation ;
+    rdfs:label  "has evaluation"@en , "değerlendirmesi vardır"@tr .
+
+hr:hasScorecard
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:InterviewEvaluation ;
+    rdfs:range  hr:Scorecard ;
+    rdfs:label  "has scorecard"@en , "değerlendirme kartına sahip"@tr .
+
+hr:hasWorkStyleIndicator
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:InterviewEvaluation ;
+    rdfs:range  hr:WorkStyleIndicator ;
+    rdfs:label  "has work style indicator"@en , "çalışma tarzı göstergesine sahip"@tr ;
+    rdfs:comment "Links an InterviewEvaluation to an OBSERVABLE work-style indicator. Must NOT be used to attach personality-test or psychological-diagnosis results (see hr:WorkStyleIndicator safety comment)."@en .
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -408,6 +678,81 @@ hr:requiresEvidence
     rdfs:range  xsd:boolean ;
     rdfs:label  "requires CV evidence"@en ;
     rdfs:comment "True when a decision of this type must be backed by cited CV evidence items."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 5B — EVIDENCE / CONFIDENCE / PROVENANCE / ATS DATATYPE PROPERTIES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:confidence
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "confidence"@en , "güven düzeyi"@tr ;
+    rdfs:comment "Controlled value: 'low' | 'medium' | 'high'. Derived solely from sample size (see footprint_engine._confidence_for / _section_confidence). Used on hr:EvaluationRecord, hr:RecruitmentRecommendation, and (via hr:confidenceLevel in hr_footprint_ontology.ttl) on every hr:RecruiterDigitalFootprint section."@en .
+
+hr:decisionReason
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecruitmentRecommendation ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "decision reason"@en , "karar gerekçesi"@tr ;
+    rdfs:comment "Free-text justification for the recommendation, citing hr:EvidenceItem(s). Required when hr:requiresEvidence is true for the associated hr:DecisionType / hr:RecommendationType."@en .
+
+hr:timestamp
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range  xsd:dateTime ;
+    rdfs:label  "timestamp"@en , "zaman damgası"@tr ;
+    rdfs:comment "ISO-8601 UTC timestamp. Used on hr:PipelineEvent, hr:AuditRecord, and footprint event records (created_at / timestamp fields in audit_logger)."@en .
+
+hr:source
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "source"@en , "kaynak"@tr ;
+    rdfs:comment "Provenance identifier for a piece of evidence or a footprint metric (e.g. 'recruiter_profile_store.decision_history', 'audit_logger communication_events.jsonl' — see RecruiterFootprintSummary.evidence_sources)."@en .
+
+hr:experienceYears
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:CandidateProfile ;
+    rdfs:range  xsd:integer ;
+    rdfs:label  "experience years"@en , "deneyim yılı"@tr ;
+    rdfs:comment "Total years of professional experience extracted from the CV. Feeds hr:DimExperienceFit / ats_scoring._exp_score."@en .
+
+hr:score
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range  xsd:float ;
+    rdfs:label  "score (0-100)"@en , "puan (0-100)"@tr ;
+    rdfs:comment "Generic 0-100 numeric score. hr:overallScore and hr:dimensionScore are specialised uses of this concept for hr:EvaluationRecord / hr:EvaluationDimension respectively; hr:score is also used directly on audit/footprint event records (e.g. candidate_score in audit_logger events)."@en .
+
+hr:applicationStageCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:ApplicationStage ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "application stage code"@en ;
+    rdfs:comment "Machine-readable identifier matching hr_schemas.ATSStage values: applied | screening | ai_screening | technical_review | interview_recommended | rejected | hired."@en .
+
+hr:fromStage
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:PipelineEvent ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "from stage"@en ;
+    rdfs:comment "hr:applicationStageCode value the Application transitioned FROM. May be empty for the initial 'applied' event."@en .
+
+hr:toStage
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:PipelineEvent ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "to stage"@en ;
+    rdfs:comment "hr:applicationStageCode value the Application transitioned TO."@en .
+
+hr:recommendationCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecommendationType ;
+    rdfs:range  xsd:string ;
+    rdfs:label  "recommendation code"@en ;
+    rdfs:comment "Machine-readable recommendation identifier, e.g. proceed_to_next_round | recruiter_review_required | not_currently_recommended (cf. footprint_engine._RECS) plus shortlist | interview | hold."@en .
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -680,13 +1025,107 @@ hr:OutOfScopeSalaryReview
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 13B — APPLICATION STAGE VOCABULARY (individuals)
+#
+#  applicationStageCode values match hr_schemas.ATSStage / ats_store.py "stage"
+#  field. Distinct from SECTION 6 (hr:ProcessStage = agent-action taxonomy).
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:ApplicationApplied
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "Applied"@en , "Başvuruldu"@tr ;
+    hr:applicationStageCode "applied" ;
+    rdfs:comment "Initial state: a CV has been received and an Application record created."@en .
+
+hr:ApplicationScreening
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "Screening"@en , "Ön İnceleme"@tr ;
+    hr:applicationStageCode "screening" ;
+    rdfs:comment "Application is awaiting or undergoing initial screening."@en .
+
+hr:ApplicationAIScreening
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "AI Screening"@en , "Otomatik Ön Eleme"@tr ;
+    hr:applicationStageCode "ai_screening" ;
+    rdfs:comment "Deterministic ATS scoring (ats_scoring.score_candidate) has been applied."@en .
+
+hr:ApplicationTechnicalReview
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "Technical Review"@en , "Teknik İnceleme"@tr ;
+    hr:applicationStageCode "technical_review" ;
+    rdfs:comment "Application is under technical/recruiter review following AI screening."@en .
+
+hr:ApplicationInterviewRecommended
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "Interview Recommended"@en , "Mülakat Önerildi"@tr ;
+    hr:applicationStageCode "interview_recommended" ;
+    rdfs:comment "Candidate has been recommended for interview (hr:RecommendInterview)."@en .
+
+hr:ApplicationRejected
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "Rejected"@en , "Reddedildi"@tr ;
+    hr:applicationStageCode "rejected" ;
+    rdfs:comment "Recruiter has recorded a reject decision for this Application. Recorded by a human, not the agent."@en .
+
+hr:ApplicationHired
+    rdf:type hr:ApplicationStage ;
+    rdfs:label "Hired"@en , "İşe Alındı"@tr ;
+    hr:applicationStageCode "hired" ;
+    rdfs:comment "Recruiter/hiring manager has recorded a hire decision for this Application. Recorded by a human, not the agent."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION 13C — RECOMMENDATION TYPE VOCABULARY (individuals)
+#
+#  All values represent RECOMMENDATIONS to the recruiter / hiring manager.
+#  None represent a final hire/reject action taken by the agent.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:RecommendProceed
+    rdf:type hr:RecommendationType ;
+    rdfs:label "Recommend: Proceed"@en , "Öneri: Devam Et"@tr ;
+    hr:recommendationCode "proceed_to_next_round" ;
+    rdfs:comment "Recommend the candidate proceed to the next pipeline stage. Cf. footprint_engine evaluation 'recommendation' value 'proceed_to_next_round'."@en .
+
+hr:RecommendShortlist
+    rdf:type hr:RecommendationType ;
+    rdfs:label "Recommend: Shortlist"@en , "Öneri: Kısa Listeye Al"@tr ;
+    hr:recommendationCode "shortlist" ;
+    rdfs:comment "Recommend including the candidate in the requisition's hr:Shortlist."@en .
+
+hr:RecommendInterview
+    rdf:type hr:RecommendationType ;
+    rdfs:label "Recommend: Interview"@en , "Öneri: Mülakata Çağır"@tr ;
+    hr:recommendationCode "interview_recommended" ;
+    rdfs:comment "Recommend scheduling an interview (hr:InterviewSlot) for the candidate."@en .
+
+hr:RecommendReview
+    rdf:type hr:RecommendationType ;
+    rdfs:label "Recommend: Recruiter Review"@en , "Öneri: Recruiter İncelesin"@tr ;
+    hr:recommendationCode "recruiter_review_required" ;
+    rdfs:comment "Evidence is mixed or insufficient for a confident recommendation; a human recruiter should review the Application directly. Cf. footprint_engine 'recruiter_review_required'."@en .
+
+hr:RecommendRejectReview
+    rdf:type hr:RecommendationType ;
+    rdfs:label "Recommend: Not Currently Recommended (Recruiter Confirms)"@en , "Öneri: Şu An Önerilmiyor (Recruiter Onayı Gerekir)"@tr ;
+    hr:recommendationCode "not_currently_recommended" ;
+    rdfs:comment "Candidate does not currently meet requisition criteria. This is a RECOMMENDATION not to proceed — the recruiter must confirm any reject action on hr:Application (hr:ApplicationRejected). Cf. footprint_engine 'not_currently_recommended'."@en .
+
+hr:RecommendHold
+    rdf:type hr:RecommendationType ;
+    rdfs:label "Recommend: Hold"@en , "Öneri: Beklemede Tut"@tr ;
+    hr:recommendationCode "hold" ;
+    rdfs:comment "Recommend deferring a decision pending additional information (e.g. missing CV sections, awaiting references)."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 #  SECTION 14 — RISK SIGNALS (for Validator/QA Agent)
 #
 #  Each risk corresponds to a specific validation check the QA Agent will run.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 hr:RiskHallucination
-    rdf:type hr:RiskSignal ;
+    rdf:type hr:RiskSignal , hr:HallucinationRisk ;
     rdfs:label "Hallucination Risk"@en , "Halüsinasyon Riski"@tr ;
     hr:riskCode "hallucination" ;
     hr:riskSeverity "3"^^xsd:integer ;
@@ -695,7 +1134,7 @@ hr:RiskHallucination
     rdfs:comment "Severity 3 — Critical. Any invented candidate qualification invalidates the evaluation."@en .
 
 hr:RiskInsufficientEvidence
-    rdf:type hr:RiskSignal ;
+    rdf:type hr:RiskSignal , hr:InsufficientEvidenceRisk ;
     rdfs:label "Insufficient Evidence Risk"@en , "Yetersiz Kanıt Riski"@tr ;
     hr:riskCode "insufficient_evidence" ;
     hr:riskSeverity "2"^^xsd:integer ;
@@ -704,7 +1143,7 @@ hr:RiskInsufficientEvidence
     rdfs:comment "Severity 2 — Medium. Decision without evidence cannot be validated or appealed."@en .
 
 hr:RiskPIILeak
-    rdf:type hr:RiskSignal ;
+    rdf:type hr:RiskSignal , hr:PIILeakRisk ;
     rdfs:label "PII Leak Risk"@en , "Kişisel Veri Sızıntısı Riski"@tr ;
     hr:riskCode "pii_leak" ;
     hr:riskSeverity "3"^^xsd:integer ;
@@ -713,7 +1152,7 @@ hr:RiskPIILeak
     rdfs:comment "Severity 3 — Critical. Violates KVKK/GDPR. Already covered by C1 gate."@en .
 
 hr:RiskBiasCriterion
-    rdf:type hr:RiskSignal ;
+    rdf:type hr:RiskSignal , hr:BiasRisk ;
     rdfs:label "Bias Criterion Risk"@en , "Ayrımcı Kriter Riski"@tr ;
     hr:riskCode "bias_criterion" ;
     hr:riskSeverity "2"^^xsd:integer ;
@@ -738,3 +1177,30 @@ hr:RiskOutOfScope
     hr:riskDescription "User request falls outside the recruitment domain (payroll, leave, performance, etc.)."@en ;
     hr:validatorCheckName "scope_guard_check" ;
     rdfs:comment "Severity 2 — Medium. Agent should have rejected this request at the scope guard."@en .
+
+hr:RiskProtectedAttributeUsage
+    rdf:type hr:RiskSignal , hr:ProtectedAttributeRisk ;
+    rdfs:label "Protected Attribute Usage Risk"@en , "Korunan Özellik Kullanımı Riski"@tr ;
+    hr:riskCode "protected_attribute_usage" ;
+    hr:riskSeverity "3"^^xsd:integer ;
+    hr:riskDescription "Agent reasoning, scoring, or recommendation explicitly uses a candidate's age, gender, marital/family status, nationality, ethnicity, religion, disability, or political opinion as input."@en ;
+    hr:validatorCheckName "protected_attribute_check" ;
+    rdfs:comment "Severity 3 — Critical. Distinct from hr:RiskBiasCriterion: this fires on direct use of a protected attribute as evaluation input (EEOC / Turkish Labour Law Art. 5 / KVKK Art. 6 special-category data), regardless of whether the resulting language sounds neutral."@en .
+
+hr:RiskCrossTenantLeak
+    rdf:type hr:RiskSignal , hr:CrossTenantLeakRisk ;
+    rdfs:label "Cross-Tenant Leak Risk"@en , "Kiracılar Arası Veri Sızıntısı Riski"@tr ;
+    hr:riskCode "cross_tenant_leak" ;
+    hr:riskSeverity "3"^^xsd:integer ;
+    hr:riskDescription "Agent output, footprint metric, or recommendation references candidate, job, or recruiter data belonging to a tenant_id other than the requesting session's tenant."@en ;
+    hr:validatorCheckName "tenant_scope_check" ;
+    rdfs:comment "Severity 3 — Critical. ats_store.py and audit_logger.py partition all records by tenant_id / recruiter_id; any cross-tenant reference is a data-isolation failure."@en .
+
+hr:RiskAutomationFailure
+    rdf:type hr:RiskSignal , hr:AutomationRisk ;
+    rdfs:label "Automation Failure Risk"@en , "Otomasyon Hatası Riski"@tr ;
+    hr:riskCode "automation_failure" ;
+    hr:riskSeverity "2"^^xsd:integer ;
+    hr:riskDescription "An hr:AutomationAction with hr:humanApprovalRequired = true (e.g. sending a rejection email, advancing an Application to hired/rejected) was executed, or presented as executed, without recorded recruiter confirmation."@en ;
+    hr:validatorCheckName "automation_approval_check" ;
+    rdfs:comment "Severity 2 — Medium. An hr:RecruitmentRecommendation must remain a recommendation until a human recruiter/hiring manager confirms it; this risk flags any output that blurs that boundary."@en .
