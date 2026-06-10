@@ -121,11 +121,30 @@ def _retrieve_personal_context(user_hash: str, query: str, n_results: int = 5) -
 # Prompt builders (P6) — separate templates per query type
 # ---------------------------------------------------------------------------
 
+def _history_turns(history: Optional[list[dict]]) -> list[dict]:
+    """Normalise prior conversation turns for splicing into base_messages.
+
+    Accepts the [{role, content}, …] shape from conversation_store and keeps
+    only well-formed user/assistant turns.  Returns [] when history is absent
+    so callers can unconditionally concatenate.
+    """
+    if not history:
+        return []
+    out: list[dict] = []
+    for turn in history:
+        role = turn.get("role")
+        content = (turn.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            out.append({"role": role, "content": content})
+    return out
+
+
 def _build_memory_messages(
     query: str,
     prompt_context: str,
     ontology_context: str,
     personal_section: str,
+    history: Optional[list[dict]] = None,
 ) -> list[dict]:
     """Build base_messages for memory-grounded queries (planning, records, deadlines).
 
@@ -149,6 +168,7 @@ def _build_memory_messages(
             "\nINSTRUCTION: Answer only from the records above. "
             "If not found: \"I couldn't find this in my memory.\" "
             "Do not reveal personal data. "
+            "Earlier conversation turns are context only — do not invent facts from them. "
             "If using ontology, start with 'According to the academic structure…'."
         )
     else:
@@ -156,10 +176,12 @@ def _build_memory_messages(
             "\nTALİMAT: Yalnızca yukarıdaki kayıtlardan yanıt ver. "
             "Kayıtlarda yoksa: \"Bunu hafızamda bulamadım.\" "
             "Kişisel veri ifşa etme. "
+            "Önceki konuşma turları yalnızca bağlamdır — onlardan olgu uydurma. "
             "Ontoloji verisini kullanıyorsan 'Akademik yapıya göre…' ile başla."
         )
     return [
         {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_MEMORY},
+        *_history_turns(history),
         {"role": "user",   "content": "\n".join(parts)},
     ]
 
@@ -167,6 +189,7 @@ def _build_memory_messages(
 def _build_tutoring_messages(
     query: str,
     personal_section: str,
+    history: Optional[list[dict]] = None,
 ) -> list[dict]:
     """Build base_messages for tutoring queries (concept explanations, code examples).
 
@@ -193,6 +216,7 @@ def _build_tutoring_messages(
         )
     return [
         {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_TUTORING},
+        *_history_turns(history),
         {"role": "user",   "content": "\n".join(parts)},
     ]
 
@@ -200,6 +224,7 @@ def _build_tutoring_messages(
 def _build_email_messages(
     query: str,
     personal_section: str,
+    history: Optional[list[dict]] = None,
 ) -> list[dict]:
     """Build base_messages for email_draft queries.
 
@@ -225,6 +250,7 @@ def _build_email_messages(
         )
     return [
         {"role": "system", "content": ACTIVE_SYSTEM_PROMPT_EMAIL},
+        *_history_turns(history),
         {"role": "user",   "content": "\n".join(parts)},
     ]
 
@@ -233,7 +259,11 @@ def _build_email_messages(
 # Pipeline
 # ---------------------------------------------------------------------------
 
-def run_pipeline(task: AgentTask, user_hash: Optional[str] = None) -> AgentResponse:
+def run_pipeline(
+    task: AgentTask,
+    user_hash: Optional[str] = None,
+    history: Optional[list[dict]] = None,
+) -> AgentResponse:
     """
     Execute the 4-stage ZT4SWE verification pipeline.
 
@@ -360,12 +390,12 @@ def run_pipeline(task: AgentTask, user_hash: Optional[str] = None) -> AgentRespo
     )
 
     if _is_email:
-        base_messages = _build_email_messages(query, personal_section)
+        base_messages = _build_email_messages(query, personal_section, history)
     elif _is_tutoring:
-        base_messages = _build_tutoring_messages(query, personal_section)
+        base_messages = _build_tutoring_messages(query, personal_section, history)
     else:
         base_messages = _build_memory_messages(
-            query, prompt_context, ontology_context, personal_section,
+            query, prompt_context, ontology_context, personal_section, history,
         )
 
     resp  = _chat(model=DEFAULT_MODEL, messages=base_messages)

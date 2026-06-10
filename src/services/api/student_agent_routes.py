@@ -77,6 +77,7 @@ class ChatRequest(BaseModel):
     mode: str = Field(default="ask")
     topic_hint: Optional[str] = None
     user_id: Optional[str] = None  # optional student identifier for personalization
+    session_id: Optional[str] = None  # optional; threads multi-turn conversation context
 
 
 class NoteRequest(BaseModel):
@@ -353,6 +354,17 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     if req.user_id and req.user_id.strip():
         user_hash = hashlib.sha256(req.user_id.strip().encode("utf-8")).hexdigest()[:16]
 
+    # Resolve a stable conversation id so multi-turn context survives across
+    # requests. When the client doesn't supply one we mint it and echo it back
+    # in the response so the next turn can thread it.
+    session_id = (req.session_id or "").strip() or f"sess-{uuid.uuid4().hex[:12]}"
+    try:
+        from src.services.api.conversation_store import load_recent_turns
+        conversation_history = load_recent_turns(session_id, n=6)
+    except Exception as exc:
+        logger.info("conversation history load failed (%s); proceeding stateless", exc)
+        conversation_history = []
+
     degraded_details = {
         "chroma": False, "ontology": False, "gates": False,
         "ollama": False, "footprints": False,
@@ -392,7 +404,9 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
                 intent=_pre_intent,
                 subintent=_pre_subintent,
             )
-            response = run_pipeline(task, user_hash=user_hash)
+            response = run_pipeline(
+                task, user_hash=user_hash, history=conversation_history,
+            )
             answer = (response.draft or "").strip()
             redo_log = list(response.redo_log or [])
         except Exception as exc:
@@ -567,6 +581,7 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     from src.services.api.persona_store import serialize_persona_row as _srp
     response = {
         "answer":            answer,
+        "session_id":        session_id,   # echo so the client can thread next turn
         "language_detected": language,
         "sources":           sources,
         "footprint_summary": footprint_summary,
@@ -589,6 +604,17 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         _append_history(history_item)
     except Exception as exc:
         logger.warning("history append failed: %s", exc)
+
+    # Persist this turn to the per-session conversation store so the next
+    # request can thread the context. Store the PII-masked user message and
+    # the gate-cleaned answer. Failure must never block the response.
+    try:
+        from src.services.api.conversation_store import append_turn
+        append_turn(session_id, "user", masked_input)
+        if answer:
+            append_turn(session_id, "assistant", answer)
+    except Exception as exc:
+        logger.info("conversation turn append failed: %s", exc)
 
     # Emit a live footprint event so this turn is reachable through the
     # academic Chroma memory on later retrievals. Never break the response.
