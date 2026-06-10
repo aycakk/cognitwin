@@ -230,7 +230,7 @@
 
     .summary-cards {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 0.85rem;
       margin-bottom: 1rem;
     }
@@ -315,9 +315,52 @@
       gap: 0.8rem;
     }
 
+    .analysis-kpis {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .kpi-mini {
+      background: rgba(26,29,41,0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.85rem 0.95rem;
+      min-width: 0;
+    }
+
+    .kpi-mini .label {
+      color: var(--muted);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.3rem;
+    }
+
+    .kpi-mini .value {
+      font-size: 1.05rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    .kpi-mini .sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.22rem;
+      line-height: 1.4;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
     .metric-card {
       padding: 0.95rem 1rem;
       min-height: 122px;
+      min-width: 0;
+      overflow: hidden;
     }
 
     .metric-card .label {
@@ -340,18 +383,22 @@
       font-size: 0.79rem;
       line-height: 1.5;
       white-space: pre-wrap;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .split-grid {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
+      grid-template-columns: minmax(0, 1.18fr) minmax(280px, 0.82fr);
       gap: 0.9rem;
+      min-width: 0;
     }
 
     .analysis-form {
       display: flex;
       flex-direction: column;
       gap: 0.82rem;
+      min-width: 0;
     }
 
     .mode-helper {
@@ -433,6 +480,9 @@
       min-height: 56px;
       white-space: pre-wrap;
       line-height: 1.55;
+      min-width: 0;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .raw-answer {
@@ -483,6 +533,155 @@
       color: var(--muted);
       font-size: 0.79rem;
       line-height: 1.55;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.8rem;
+      min-width: 0;
+    }
+
+    .preview-card {
+      background: rgba(26,29,41,0.84);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 0.95rem;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .preview-card .label {
+      color: var(--muted);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.35rem;
+    }
+
+    .preview-card .value {
+      color: var(--text);
+      font-size: 0.92rem;
+      line-height: 1.55;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    .compact-accordion {
+      margin-top: 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(17,20,29,0.76);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .compact-accordion summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 0.78rem 0.92rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    .compact-accordion summary::-webkit-details-marker { display: none; }
+    .compact-accordion summary::after {
+      content: " ▾";
+      color: var(--faint);
+    }
+
+    .compact-accordion .accordion-body {
+      padding: 0 0.92rem 0.92rem;
+      border-top: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .detail-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      padding-top: 0.8rem;
+      min-width: 0;
+    }
+
+    .detail-block {
+      min-width: 0;
+    }
+
+    .detail-block-title {
+      color: var(--muted);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.28rem;
+    }
+
+    .detail-block-body {
+      color: #d9dff0;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    .rfq-preview-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .rfq-preview-card {
+      background: rgba(26,29,41,0.88);
+      border: 1px solid rgba(251,146,60,0.14);
+      border-radius: 12px;
+      padding: 0.78rem 0.82rem;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .rfq-preview-card .rfq-index {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(251,146,60,0.16);
+      color: var(--accent-strong);
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-bottom: 0.45rem;
+    }
+
+    .rfq-preview-card .rfq-text {
+      color: #dfe6f8;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    .compact-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .compact-list li {
+      padding: 0.3rem 0;
+      color: #d9dff0;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .risk-banner {
@@ -611,6 +810,8 @@
     @media (max-width: 1220px) {
       .app-shell { grid-template-columns: 220px minmax(0, 1fr); }
       .right-rail { grid-column: span 2; }
+      .summary-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .analysis-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
     @media (max-width: 980px) {
@@ -619,7 +820,7 @@
         position: static;
         max-height: none;
       }
-      .split-grid, .metric-grid, .summary-cards { grid-template-columns: 1fr; }
+      .split-grid, .metric-grid, .summary-cards, .analysis-kpis, .preview-grid, .rfq-preview-grid { grid-template-columns: 1fr; }
       .right-rail { grid-column: auto; }
     }
   </style>
@@ -685,24 +886,34 @@
           <div class="summary-card">
             <div class="label">Odak Kategorisi</div>
             <div class="big" id="sumCategory">—</div>
-            <div class="sub" id="sumCategorySub">Mevcut buying odağını görmek için bir analiz çalıştırın.</div>
+            <div class="sub" id="sumCategorySub">Son analizden çıkarılan ana kategori.</div>
           </div>
           <div class="summary-card">
             <div class="label">Sezon</div>
             <div class="big" id="sumSeason">—</div>
-            <div class="sub" id="sumSeasonSub">Buyer parser sezon bilgisini model yanıtından doğrudan çıkarır.</div>
+            <div class="sub" id="sumSeasonSub">Son analizde yakalanan sezon bilgisi.</div>
           </div>
           <div class="summary-card">
-            <div class="label">Kalan Bütçe</div>
-            <div class="big" id="sumBudget">—</div>
-            <div class="sub" id="sumBudgetSub">Bütçe toplamları backend yanıtındaki buyer token bloğundan gelir.</div>
+            <div class="label">Risk Seviyesi</div>
+            <div class="big" id="sumRisk">—</div>
+            <div class="sub" id="sumRiskSub">Risk bloğundan özet seviye.</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">Token Used</div>
+            <div class="big" id="sumTokenUsed">—</div>
+            <div class="sub" id="sumTokenUsedSub">Bu istekte kullanılan veya toplam kullanılan token.</div>
+          </div>
+          <div class="summary-card">
+            <div class="label">RFQ Count</div>
+            <div class="big" id="sumRfqCount">0</div>
+            <div class="sub" id="sumRfqCountSub">Öne çıkan tedarikçi sorusu adedi.</div>
           </div>
         </div>
 
         <div class="hero-card">
           <div>
             <div class="hero-title">Buying brief'inizi portal diliyle yapılandırılmış analize dönüştürün.</div>
-            <div class="hero-sub">Bu çalışma alanı, serbest metinli bir buying isteğini talep sinyalleri, satın alma yönü, ürün dağılımı, tedarikçi RFQ soruları, risk seviyesi ve token kullanımı içeren düzenli bir özete çevirir.</div>
+            <div class="hero-sub">Buyer Agent, serbest metinli alım isteğini kısa bir karar özeti, risk görünümü ve tedarikçi RFQ sorularına dönüştürür.</div>
           </div>
           <button class="hero-cta" id="heroStartBtn">Yeni Analiz Başlat</button>
         </div>
@@ -714,9 +925,9 @@
             <div class="detail" id="dashRecommendationBody">Buyer model yanıt verdikten sonra son öneri özeti burada görünür.</div>
           </article>
           <article class="metric-card">
-            <div class="label">Risk Özeti</div>
-            <div class="value" id="dashRiskTitle">Bilinmiyor</div>
-            <div class="detail" id="dashRiskBody">Risk seviyesi ve gerekçesi `Risk Level` bloğundan çıkarılır.</div>
+            <div class="label">Trend Özeti</div>
+            <div class="value" id="dashTrendTitle">Sinyal bekleniyor</div>
+            <div class="detail" id="dashTrendBody">Trend / talep sinyalinin ilk maddesi burada görünür.</div>
           </article>
           <article class="metric-card">
             <div class="label">Adet Aralığı</div>
@@ -726,7 +937,7 @@
           <article class="metric-card">
             <div class="label">RFQ Hazırlığı</div>
             <div class="value" id="dashRfqTitle">0 tedarikçi sorusu</div>
-            <div class="detail" id="dashRfqBody">Tedarikçiye yöneltilecek RFQ soruları görünür kalır, böylece ekip sourcing aşamasına hızlı geçebilir.</div>
+            <div class="detail" id="dashRfqBody">İlk RFQ sorusu kısa önizleme olarak burada görünür.</div>
           </article>
         </div>
       </section>
@@ -749,44 +960,90 @@
             </div>
 
             <div class="panel">
-              <h2>Yapılandırılmış Çıktı</h2>
-              <div class="metric-grid">
-                <article class="metric-card">
-                  <div class="label">Girdi Odağı</div>
+              <h2>Sonuç Özeti</h2>
+              <div class="analysis-kpis">
+                <div class="kpi-mini">
+                  <div class="label">Category</div>
                   <div class="value" id="focusValue">—</div>
-                  <div class="detail" id="focusDetail">Odak kategorisi özet maddelerinden çıkarılır.</div>
-                </article>
-                <article class="metric-card">
-                  <div class="label">Sezon</div>
+                  <div class="sub">Parse edilen ana odak.</div>
+                </div>
+                <div class="kpi-mini">
+                  <div class="label">Season</div>
                   <div class="value" id="seasonValue">—</div>
-                  <div class="detail" id="seasonDetail">Buyer yanıtı parse edildikten sonra sezon burada görünür.</div>
+                  <div class="sub">Son analiz sezon bilgisi.</div>
+                </div>
+                <div class="kpi-mini">
+                  <div class="label">Risk Level</div>
+                  <div class="value" id="analysisRiskValue">—</div>
+                  <div class="sub">Risk bloğundan gelen seviye.</div>
+                </div>
+                <div class="kpi-mini">
+                  <div class="label">Token Used</div>
+                  <div class="value" id="analysisTokenUsedValue">—</div>
+                  <div class="sub">Kullanılan token özeti.</div>
+                </div>
+                <div class="kpi-mini">
+                  <div class="label">RFQ Count</div>
+                  <div class="value" id="analysisRfqCountValue">0</div>
+                  <div class="sub">Öne çıkan soru sayısı.</div>
+                </div>
+              </div>
+
+              <div class="preview-grid">
+                <article class="preview-card">
+                  <div class="label">Trend Özeti</div>
+                  <div class="value" id="trendPreview">Henüz bir sinyal parse edilmedi.</div>
                 </article>
-                <article class="metric-card">
-                  <div class="label">Trend / Talep Sinyali</div>
-                  <div class="detail" id="trendSignal">Henüz bir sinyal parse edilmedi.</div>
-                </article>
-                <article class="metric-card">
+                <article class="preview-card">
                   <div class="label">Satın Alma Önerisi</div>
-                  <div class="detail" id="purchaseRecommendation">Henüz bir öneri parse edilmedi.</div>
+                  <div class="value" id="purchasePreview">Henüz bir öneri parse edilmedi.</div>
                 </article>
-                <article class="metric-card">
-                  <div class="label">Önerilen Adet Aralığı</div>
-                  <div class="detail" id="quantityRange">Henüz bir adet aralığı parse edilmedi.</div>
-                </article>
-                <article class="metric-card">
-                  <div class="label">Ürün Dağılımı</div>
-                  <div class="detail" id="assortmentMix">Henüz bir ürün dağılımı parse edilmedi.</div>
+                <article class="preview-card">
+                  <div class="label">Adet Aralığı</div>
+                  <div class="value" id="quantityPreview">Henüz bir adet aralığı parse edilmedi.</div>
                 </article>
               </div>
+
+              <details class="compact-accordion">
+                <summary>Show details / Ayrıntılar</summary>
+                <div class="accordion-body">
+                  <div class="detail-stack">
+                    <div class="detail-block">
+                      <div class="detail-block-title">Trend / Talep Sinyali</div>
+                      <div class="detail-block-body" id="trendSignal">Henüz bir sinyal parse edilmedi.</div>
+                    </div>
+                    <div class="detail-block">
+                      <div class="detail-block-title">Satın Alma Önerisi</div>
+                      <div class="detail-block-body" id="purchaseRecommendation">Henüz bir öneri parse edilmedi.</div>
+                    </div>
+                    <div class="detail-block">
+                      <div class="detail-block-title">Önerilen Adet Aralığı</div>
+                      <div class="detail-block-body" id="quantityRange">Henüz bir adet aralığı parse edilmedi.</div>
+                    </div>
+                    <div class="detail-block">
+                      <div class="detail-block-title">Ürün Dağılımı</div>
+                      <div class="detail-block-body" id="assortmentMix">Henüz bir ürün dağılımı parse edilmedi.</div>
+                    </div>
+                  </div>
+                </div>
+              </details>
             </div>
           </div>
 
           <div>
             <div class="panel">
               <h2>Tedarikçi RFQ Soruları</h2>
-              <ul class="rfq-list" id="rfqQuestions">
-                <li class="empty-note">Henüz RFQ sorusu yok.</li>
-              </ul>
+              <div class="rfq-preview-grid" id="rfqPreviewCards">
+                <div class="empty-note">Henüz RFQ sorusu yok.</div>
+              </div>
+              <details class="compact-accordion">
+                <summary>Show details / Tüm RFQ soruları</summary>
+                <div class="accordion-body">
+                  <ul class="compact-list" id="rfqQuestions">
+                    <li class="empty-note">Henüz RFQ sorusu yok.</li>
+                  </ul>
+                </div>
+              </details>
             </div>
 
             <div class="panel">
@@ -809,7 +1066,12 @@
 
             <div class="panel">
               <h2>Ham Model Yanıtı</h2>
-              <div class="answer-box" id="rawAnswerPreview">Ham yanıtı görmek için buyer modelini çalıştırın.</div>
+              <details class="compact-accordion">
+                <summary>Developer Output / Ham Model Yanıtı</summary>
+                <div class="accordion-body">
+                  <div class="raw-answer" id="rawAnswerPreview">Ham yanıtı görmek için buyer modelini çalıştırın.</div>
+                </div>
+              </details>
             </div>
           </div>
         </div>
@@ -844,6 +1106,7 @@
         <h2>Oturum Bütçesi</h2>
         <div class="panel-note">Buyer token kullanımı oturum bazında izlenir. Bu sayfa sabit bir yerel session id tuttuğu için tekrar eden analizlerde bütçe değişimi görülebilir.</div>
         <div class="answer-box" id="sessionInfoBox" style="margin-top:0.8rem;">Oturum başlatılıyor…</div>
+        <div class="panel-note" id="memoryInfo" style="margin-top:0.65rem;">Footprint Memory: No relevant footprint found</div>
       </div>
 
       <div class="panel">
@@ -1000,6 +1263,8 @@
         session: extractHeaderValue(text, 'Session'),
         inputFocus: extractHeaderValue(text, 'Input Focus'),
         season: extractHeaderValue(text, 'Season'),
+        footprintMemory: extractHeaderValue(text, 'Footprint Memory'),
+        retrievedFootprints: extractHeaderValue(text, 'Retrieved Footprints'),
         trendSignal: cleanBulletLines(extractSection(text, 'Trend / Demand Signal')),
         purchaseRecommendation: cleanBulletLines(extractSection(text, 'Purchase Recommendation')),
         quantityRange: cleanBulletLines(extractSection(text, 'Suggested Quantity Range')),
@@ -1044,6 +1309,24 @@
       });
     }
 
+    function renderRfqPreview(items) {
+      const host = el('rfqPreviewCards');
+      if (!host) return;
+      host.innerHTML = '';
+      if (!items || !items.length) {
+        host.innerHTML = '<div class="empty-note">Henüz RFQ sorusu yok.</div>';
+        return;
+      }
+      items.slice(0, 4).forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'rfq-preview-card';
+        card.innerHTML =
+          '<div class="rfq-index">' + (index + 1) + '</div>' +
+          '<div class="rfq-text">' + escapeHtml(item) + '</div>';
+        host.appendChild(card);
+      });
+    }
+
     function setDetail(id, lines, emptyMessage) {
       const node = el(id);
       if (!node) return;
@@ -1062,13 +1345,21 @@
         parseState.className = 'parse-state warn';
         el('focusValue').textContent = '—';
         el('seasonValue').textContent = '—';
+        el('analysisRiskValue').textContent = '—';
+        el('analysisTokenUsedValue').textContent = '—';
+        el('analysisRfqCountValue').textContent = '0';
+        el('trendPreview').textContent = 'Henüz bir sinyal parse edilmedi.';
+        el('purchasePreview').textContent = 'Henüz bir öneri parse edilmedi.';
+        el('quantityPreview').textContent = 'Henüz bir adet aralığı parse edilmedi.';
         setDetail('trendSignal', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
         setDetail('purchaseRecommendation', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
         setDetail('quantityRange', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
         setDetail('assortmentMix', [], 'Yapılandırılmış parse başarısız; yalnızca ham yanıt gösteriliyor.');
+        renderRfqPreview([]);
         renderList('rfqQuestions', [], 'RFQ sorusu parse edilemedi.');
         renderTokenUsage({});
         renderRisk('Bilinmiyor', 'Mevcut yanıt içindeki risk bloğu parse edilemedi.');
+        renderMemoryInfo('', '');
         renderHighlights([]);
         clearDashboard();
         return;
@@ -1079,13 +1370,21 @@
       parseState.className = 'parse-state';
       el('focusValue').textContent = data.inputFocus || '—';
       el('seasonValue').textContent = data.season || '—';
+      el('analysisRiskValue').textContent = data.riskLevel || 'Bilinmiyor';
+      el('analysisTokenUsedValue').textContent = data.tokenUsage['used this request'] || data.tokenUsage['total used'] || '—';
+      el('analysisRfqCountValue').textContent = String(data.vendorRfqQuestions.length || 0);
+      el('trendPreview').textContent = data.trendSignal[0] || 'Trend sinyali parse edilemedi.';
+      el('purchasePreview').textContent = data.purchaseRecommendation[0] || 'Öneri parse edilemedi.';
+      el('quantityPreview').textContent = data.quantityRange[0] || 'Adet aralığı parse edilemedi.';
       setDetail('trendSignal', data.trendSignal, 'Trend sinyali parse edilemedi.');
       setDetail('purchaseRecommendation', data.purchaseRecommendation, 'Öneri parse edilemedi.');
       setDetail('quantityRange', data.quantityRange, 'Adet aralığı parse edilemedi.');
       setDetail('assortmentMix', data.assortmentMix, 'Ürün dağılımı parse edilemedi.');
+      renderRfqPreview(data.vendorRfqQuestions);
       renderList('rfqQuestions', data.vendorRfqQuestions, 'RFQ sorusu parse edilemedi.');
       renderRisk(data.riskLevel, data.riskReason || 'Risk gerekçesi parse edilemedi.');
       renderTokenUsage(data.tokenUsage || {});
+      renderMemoryInfo(data.footprintMemory, data.retrievedFootprints);
       renderHighlights([]
         .concat(data.trendSignal.slice(0, 2))
         .concat(data.purchaseRecommendation.slice(0, 2))
@@ -1099,35 +1398,41 @@
       el('sumSeason').textContent = data.season || '—';
       el('sumCategorySub').textContent = data.purchaseRecommendation[0] || 'Son çalıştırmadan mevcut odak çıkarıldı.';
       el('sumSeasonSub').textContent = data.trendSignal[0] || 'Sezon buyer özet başlığından parse edilir.';
+      el('sumRisk').textContent = data.riskLevel || '—';
+      el('sumRiskSub').textContent = data.riskReason || 'Risk gerekçesi parse edildiğinde burada görünür.';
+      el('sumTokenUsed').textContent = data.tokenUsage['used this request'] || data.tokenUsage['total used'] || '—';
+      el('sumTokenUsedSub').textContent = data.tokenUsage['used this request'] ? 'Bu istekte kullanılan token.' : 'Toplam kullanılan token özeti.';
+      el('sumRfqCount').textContent = String(data.vendorRfqQuestions.length || 0);
+      el('sumRfqCountSub').textContent = data.vendorRfqQuestions[0] || 'RFQ önizlemesi yok.';
       el('dashRecommendationTitle').textContent = data.purchaseRecommendation[0] || 'Öneri parse edilemedi';
-      el('dashRecommendationBody').textContent = data.purchaseRecommendation.join('\n') || 'Öneri detayları parse edildikten sonra görünür.';
-      el('dashRiskTitle').textContent = data.riskLevel || 'Bilinmiyor';
-      el('dashRiskBody').textContent = data.riskReason || 'Risk gerekçesi parse edildikten sonra görünür.';
+      el('dashRecommendationBody').textContent = data.purchaseRecommendation[1] || data.purchaseRecommendation[0] || 'Öneri detayları parse edildikten sonra görünür.';
+      el('dashTrendTitle').textContent = data.trendSignal[0] || 'Sinyal parse edilemedi';
+      el('dashTrendBody').textContent = data.trendSignal[1] || data.trendSignal[0] || 'Trend özeti parse edildiğinde burada görünür.';
       el('dashQtyTitle').textContent = data.quantityRange[0] || '—';
-      el('dashQtyBody').textContent = data.quantityRange.join('\n') || 'Adet yönlendirmesi parse edildikten sonra görünür.';
+      el('dashQtyBody').textContent = data.quantityRange[1] || data.quantityRange[0] || 'Adet yönlendirmesi parse edildikten sonra görünür.';
       el('dashRfqTitle').textContent = (data.vendorRfqQuestions.length || 0) + ' tedarikçi sorusu';
       el('dashRfqBody').textContent = data.vendorRfqQuestions[0] || 'RFQ soruları parse edildikten sonra görünür.';
-      const remaining = data.tokenUsage.remaining || '';
-      const total = data.tokenUsage.budget || '';
-      el('sumBudget').textContent = remaining ? remaining : '—';
-      el('sumBudgetSub').textContent = total ? (total + ' bütçe içinden kalan miktar') : 'Bütçe toplamı token kullanımı parse edildikten sonra görünür.';
     }
 
     function clearDashboard() {
       el('sumCategory').textContent = '—';
       el('sumSeason').textContent = '—';
-      el('sumBudget').textContent = '—';
       el('sumCategorySub').textContent = 'Mevcut buying odağını görmek için bir analiz çalıştırın.';
       el('sumSeasonSub').textContent = 'Buyer parser sezon bilgisini model yanıtından doğrudan çıkarır.';
-      el('sumBudgetSub').textContent = 'Bütçe toplamları backend yanıtındaki buyer token bloğundan gelir.';
+      el('sumRisk').textContent = '—';
+      el('sumRiskSub').textContent = 'Risk bloğundan özet seviye.';
+      el('sumTokenUsed').textContent = '—';
+      el('sumTokenUsedSub').textContent = 'Bu istekte kullanılan veya toplam kullanılan token.';
+      el('sumRfqCount').textContent = '0';
+      el('sumRfqCountSub').textContent = 'Öne çıkan tedarikçi sorusu adedi.';
       el('dashRecommendationTitle').textContent = 'Analiz bekleniyor';
       el('dashRecommendationBody').textContent = 'Buyer model yanıt verdikten sonra son öneri özeti burada görünür.';
-      el('dashRiskTitle').textContent = 'Bilinmiyor';
-      el('dashRiskBody').textContent = 'Risk seviyesi ve gerekçesi `Risk Level` bloğundan çıkarılır.';
+      el('dashTrendTitle').textContent = 'Sinyal bekleniyor';
+      el('dashTrendBody').textContent = 'Trend / talep sinyalinin ilk maddesi burada görünür.';
       el('dashQtyTitle').textContent = '—';
       el('dashQtyBody').textContent = 'Yanıt parse edildiği anda önerilen ilk sipariş aralığı burada gösterilir.';
       el('dashRfqTitle').textContent = '0 tedarikçi sorusu';
-      el('dashRfqBody').textContent = 'Tedarikçiye yöneltilecek RFQ soruları görünür kalır, böylece ekip sourcing aşamasına hızlı geçebilir.';
+      el('dashRfqBody').textContent = 'İlk RFQ sorusu kısa önizleme olarak burada görünür.';
     }
 
     function renderRisk(level, reason) {
@@ -1161,6 +1466,19 @@
       } else {
         el('budgetSummary').textContent = 'Bütçe verisi ilk başarılı buyer yanıtından sonra görünür.';
       }
+    }
+
+    function renderMemoryInfo(status, retrieved) {
+      const node = el('memoryInfo');
+      if (!node) return;
+      const cleanedStatus = String(status || '').trim();
+      const cleanedRetrieved = String(retrieved || '').trim();
+      if (!cleanedStatus || /no relevant footprint found/i.test(cleanedStatus)) {
+        node.textContent = 'Footprint Memory: No relevant footprint found';
+        return;
+      }
+      const suffix = cleanedRetrieved ? ' · Retrieved footprints: ' + cleanedRetrieved : '';
+      node.textContent = 'Footprint Memory: ' + cleanedStatus + suffix;
     }
 
     function renderHighlights(items) {
