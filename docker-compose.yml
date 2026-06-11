@@ -44,6 +44,7 @@ services:
       # so the posthog capture() signature mismatch warning never fires.
       ANONYMIZED_TELEMETRY: "false"
       CHROMA_TELEMETRY: "false"
+      BUYER_LLM_TIMEOUT_SECONDS: "${BUYER_LLM_TIMEOUT_SECONDS:-45}"
       # n8n automation integration
       # Set N8N_ENABLED=false to disable all webhook dispatch globally.
       N8N_ENABLED: "${N8N_ENABLED:-true}"
