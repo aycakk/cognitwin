@@ -16,6 +16,7 @@ from src.services.api.student_agent_routes import student_agent_router
 from src.services.api.student_google_routes import student_google_router
 from src.services.api.student_imap_routes import student_imap_router
 from src.services.api.personal_po_routes import personal_po_router
+from src.services.api.openai_routes import openai_router
 from src.services.api.hr_router import hr_router
 from src.services.api.hr_auth_router import hr_auth_router
 from src.core.session_store import SESSION_STORE
@@ -98,3 +99,4 @@ app.include_router(student_agent_router)
 app.include_router(student_google_router)
 app.include_router(student_imap_router)
 app.include_router(personal_po_router)
+app.include_router(openai_router)
