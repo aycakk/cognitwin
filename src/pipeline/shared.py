@@ -55,11 +55,26 @@ VECTOR_TOP_K = 15
 # being filtered; lower toward 0.7 for stricter relevance.
 VECTOR_MAX_DISTANCE: float = 0.85
 
-# ChromaDB `where` filter to exclude live-event footprints from academic
-# retrieval.  Live events (stored by student_live_footprint.py) carry
-# source="live" and contain previous-response summaries that contaminate
-# retrieval when the user asks a different question later.
-_LIVE_EXCLUDE_FILTER: dict = {"source": {"$ne": "live"}}
+# Exclude only the agent's own previous responses from academic retrieval.
+#
+# IMPORTANT — why this is a Python text check and not a ChromaDB `where` filter:
+# The old filter was {"source": {"$ne": "live"}}. But source="live" is shared by
+# TWO very different document kinds:
+#   • kind="academic_task"/origin="gmail_sync"  → REAL academic data (assignments,
+#     exams synced from Gmail). These MUST be retrievable.
+#   • kind="chat_turn"/origin="student_agent_chat" → previous agent answers echoed
+#     back into memory. These are the pollution we actually want to drop.
+# Excluding all source="live" therefore hid the entire Gmail-synced knowledge
+# base (130+ records), so every query fell through to "Bunu hafızamda bulamadım."
+# A ChromaDB $ne on kind/origin would also wrongly drop docs that simply lack
+# that metadata field, so we filter in Python on the agent-echo text marker,
+# which every chat_turn footprint carries verbatim.
+_AGENT_ECHO_PREFIX = "student created"
+
+
+def _is_agent_echo(doc: str) -> bool:
+    """True for the agent's own previous-response footprints (retrieval pollution)."""
+    return doc.lstrip().lower().startswith(_AGENT_ECHO_PREFIX)
 
 BLINDSPOT_TRIGGERS = re.compile(
     r"hafızamda\s+bulamadım|bilmiyorum|emin\s+değilim|kayıt\s+yok",
@@ -220,14 +235,16 @@ class VectorMemory:
         if self._chroma is None:
             return "", True
         try:
-            # Exclude live-event footprints from academic retrieval.
-            where_filter = _LIVE_EXCLUDE_FILTER if namespace == "academic" else None
+            # For academic retrieval, fetch extra candidates because the Python
+            # pollution filter below may drop some of the top hits (agent-echo
+            # footprints often rank highly for the very query that produced them).
+            fetch_k = k + 15 if namespace == "academic" else k
 
             pairs: list = self._chroma.query_by_namespace(
                 question=query,
                 namespace=namespace,
-                n_results=k,
-                where=where_filter,
+                n_results=fetch_k,
+                where=None,  # pollution handled in Python (see _is_agent_echo)
                 include_distances=True,
             )
 
@@ -245,6 +262,12 @@ class VectorMemory:
                     "(max_distance=%.2f, ns=%r, query=%r…)",
                     after, before, max_distance, namespace, query[:60],
                 )
+
+            # Drop the agent's own previous-response footprints (academic only),
+            # then trim back to the requested k.
+            if namespace == "academic":
+                pairs = [(doc, dist) for doc, dist in pairs if not _is_agent_echo(doc)]
+            pairs = pairs[:k]
 
             if not pairs:
                 return "", True
