@@ -17,7 +17,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, TYPE_CHECKING
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+import time
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
@@ -347,7 +349,13 @@ async def get_status() -> dict[str, Any]:
 
 
 @student_agent_router.post("/api/student/agent/chat")
-async def post_chat(req: ChatRequest) -> dict[str, Any]:
+async def post_chat(req: ChatRequest, request: Request = None) -> dict[str, Any]:
+    # Per-request trace id so the whole turn is followable from the logs even
+    # when something fails. Reuses the id the middleware set (X-Trace-Id) when
+    # present so the header, the JSONL trace, and the response all agree.
+    _t0 = time.time()
+    trace_id = getattr(getattr(request, "state", None), "trace_id", None) or uuid.uuid4().hex[:8]
+
     masked_input = req.message.strip()
     # PII-mask via the existing masker; never crash on masker failure.
     try:
@@ -680,6 +688,36 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         )
     except Exception as exc:
         logger.info("live footprint (chat_turn) emit failed: %s", exc)
+
+    # ── Per-request trace (success path) ─────────────────────────────────────
+    # One structured, grep-able line summarising the whole turn. Surfacing the
+    # trace_id in the response lets the UI / a demo operator correlate a visible
+    # answer with its log line. Never break the response over telemetry.
+    response["trace_id"] = trace_id
+    try:
+        from src.observability.request_trace import write_trace
+        gates = (gate_report.get("gates") or {}) if isinstance(gate_report, dict) else {}
+        write_trace({
+            "trace_id":        trace_id,
+            "user_hash":       user_hash,
+            "session_id":      session_id,
+            "message":         (masked_input or "")[:120],
+            "intent":          _pre_intent,
+            "subintent":       _pre_subintent,
+            "path":            ("deadline" if deadline_digest is not None
+                                else "brief" if brief_answered else "pipeline"),
+            "sources":         len(sources),
+            "gate_conjunction": bool(raw_gate_report.get("conjunction")) if isinstance(raw_gate_report, dict) and raw_gate_report else None,
+            "failing_gates":   [k for k, v in gates.items() if v.get("status") == "FAIL"],
+            "confidence":      gate_report.get("overall_confidence") if isinstance(gate_report, dict) else None,
+            "redo_count":      len(redo_log),
+            "degraded":        degraded,
+            "degraded_details": {k: v for k, v in degraded_details.items() if v},
+            "duration_ms":     round((time.time() - _t0) * 1000),
+            "status":          "ok",
+        })
+    except Exception as _trace_exc:  # pragma: no cover - defensive
+        logger.info("success trace write failed: %s", _trace_exc)
 
     return response
 

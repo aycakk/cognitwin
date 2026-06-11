@@ -65,6 +65,7 @@ data/student_agent_history.json
 data/student_notes.json
 data/student_conversations.json
 data/gate_metrics.jsonl
+data/student_trace.jsonl
 data/student/profile.json
 data/sprints/state/*.json
 data/*.bak-*

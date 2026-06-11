@@ -63,6 +63,57 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="CogniTwin API", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def trace_and_guard(request, call_next):
+    """Assign a trace_id to every request and turn any unhandled crash into a
+    followable log line + a graceful response.
+
+    For the student chat endpoint this means a demo never shows a bare 500:
+    the caller gets a friendly answer carrying the trace_id, and the same
+    trace_id is written (with the traceback) to data/student_trace.jsonl and
+    the container logs — so you can `grep <trace_id>` and walk through it.
+    """
+    import time
+    import uuid
+    import traceback as _tb
+
+    trace_id = uuid.uuid4().hex[:8]
+    request.state.trace_id = trace_id
+    t0 = time.time()
+    try:
+        response = await call_next(request)
+        response.headers["X-Trace-Id"] = trace_id
+        return response
+    except Exception as exc:
+        dur = round((time.time() - t0) * 1000)
+        path = request.url.path
+        try:
+            from src.observability.request_trace import write_trace
+            write_trace({
+                "trace_id": trace_id,
+                "path": path,
+                "status": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+                "traceback": _tb.format_exc()[-2000:],
+                "duration_ms": dur,
+            })
+        except Exception:
+            pass
+        logger.exception("[TRACE %s] unhandled error on %s", trace_id, path)
+        from fastapi.responses import JSONResponse
+        is_chat = path.endswith("/student/agent/chat")
+        body = {
+            "trace_id": trace_id,
+            "error": True,
+            "answer": (
+                "Üzgünüm, bu isteği işlerken beklenmedik bir sorun oluştu. "
+                f"Takip numarası: {trace_id}"
+            ) if is_chat else f"Internal error (trace {trace_id}).",
+        }
+        return JSONResponse(status_code=200 if is_chat else 500, content=body,
+                            headers={"X-Trace-Id": trace_id})
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok"}
