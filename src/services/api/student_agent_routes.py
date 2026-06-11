@@ -30,6 +30,7 @@ from src.services.api.student_intent import (
     _resolve_output_policy,
     _SUBINTENT_DEFAULT,
 )
+from src.services.api.student_agenda import is_deadline_query
 from src.services.api.student_formatter import (
     GATE_LABELS,
     GATE_FAIL_GUIDANCE,
@@ -392,6 +393,26 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         if parsed_brief.get("has_brief"):
             answer = _compose_answer_from_brief(req.message, parsed_brief)
 
+    # ── Deadline / agenda path ──────────────────────────────────────────────
+    # "What's due / upcoming / what should I prioritise?" needs aggregation
+    # across every deadline, sorted by date — a job for the structured profile,
+    # not semantic retrieval (which returns a top-k similarity match and misses
+    # the full list). Answer these deterministically from the Lumi profile so
+    # the most-useful question is also the most reliable.
+    deadline_digest: Optional[dict[str, Any]] = None
+    brief_answered = bool(is_self_contained and parsed_brief.get("has_brief"))
+    if not brief_answered and is_deadline_query(req.message, req.mode):
+        try:
+            from src.services.api.student_agenda import (
+                build_deadline_digest, compose_deadline_answer,
+            )
+            from src.services.api.student_profile_store import load_profile
+            deadline_digest = build_deadline_digest(load_profile(), req.message)
+            answer = compose_deadline_answer(deadline_digest)
+        except Exception as exc:
+            logger.warning("deadline digest failed: %s", exc)
+            deadline_digest = None
+
     # ── Pipeline / LLM call ─────────────────────────────────────────────────
     # Both intent and subintent are classified here — before run_pipeline — so
     # the pipeline can gate retrieval (email_draft skips academic namespace),
@@ -399,7 +420,7 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     # Hybrid: regex fast-path, LLM fallback only when unconfident + opted in.
     _pre_intent, _pre_subintent = classify_message(req.message, req.mode)
 
-    if not (is_self_contained and parsed_brief.get("has_brief")):
+    if not brief_answered and deadline_digest is None:
         try:
             from src.core.schemas import AgentTask, AgentRole
             from src.pipeline.student_runner import run_pipeline
@@ -424,16 +445,28 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
     sources: list[dict[str, Any]] = []
     vector_context = ""
     is_empty = True
-    try:
-        from src.pipeline.shared import VECTOR_MEM
-        vector_context, is_empty = VECTOR_MEM.retrieve(masked_input, k=5, namespace="academic")
-        if vector_context.startswith("[ChromaDB query error"):
+    if deadline_digest is not None:
+        # Deadline path: evidence comes from the structured profile, not vector
+        # memory. Surface the digest items as source cards so the answer is
+        # grounded/auditable and the "not grounded" risk never fires.
+        from src.services.api.student_agenda import deadline_sources
+        cards = deadline_sources(deadline_digest)
+        sources = [
+            _make_source_card(c["rank"], c["body"], c["meta"]) for c in cards
+        ]
+        vector_context = "\n".join(c["body"] for c in cards)
+        is_empty = not cards
+    else:
+        try:
+            from src.pipeline.shared import VECTOR_MEM
+            vector_context, is_empty = VECTOR_MEM.retrieve(masked_input, k=5, namespace="academic")
+            if vector_context.startswith("[ChromaDB query error"):
+                degraded_details["chroma"] = True
+            else:
+                sources = _split_vector_context(vector_context)
+        except Exception as exc:
+            logger.warning("VectorMemory.retrieve failed: %s", exc)
             degraded_details["chroma"] = True
-        else:
-            sources = _split_vector_context(vector_context)
-    except Exception as exc:
-        logger.warning("VectorMemory.retrieve failed: %s", exc)
-        degraded_details["chroma"] = True
 
     # ── Ontology context ────────────────────────────────────────────────────
     # Use the query-aware variant so that generic/conceptual messages do not
