@@ -23,6 +23,17 @@ from typing import Any
 
 logger = logging.getLogger("student.trace")
 
+# The app configures no root logging, so INFO-level app logs are otherwise
+# swallowed. Give this logger its own stdout handler so the human-readable
+# trace line ALWAYS shows up in `docker logs cognitwin-api` — that's the whole
+# point of being able to follow a request from the logs during a demo.
+if not logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s [student.trace] %(message)s"))
+    logger.addHandler(_handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
 
 def _trace_path() -> Path:
     # src/observability/request_trace.py → project root is 2 levels up.
