@@ -42,8 +42,12 @@ _JARGON_LEAK_PATTERNS: list[re.Pattern] = [
     re.compile(r"\bchromadb\b", re.I),
 ]
 
-# Drafts longer than this (chars) likely indicate uncontrolled generation.
-_MAX_CHARS = 800
+# Drafts longer than this (chars) likely indicate genuinely uncontrolled
+# generation. The cap is generous: legitimate tutoring answers (concept
+# explanations, worked examples, study plans) routinely run 800–2000 chars, so
+# an 800 cap produced false REDO failures on normal answers. 2500 still catches
+# truly runaway output without penalising a thorough explanation.
+_MAX_CHARS = 2500
 
 
 def check_stability(draft: str) -> tuple[bool, Optional[str]]:

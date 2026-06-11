@@ -459,12 +459,17 @@ class TestCStability:
         assert reason.startswith("jargon:")
 
     def test_runaway_length_fails(self):
-        passed, reason = check_stability("a" * 801)
+        passed, reason = check_stability("a" * 2501)
         assert passed is False
         assert reason.startswith("too_long:")
 
     def test_at_length_cap_passes(self):
-        passed, reason = check_stability("a" * 800)
+        passed, reason = check_stability("a" * 2500)
+        assert passed is True
+
+    def test_normal_concept_explanation_length_passes(self):
+        # A ~1500-char tutoring answer must not trip the length cap.
+        passed, _ = check_stability("Recursion bir fonksiyonun kendini çağırmasıdır. " * 30)
         assert passed is True
 
     def test_policy_assigns_c_stab_to_student(self):

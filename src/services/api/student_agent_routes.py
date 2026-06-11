@@ -447,7 +447,12 @@ async def post_chat(req: ChatRequest) -> dict[str, Any]:
         logger.warning("build_query_aware_ontology_context failed: %s", exc)
         degraded_details["ontology"] = True
     ontology_ctx = _split_ontology(ontology_block)
-    if not ontology_ctx.get("available"):
+    # An empty ontology block is the NORMAL case for conceptual queries — the
+    # query-aware builder deliberately suppresses exam/deadline triples that
+    # aren't relevant. Only a genuine graph-load failure (signalled by the
+    # "[ONTOLOGY: unavailable]" marker) is a degraded subsystem; an empty but
+    # healthy ontology must not raise "subsystems unavailable" on every answer.
+    if "[ONTOLOGY: unavailable]" in (ontology_block or ""):
         degraded_details["ontology"] = True
 
     # ── Personal footprint context for gate grounding + persona profiling ──────

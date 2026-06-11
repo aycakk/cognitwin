@@ -436,9 +436,10 @@ def run_pipeline(
         redo_rules=_redo_rules,
         gate_kwargs={"subintent": task.subintent, "ontology_context": ontology_context},
         limit_message_template=(
-            "⚠ Doğrulama başarısız (Gate {gate}). "
-            "Yanıt güvenli biçimde teslim edilemiyor.\n"
-            "Bunu hafızamda bulamadım."
+            # No internal gate codes in user-facing text — {gate} is intentionally
+            # not referenced so terms like "C_STAB" never reach the student.
+            "Bu soruya şu an güvenilir bir yanıt üretemedim. "
+            "Lütfen soruyu biraz farklı ifade ederek tekrar dener misin?"
         ),
         # P4: sanitize each REDO draft before re-evaluation so vector memory
         # headers accumulated across attempts never reach the next gate check.
