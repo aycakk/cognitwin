@@ -22,6 +22,12 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
+
+def _project_root() -> Path:
+    # src/services/api/student_formatter.py → project root is 3 levels up.
+    return Path(__file__).resolve().parents[3]
+
+
 _NO_MEMORY_PHRASE = "Bunu hafızamda bulamadım."
 
 _RX_FOOTPRINT_EVENT = re.compile(
