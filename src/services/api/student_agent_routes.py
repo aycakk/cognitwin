@@ -40,6 +40,8 @@ from src.services.api.student_formatter import (
     _build_footprint_summary,
     _detect_language,
     _sanitize_student_output,
+    _clean_snippet,
+    _make_source_card,
 )
 from src.services.api.student_output_builder import (
     _empty_student_output,
@@ -59,6 +61,9 @@ from src.services.api.student_output_builder import (
     _is_self_contained_brief,
     _parse_self_contained_task_brief,
     _filter_irrelevant_memory_for_student_output,
+    _build_why,
+    _build_why_for_brief,
+    _compose_answer_from_brief,
 )
 
 logger = logging.getLogger(__name__)
