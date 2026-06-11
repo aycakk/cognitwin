@@ -333,17 +333,19 @@ def _agile_safe_chat(model: str, messages: list) -> dict:
 
 
 def build_blindspot_block(query: str, memory_status: str = "BULUNAMADI") -> str:
-    q_short = query[:43]
-    m_short = memory_status[:43]
+    """User-facing 'not found' disclosure.
+
+    Deliberately free of internal jargon — no "BLINDSPOT", vector-memory state,
+    ontology-triple status, or gate codes. The student must see only plain
+    language. The `memory_status` argument is kept for backward-compatible call
+    sites but is no longer rendered, because it carried internal diagnostic
+    strings ("VEKTÖR HAFIZA BOŞ", "TRIPLE YOK", …) that leaked into the UI and
+    also tripped the C_STAB output-stability gate on the agent's own disclosure.
+    """
     return (
-        "\n┌─────────────────────────────────────────────────────┐\n"
-        "│  ⚠ BLINDSPOT DISCLOSURE                             │\n"
-        f"│  Sorgu Bileşeni : {q_short:<45} │\n"
-        f"│  Hafıza Durumu  : {m_short:<45} │\n"
-        "│  Ontoloji Durumu: TRIPLE YOK                        │\n"
-        "│  Ajan Bildirimi : \"Bunu hafızamda bulamadım.\"       │\n"
-        "│  Öneri          : Akademik danışmanınıza başvurun.  │\n"
-        "└─────────────────────────────────────────────────────┘\n"
+        "\nℹ️ Bu konuyla ilgili hafızamda eşleşen bir kayıt bulunamadı. "
+        "Kesin ve güncel bilgi için ilgili dersin öğretim üyesine veya "
+        "akademik danışmanınıza başvurabilirsiniz.\n\n"
     )
 
 

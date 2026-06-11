@@ -305,7 +305,12 @@ def _risks_from_gates(gate_report: dict[str, Any], degraded: bool,
         risks.append("No memory snippets retrieved; output is not grounded.")
     for code, g in (gate_report.get("gates") or {}).items():
         if g.get("status") == "FAIL":
-            warn, _ = GATE_FAIL_GUIDANCE.get(code, (g.get("evidence") or f"Gate {code} failed.", ""))
+            # Never surface a gate's raw evidence string — those carry internal
+            # vocabulary (gate codes, "jargon sızıntısı", BLINDSPOT, …) that must
+            # not reach the student. Fall back to a neutral, user-safe message.
+            warn, _ = GATE_FAIL_GUIDANCE.get(
+                code, ("Answer did not fully pass quality checks; verify key facts.", ""),
+            )
             risks.append(warn)
     main = gate_report.get("main_warning")
     if main and main not in risks:

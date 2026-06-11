@@ -48,6 +48,8 @@ GATE_LABELS: dict[str, str] = {
     "C6":      "Anti-sycophancy",
     "C7":      "Blindspot disclosure",
     "C8":      "Acceptance criteria",
+    "C9":      "Ontology attribution",
+    "C_STAB":  "Output stability",
     "A1":      "Stability",
 }
 
@@ -67,6 +69,10 @@ GATE_FAIL_GUIDANCE: dict[str, tuple[str, str]] = {
            "Re-ask requesting a critical, neutral response."),
     "C7": ("Empty memory but missing blindspot disclosure.",
            "Treat the answer as unverified."),
+    "C9": ("Answer relies on academic structure without naming its source.",
+           "Treat structural claims as general guidance."),
+    "C_STAB": ("The answer was reformatted for clarity.",
+               "No action needed."),
     "A1": ("REDO loop did not close cleanly.",
            "Retry the question."),
 }
