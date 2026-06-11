@@ -295,13 +295,19 @@ def _course_anchor(message: str, sources: list[dict[str, Any]],
     return "your course"
 
 
+# Subintents that are answered from the model's training knowledge, not from
+# retrieved memory. For these, "no memory snippets retrieved" is the expected,
+# correct path — surfacing it as a risk wrongly implies the answer is unreliable.
+_TUTORING_SUBINTENTS_RISK = frozenset({"concept_explanation", "coding_question"})
+
+
 def _risks_from_gates(gate_report: dict[str, Any], degraded: bool,
-                      sources_count: int) -> list[str]:
+                      sources_count: int, subintent: str = "") -> list[str]:
     """Translate gate failures + degraded subsystems into student-facing risks."""
     risks: list[str] = []
     if degraded:
         risks.append("Some subsystems are unavailable — output may be incomplete.")
-    if sources_count == 0:
+    if sources_count == 0 and subintent not in _TUTORING_SUBINTENTS_RISK:
         risks.append("No memory snippets retrieved; output is not grounded.")
     for code, g in (gate_report.get("gates") or {}).items():
         if g.get("status") == "FAIL":
@@ -1634,7 +1640,7 @@ def _build_student_output(intent: str, message: str, answer: str,
         brief_risks = _brief_risks(brief, message, degraded)
         out["risks"] = list(dict.fromkeys(existing + brief_risks))[:5]
     else:
-        gate_risks = _risks_from_gates(gate_report, degraded, len(sources))
+        gate_risks = _risks_from_gates(gate_report, degraded, len(sources), effective_subintent)
         out["risks"] = list(dict.fromkeys((out.get("risks") or []) + gate_risks))[:5]
     return _sanitize_student_output(out)
 
