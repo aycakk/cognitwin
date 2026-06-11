@@ -246,6 +246,18 @@
     .confidence-badge.medium { background: rgba(245,158,11,.15); color: #f59e0b; }
     .confidence-badge.high   { background: rgba(34,197,94,.15);  color: #22c55e; }
 
+    .twin-validated-badge {
+      display: inline-block; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 2px 8px; border-radius: 999px;
+      background: rgba(34,197,94,.15); color: #22c55e;
+    }
+    .twin-fidelity-level-badge {
+      display: inline-block; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.05em; padding: 2px 8px; border-radius: 999px;
+      background: rgba(167,139,250,.12); color: var(--accent);
+    }
+
     .footprint-explain {
       font-size: 11px; line-height: 1.5; color: var(--text-faint);
       padding: 8px 12px; border-top: 1px solid var(--border);
@@ -445,6 +457,61 @@
     }
     .modal-body::-webkit-scrollbar { width: 4px; }
     .modal-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ── Job Packages workspace ───────────────────────────────── */
+    .jobs-modal { width: 920px; max-width: 97vw; }
+    .jobs-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .job-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; cursor: pointer; transition: border-color .15s;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .job-card:hover { border-color: var(--accent); }
+    .job-card-title { font-size: 13px; font-weight: 700; color: var(--text); }
+    .job-card-meta  { font-size: 11px; color: var(--text-faint); }
+    .job-card-count { font-size: 11px; color: var(--accent); font-weight: 600; }
+    .job-card-stages { display: flex; flex-wrap: wrap; gap: 4px; }
+    .job-stage-chip {
+      font-size: 10px; padding: 2px 7px; border-radius: 99px;
+      background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-faint);
+    }
+    .jobs-back-btn {
+      background: none; border: 1px solid var(--border); color: var(--text-faint);
+      border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+      margin-bottom: 10px; transition: border-color .15s, color .15s;
+    }
+    .jobs-back-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .kanban-board {
+      display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr));
+      gap: 10px; overflow-x: auto;
+    }
+    .kanban-col {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; min-height: 120px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .kanban-col-head {
+      font-size: 11px; font-weight: 700; color: var(--text-faint);
+      text-transform: uppercase; letter-spacing: .04em;
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 2px;
+    }
+    .kanban-card {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px; cursor: pointer; transition: border-color .15s;
+    }
+    .kanban-card:hover { border-color: var(--accent); }
+    .kanban-card-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .kanban-card-meta { font-size: 10px; color: var(--text-faint); margin-top: 3px; display: flex; gap: 6px; align-items: center; }
+    .kanban-empty { font-size: 11px; color: var(--text-faint); font-style: italic; padding: 6px 0; }
+
+    /* ── Recruiter Intelligence overlay ───────────────────────── */
+    .intel-modal { width: 640px; max-width: 96vw; }
+    .intel-stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px;
+    }
 
     /* Tab panels */
     .tab-panel { display: flex; flex-direction: column; gap: 16px; }
@@ -724,6 +791,23 @@
     .cand-act-btn.active { border-color: var(--accent); color: #0f1117;
       background: var(--accent); }
     .cand-act-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .cand-act-accept:hover    { border-color: #34d399; color: #34d399; background: rgba(52,211,153,.08); }
+    .cand-act-shortlist:hover { border-color: #fbbf24; color: #fbbf24; background: rgba(251,191,36,.08); }
+    .cand-act-reject:hover    { border-color: #f87171; color: #f87171; background: rgba(248,113,113,.08); }
+    .cand-act-accept.cand-act-current    { border-color: #34d399; color: #0f1117; background: #34d399; }
+    .cand-act-shortlist.cand-act-current { border-color: #fbbf24; color: #0f1117; background: #fbbf24; }
+    .cand-act-reject.cand-act-current    { border-color: #f87171; color: #0f1117; background: #f87171; }
+
+    /* ── ATS table quick decision buttons ───────────────────── */
+    .ats-feedback-btns { display: flex; gap: 4px; }
+    .ats-feedback-btn {
+      width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg-input); color: var(--text-dim); font-size: 12px; line-height: 1;
+      cursor: pointer; transition: border-color .15s, color .15s, background .15s;
+    }
+    .ats-feedback-accept:hover    { border-color: #34d399; color: #34d399; background: rgba(52,211,153,.08); }
+    .ats-feedback-shortlist:hover { border-color: #fbbf24; color: #fbbf24; background: rgba(251,191,36,.08); }
+    .ats-feedback-reject:hover    { border-color: #f87171; color: #f87171; background: rgba(248,113,113,.08); }
     .cand-body {
       flex: 1; overflow-y: auto; padding: 18px 20px;
       display: flex; flex-direction: column; gap: 14px;
@@ -935,6 +1019,8 @@
   <span class="topbar-badge">HR Mode</span>
   <!-- User identity badge (populated by _updateUserBadge on login) -->
   <span id="user-badge" style="font-size:12px;color:#94a3b8;display:none"></span>
+  <button class="topbar-link" id="jobs-btn" style="cursor:pointer;background:none;">📋 İş Paketleri</button>
+  <button class="topbar-link" id="intel-btn" style="cursor:pointer;background:none;">🧠 Recruiter Intelligence</button>
   <button class="topbar-link" id="profile-btn" style="cursor:pointer;background:none;">👤 Profil & Plan</button>
   <button id="logout-btn" onclick="_logout()"
           style="display:none;background:none;border:none;cursor:pointer;
@@ -1119,6 +1205,36 @@
             </span>
           </div>
           <div class="fp-sub-body" id="fp-pipe-body">
+            <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
+          </div>
+        </div>
+
+        <!-- ── 6. Dijital İkiz Doğrulaması (Twin Fidelity — validation-only) ── -->
+        <div class="fp-subsection" id="fp-sub-twin">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-twin')">
+            <span>Dijital İkiz Doğrulaması</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-twin-n">—</span>
+              <span class="twin-fidelity-level-badge" id="fp-twin-level">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body" id="fp-twin-body">
+            <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
+          </div>
+        </div>
+
+        <!-- ── 7. Recruiter Persona (öğrenilen ağırlıklar — Phase 1) ──────── -->
+        <div class="fp-subsection" id="fp-sub-persona">
+          <div class="fp-sub-head" onclick="_fpToggle('fp-sub-persona')">
+            <span>Karar Ağırlıkları (Persona)</span>
+            <span class="fp-sub-meta">
+              <span class="fp-sample-chip" id="fp-persona-n">—</span>
+              <span class="confidence-badge low" id="fp-persona-conf">—</span>
+              <span class="fp-chevron">▾</span>
+            </span>
+          </div>
+          <div class="fp-sub-body" id="fp-persona-body">
             <div class="fp-no-data">Bu alan için yeterli veri bulunmuyor.</div>
           </div>
         </div>
@@ -1343,6 +1459,85 @@
 </div><!-- /profile-overlay -->
 
 <!-- ══════════════════════════════════════════════════════════════════
+     Job Packages workspace — recruiter-centered pipeline view
+══════════════════════════════════════════════════════════════════ -->
+<div id="jobs-overlay" class="profile-overlay">
+  <div class="profile-modal jobs-modal" role="dialog" aria-modal="true" aria-label="İş Paketleri">
+
+    <div class="modal-hdr">
+      <div class="modal-org">
+        <div class="modal-org-avatar">📋</div>
+        <div>
+          <div class="modal-org-name">İş Paketleri</div>
+          <div class="modal-org-meta" id="jobs-modal-sub">Açık pozisyonlar ve aday dağılımı</div>
+        </div>
+      </div>
+      <button class="modal-close-btn" id="jobs-close" aria-label="Kapat">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div id="jobs-body"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     Recruiter Intelligence — Persona, Twin Fidelity, Learning Progress
+     (read-only views of existing recruiter-persona endpoints; no ATS
+     scoring/ranking/weight-learning logic is touched here)
+══════════════════════════════════════════════════════════════════ -->
+<div id="intel-overlay" class="profile-overlay">
+  <div class="profile-modal intel-modal" role="dialog" aria-modal="true" aria-label="Recruiter Intelligence">
+
+    <div class="modal-hdr">
+      <div class="modal-org">
+        <div class="modal-org-avatar">🧠</div>
+        <div>
+          <div class="modal-org-name">Recruiter Intelligence</div>
+          <div class="modal-org-meta">Persona, Dijital İkiz Doğrulaması ve Öğrenme İlerlemesi</div>
+        </div>
+      </div>
+      <button class="modal-close-btn" id="intel-close" aria-label="Kapat">✕</button>
+    </div>
+
+    <div class="modal-body">
+
+      <div class="modal-section">
+        <div class="section-hd">Öğrenme İlerlemesi</div>
+        <div class="intel-stats-grid">
+          <div class="usage-stat"><div class="usage-stat-key">Örnek Boyutu</div><div class="usage-stat-val" id="intel-lp-sample">—</div></div>
+          <div class="usage-stat"><div class="usage-stat-key">Kabul</div><div class="usage-stat-val success" id="intel-lp-accepted">—</div></div>
+          <div class="usage-stat"><div class="usage-stat-key">Red</div><div class="usage-stat-val" id="intel-lp-rejected">—</div></div>
+          <div class="usage-stat"><div class="usage-stat-key">Güven</div><div class="usage-stat-val accent" id="intel-lp-confidence">—</div></div>
+          <div class="usage-stat"><div class="usage-stat-key">İkiz Doğruluğu</div><div class="usage-stat-val accent" id="intel-lp-fidelity">—</div></div>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <div class="section-hd">
+          Karar Ağırlıkları (Persona)
+          <span class="fp-sample-chip" id="intel-persona-n">—</span>
+          <span class="confidence-badge low" id="intel-persona-conf">—</span>
+        </div>
+        <div id="intel-persona-body"><div class="fp-no-data">Yükleniyor…</div></div>
+      </div>
+
+      <div class="modal-section">
+        <div class="section-hd">
+          Dijital İkiz Doğrulaması
+          <span class="fp-sample-chip" id="intel-twin-n">—</span>
+          <span class="twin-fidelity-level-badge" id="intel-twin-level">—</span>
+        </div>
+        <div id="intel-twin-body"><div class="fp-no-data">Yükleniyor…</div></div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
      Candidate Detail Panel
 ══════════════════════════════════════════════════════════════════ -->
 <div id="cand-overlay" class="cand-overlay">
@@ -1353,6 +1548,12 @@
         <div class="cand-meta" id="cand-meta"></div>
       </div>
       <button class="cand-close" onclick="closeCandidatePanel()" title="Kapat">✕</button>
+    </div>
+    <div class="cand-actions" id="cand-feedback-actions">
+      <button class="cand-act-btn cand-act-accept" id="cand-act-accept" onclick="submitRecruiterFeedback('accepted')">✓ Kabul Et</button>
+      <button class="cand-act-btn cand-act-shortlist" id="cand-act-shortlist" onclick="submitRecruiterFeedback('shortlisted')">★ Kısa Listeye Al</button>
+      <button class="cand-act-btn cand-act-reject" id="cand-act-reject" onclick="submitRecruiterFeedback('rejected')">✕ Reddet</button>
+      <span id="cand-feedback-msg" style="font-size:11px;margin-left:auto;align-self:center"></span>
     </div>
     <div class="cand-steps" id="cand-steps">
       <button class="cand-step active" data-s="1" onclick="candStep(1)">
@@ -1991,6 +2192,229 @@ function _renderPipeSection(pm) {
     <div style="padding:4px 12px 6px">
       <span style="font-size:9px;color:var(--text-faint)">Zamanlama metrikleri yalnızca yeterli aralıkta kaydedilmiş geçişler için hesaplanır.</span>
     </div>`;
+}
+
+/* ── 6. Recruiter Digital Twin Validation (validation-only) ─────────
+   Read-only diagnostic: how closely a deterministic "twin" (fixed ATS
+   weights/thresholds replayed over recorded events) reproduces the ATS
+   score and the recruiter's own confirmed decisions. Never influences
+   ATS scoring/ranking — see recruiter_twin_fidelity.py. */
+
+const _FP_TWIN_LEVEL_LABELS_TR = {
+  insufficient_data:     'Yetersiz Veri',
+  low_fidelity:          'Düşük Uyum',
+  emerging_fidelity:     'Gelişmekte',
+  moderate_fidelity:     'Orta Uyum',
+  good_fidelity:         'İyi Uyum',
+  high_fidelity:         'Yüksek Uyum',
+  validated_digital_twin: 'Doğrulanmış İkiz',
+};
+
+const _FP_TWIN_DRIFT_LABELS_TR = {
+  insufficient_data: 'Yetersiz veri',
+  stable:            'Kararlı',
+  drifting:          'Sapma tespit edildi',
+};
+
+function _fpFmtSigned(x) {
+  if (x === null || x === undefined) return '—';
+  return (x > 0 ? '+' : '') + x;
+}
+
+async function fetchAndRenderFidelity() {
+  try {
+    const resp = await fetch('/api/hr/recruiter-persona/fidelity', {
+      headers: _authFetchHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    _renderTwinFidelitySection(data);
+  } catch (_) {}
+}
+
+async function recomputeTwinFidelity() {
+  try {
+    const resp = await fetch('/api/hr/recruiter-persona/fidelity/recompute', {
+      method: 'POST',
+      headers: _authFetchHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    _renderTwinFidelitySection(data);
+  } catch (_) {}
+}
+
+// Write the same HTML into every element id that exists (skips missing ones).
+// Used to mirror sidebar footprint sections into the Recruiter Intelligence overlay.
+function _setHtmlMulti(html, ...ids) {
+  ids.forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = html; });
+}
+function _setTextMulti(text, ...ids) {
+  ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = text; });
+}
+
+function _renderTwinFidelitySection(tf) {
+  const bodyEl = document.getElementById('fp-twin-body');
+  if (!bodyEl) return;
+
+  const level = tf && typeof tf.fidelity_level === 'number' ? tf.fidelity_level : 0;
+  const label = (tf && tf.fidelity_label) || 'insufficient_data';
+
+  _setTextMulti(`n=${(tf && tf.sample_size) || 0}`, 'fp-twin-n', 'intel-twin-n');
+  const levelText = `${_FP_TWIN_LEVEL_LABELS_TR[label] || label} (${level}/6)`;
+  _setTextMulti(levelText, 'fp-twin-level', 'intel-twin-level');
+  _setTextMulti(levelText, 'intel-lp-fidelity');
+
+  if (!tf || !tf.sample_size) {
+    _setHtmlMulti(`
+      <div class="fp-no-data">${_FP_NO_DATA_TR}</div>
+      <div style="padding:4px 12px 6px">
+        <button class="ats-refresh-btn" onclick="recomputeTwinFidelity()" title="Yeniden hesapla">↺ Doğrulamayı Yeniden Hesapla</button>
+      </div>`, 'fp-twin-body', 'intel-twin-body');
+    return;
+  }
+
+  const cm = tf.confusion_matrix || {};
+  const dd = tf.drift_detail || {};
+  const driftLabel = _FP_TWIN_DRIFT_LABELS_TR[tf.drift_status] || tf.drift_status || '—';
+
+  const validatedBadge = (level === 6)
+    ? `<div style="padding:6px 12px"><span class="twin-validated-badge">✓ Validated Digital Twin</span></div>`
+    : '';
+
+  _setHtmlMulti(`
+    ${validatedBadge}
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Karar doğruluğu', _fpFmtPct(tf.decision_accuracy))}
+      ${_fpRow('Precision', _fpFmtPct(tf.precision))}
+      ${_fpRow('Recall', _fpFmtPct(tf.recall))}
+      ${_fpRow('Puan MAE', _fpFmtNum(tf.score_mae))}
+      ${_fpRow('Puan RMSE', _fpFmtNum(tf.score_rmse))}
+      ${_fpRow('Sıralama korelasyonu', _fpFmtNum(tf.ranking_correlation))}
+      ${_fpRow('Eşik uyumu', _fpFmtPct(tf.threshold_alignment))}
+      ${_fpRow('Açıklama uyumu', _fpFmtPct(tf.explanation_alignment))}
+      ${_fpRow('Drift durumu', driftLabel)}
+      ${(dd.accuracy_delta !== undefined && dd.accuracy_delta !== null) ? _fpRow('Drift değişimi', `${_fpFmtSigned(Math.round(dd.accuracy_delta * 100))} puan`) : ''}
+    </div>
+    ${(cm.tp !== undefined) ? `
+    <div style="padding:2px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Karışıklık Matrisi</div>
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Doğru Pozitif (TP)', cm.tp)}
+      ${_fpRow('Yanlış Pozitif (FP)', cm.fp)}
+      ${_fpRow('Doğru Negatif (TN)', cm.tn)}
+      ${_fpRow('Yanlış Negatif (FN)', cm.fn)}
+    </div>` : ''}
+    <div style="padding:4px 12px 6px">
+      <span style="font-size:9px;color:var(--text-faint)">
+        Bu bölüm salt doğrulama amaçlıdır: ATS puanlama, sıralama veya kararları etkilemez.
+        Sabit ağırlık/eşik (mirrored ATS defaults) ile yeniden hesaplanan bir "ikiz" tahmininin
+        kayıtlı verilerle ne kadar örtüştüğünü gösterir.
+      </span>
+    </div>
+    <div style="padding:0 12px 8px">
+      <button class="ats-refresh-btn" onclick="recomputeTwinFidelity()" title="Yeniden hesapla">↺ Doğrulamayı Yeniden Hesapla</button>
+    </div>`, 'fp-twin-body', 'intel-twin-body');
+}
+
+/* ── 7. Recruiter Persona — learned dimension weights (Phase 1) ──────
+   Informational only: weight_overrides is NOT consulted by ATS scoring
+   or the Twin Fidelity engine — see recruiter_weight_learning.py. */
+
+const _FP_PERSONA_DIM_LABELS_TR = {
+  technical_score:     'Teknik yetkinlik',
+  experience_score:    'Deneyim',
+  role_fit_score:      'Rol uyumu',
+  project_score:       'Proje portföy',
+  github_score:        'GitHub profili',
+  communication_score: 'İletişim/yapı',
+};
+
+async function fetchAndRenderPersona() {
+  try {
+    const resp = await fetch('/api/hr/recruiter-persona/me', {
+      headers: _authFetchHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    _renderPersonaSection(data);
+  } catch (_) {}
+}
+
+async function recomputeRecruiterPersona() {
+  try {
+    const resp = await fetch('/api/hr/recruiter-persona/recompute', {
+      method: 'POST',
+      headers: _authFetchHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    _renderPersonaSection(data);
+  } catch (_) {}
+}
+
+function _renderPersonaSection(p) {
+  const bodyEl = document.getElementById('fp-persona-body');
+  if (!bodyEl) return;
+
+  const conf = (p && p.weight_learning_confidence) || {};
+  const confLabel = conf.confidence_label || 'insufficient_data';
+  const sampleSize = (p && p.sample_size) || 0;
+
+  _setTextMulti(`n=${sampleSize}`, 'fp-persona-n', 'intel-persona-n');
+  const badgeClass = (confLabel === 'high') ? 'high' : (confLabel === 'medium') ? 'medium' : 'low';
+  const confText = confLabel.replace('_', ' ').toUpperCase();
+  ['fp-persona-conf', 'intel-persona-conf'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = confText;
+    el.className   = `confidence-badge ${badgeClass}`;
+  });
+
+  _setTextMulti(String(sampleSize), 'intel-lp-sample');
+  _setTextMulti(String(conf.accepted_n ?? '—'), 'intel-lp-accepted');
+  _setTextMulti(String(conf.rejected_n ?? '—'), 'intel-lp-rejected');
+  _setTextMulti(confText, 'intel-lp-confidence');
+
+  const weights = (p && p.weight_overrides) || {};
+  const explanations = (p && p.weight_learning_explanations) || [];
+
+  if (!sampleSize || !Object.keys(weights).length) {
+    _setHtmlMulti(`
+      <div class="fp-no-data">${_FP_NO_DATA_TR}</div>
+      <div style="padding:4px 12px 6px">
+        <button class="ats-refresh-btn" onclick="recomputeRecruiterPersona()" title="Yeniden hesapla">↺ Ağırlıkları Yeniden Hesapla</button>
+      </div>`, 'fp-persona-body', 'intel-persona-body');
+    return;
+  }
+
+  const weightRows = Object.entries(weights).map(([dim, w]) =>
+    _fpBarRow(_FP_PERSONA_DIM_LABELS_TR[dim] || dim, w)
+  ).join('');
+
+  const explanationRows = explanations.map(e => `
+    <div style="padding:4px 12px;font-size:10px;color:var(--text-faint);line-height:1.5;border-top:1px solid var(--border)">
+      ${e.explanation}
+    </div>`).join('');
+
+  _setHtmlMulti(`
+    <div style="padding:2px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Öğrenilen Ağırlıklar</div>
+    ${weightRows}
+    <div class="session-section-body" style="padding:6px 12px">
+      ${_fpRow('Örnek boyutu', sampleSize)}
+      ${_fpRow('Kabul / Red', `${conf.accepted_n ?? '—'} / ${conf.rejected_n ?? '—'}`)}
+      ${_fpRow('Güven seviyesi', _fpFmtPct(conf.confidence_level))}
+    </div>
+    ${explanationRows ? `<div style="padding:2px 12px 0;font-size:9px;color:var(--text-faint);font-weight:700;letter-spacing:.06em;text-transform:uppercase">Açıklamalar</div>${explanationRows}` : ''}
+    <div style="padding:4px 12px 6px">
+      <span style="font-size:9px;color:var(--text-faint)">
+        Bu bölüm bilgi amaçlıdır: öğrenilen ağırlıklar ATS puanlamasını veya
+        Dijital İkiz doğrulamasını etkilemez.
+      </span>
+    </div>
+    <div style="padding:0 12px 8px">
+      <button class="ats-refresh-btn" onclick="recomputeRecruiterPersona()" title="Yeniden hesapla">↺ Ağırlıkları Yeniden Hesapla</button>
+    </div>`, 'fp-persona-body', 'intel-persona-body');
+}
 
 /* ── Apply profile data to all modal sections ────────────────────── */
 function applyProfileToUI(data) {
@@ -2266,6 +2690,13 @@ function renderATSTable(candidates) {
         <td><span class="ats-badge ${decClass}">${esc(decLabel)}</span></td>
         <td><span class="ats-badge ${svClass}">${esc(svLabel)}</span></td>
         <td><span class="ats-badge ${emailClass}">${esc(emailLabel)}</span></td>
+        <td onclick="event.stopPropagation()">
+          <div class="ats-feedback-btns">
+            <button class="ats-feedback-btn ats-feedback-accept" title="Kabul Et" onclick="quickRecruiterFeedback('${cid}','accepted',event)">✓</button>
+            <button class="ats-feedback-btn ats-feedback-shortlist" title="Kısa Listeye Al" onclick="quickRecruiterFeedback('${cid}','shortlisted',event)">★</button>
+            <button class="ats-feedback-btn ats-feedback-reject" title="Reddet" onclick="quickRecruiterFeedback('${cid}','rejected',event)">✕</button>
+          </div>
+        </td>
       </tr>`;
   }).join('');
 
@@ -2274,7 +2705,7 @@ function renderATSTable(candidates) {
       <thead>
         <tr>
           <th>Aday</th><th>Aşama</th><th>Puan</th>
-          <th>Karar</th><th>Supervisor</th><th>E-posta</th>
+          <th>Karar</th><th>Supervisor</th><th>E-posta</th><th>Hızlı Karar</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -2526,6 +2957,146 @@ document.getElementById('profile-overlay').addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeProfile();
 });
+
+/* ══════════════════════════════════════════════════════════════════
+   JOB PACKAGES WORKSPACE — recruiter-centered pipeline view
+   GET /api/hr/job-packages/overview  → grid of packages + stage counts
+   GET /api/hr/job-packages/{id}/board → kanban columns per pipeline_stage
+═══════════════════════════════════════════════════════════════════ */
+const _PIPELINE_STAGE_LABELS = {
+  waiting:     'Bekliyor',
+  shortlisted: 'Kısa Liste',
+  interview:   'Mülakat',
+  accepted:    'Kabul',
+  rejected:    'Red',
+};
+let _jobsActivePkgId = null; // package currently shown in kanban detail (null = grid)
+
+function openJobsWorkspace() {
+  document.getElementById('jobs-overlay').classList.add('open');
+  _jobsActivePkgId = null;
+  _renderJobsGrid();
+}
+
+function closeJobsWorkspace() {
+  document.getElementById('jobs-overlay').classList.remove('open');
+}
+
+document.getElementById('jobs-btn').addEventListener('click', openJobsWorkspace);
+document.getElementById('jobs-close').addEventListener('click', closeJobsWorkspace);
+document.getElementById('jobs-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('jobs-overlay')) closeJobsWorkspace();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('jobs-overlay').classList.contains('open')) {
+    closeJobsWorkspace();
+  }
+});
+
+/* ── Recruiter Intelligence overlay (Persona / Twin Fidelity / Learning Progress) ── */
+function openIntelWorkspace() {
+  document.getElementById('intel-overlay').classList.add('open');
+  fetchAndRenderPersona();
+  fetchAndRenderFidelity();
+}
+function closeIntelWorkspace() {
+  document.getElementById('intel-overlay').classList.remove('open');
+}
+document.getElementById('intel-btn').addEventListener('click', openIntelWorkspace);
+document.getElementById('intel-close').addEventListener('click', closeIntelWorkspace);
+document.getElementById('intel-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('intel-overlay')) closeIntelWorkspace();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('intel-overlay').classList.contains('open')) {
+    closeIntelWorkspace();
+  }
+});
+
+async function _renderJobsGrid() {
+  _jobsActivePkgId = null;
+  document.getElementById('jobs-modal-sub').textContent = 'Açık pozisyonlar ve aday dağılımı';
+  const body = document.getElementById('jobs-body');
+  body.innerHTML = _loading('İş paketleri yükleniyor…');
+  try {
+    const r = await fetch('/api/hr/job-packages/overview', { headers: _apiH() });
+    const d = await r.json();
+    if (!r.ok) { body.innerHTML = _errCard(d.detail || `HTTP ${r.status}`); return; }
+    const pkgs = d.packages || [];
+    if (!pkgs.length) {
+      body.innerHTML = '<div class="kanban-empty">Henüz iş paketi yok.</div>';
+      return;
+    }
+    body.innerHTML = `<div class="jobs-grid">
+      ${pkgs.map(p => {
+        const sc = p.stage_counts || {};
+        return `<div class="job-card" onclick="_renderJobsBoard('${esc(p.package_id)}')">
+          <div>
+            <div class="job-card-title">${esc(p.title)}</div>
+            <div class="job-card-meta">${esc(p.seniority || '')} · ${esc(p.work_mode || '')}</div>
+          </div>
+          <div class="job-card-count">${p.candidate_count || 0} aday</div>
+          <div class="job-card-stages">
+            ${Object.entries(_PIPELINE_STAGE_LABELS).map(([k,label]) =>
+              `<span class="job-stage-chip">${label}: ${sc[k] || 0}</span>`).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    ${d.unassigned_count ? `<div class="kanban-empty" style="margin-top:10px">Pakete atanmamış aday: ${d.unassigned_count}</div>` : ''}`;
+  } catch (e) {
+    body.innerHTML = _errCard(e.message);
+  }
+}
+
+async function _renderJobsBoard(packageId) {
+  _jobsActivePkgId = packageId;
+  const body = document.getElementById('jobs-body');
+  body.innerHTML = _loading('Pano yükleniyor…');
+  try {
+    const r = await fetch(`/api/hr/job-packages/${encodeURIComponent(packageId)}/board`, { headers: _apiH() });
+    const d = await r.json();
+    if (!r.ok) { body.innerHTML = _errCard(d.detail || `HTTP ${r.status}`); return; }
+    const pkg = d.package || {};
+    const cols = d.columns || {};
+    document.getElementById('jobs-modal-sub').textContent = `${pkg.title || ''} · ${pkg.seniority || ''}`;
+
+    body.innerHTML = `
+      <button class="jobs-back-btn" onclick="_renderJobsGrid()">← Tüm Paketler</button>
+      <div class="kanban-board">
+        ${Object.entries(_PIPELINE_STAGE_LABELS).map(([key, label]) => {
+          const items = cols[key] || [];
+          return `<div class="kanban-col">
+            <div class="kanban-col-head"><span>${label}</span><span>${items.length}</span></div>
+            ${items.length ? items.map(c => {
+              const final = (c.final_score || 0);
+              return `<div class="kanban-card" onclick="_openCandidateFromJobs('${esc(c.candidate_id)}')">
+                <div class="kanban-card-name">${esc(c.name || '(İsimsiz)')}</div>
+                <div class="kanban-card-meta">
+                  <span>${final > 0 ? final.toFixed(0) + '/100' : '—'}</span>
+                  ${c.has_interview_package ? '<span title="Mülakat paketi hazır">📋</span>' : ''}
+                </div>
+              </div>`;
+            }).join('') : '<div class="kanban-empty">—</div>'}
+          </div>`;
+        }).join('')}
+      </div>`;
+  } catch (e) {
+    body.innerHTML = _errCard(e.message);
+  }
+}
+
+// Open the candidate detail panel from a kanban card; closes the Jobs workspace first.
+async function _openCandidateFromJobs(candidateId) {
+  let c = _atsData.find(x => x.candidate_id === candidateId);
+  if (!c) {
+    await fetchAndRenderATS();
+    c = _atsData.find(x => x.candidate_id === candidateId);
+  }
+  if (!c) return;
+  closeJobsWorkspace();
+  openCandidatePanel(c);
+}
 
 /* ── Password change ─────────────────────────────────────────────── */
 document.getElementById('pw-submit').addEventListener('click', async () => {
@@ -3006,6 +3577,8 @@ _bootAuth().then(() => {
   if (!_authEnabled) fetchProfile();
   // if auth enabled, fetchProfile() is called inside _bootAuth after login succeeds
   fetchAndRenderFootprint();
+  fetchAndRenderFidelity();
+  fetchAndRenderPersona();
 });
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -3020,10 +3593,7 @@ let _activePkg  = null;  // selected/created job package { package_id, title, ..
 let _sessionIQs = {};    // { candidate_id: "interview questions text" }
 
 /* ── Open / close ─────────────────────────────────────────────── */
-function openCandidatePanel(c) {
-  if (!c) return;
-  _activeCand = c;
-
+function _renderCandHeader(c) {
   const scores  = c.scores || {};
   const final   = scores.final_score || 0;
   const finalCls = final >= 80 ? 'ats-score-high' : final >= 50 ? 'ats-score-mid' : 'ats-score-low';
@@ -3044,6 +3614,14 @@ function openCandidatePanel(c) {
     ${c.uploaded_cv_filename ? `<span class="dot">·</span><span>📄 ${esc(c.uploaded_cv_filename)}</span>` : ''}
     ${c.github_url ? `<span class="dot">·</span><a href="${esc(c.github_url)}" target="_blank" rel="noopener" style="color:var(--accent)">GitHub ↗</a>` : ''}
   `;
+  _updateFeedbackButtons(c);
+}
+
+function openCandidatePanel(c) {
+  if (!c) return;
+  _activeCand = c;
+
+  _renderCandHeader(c);
 
   document.querySelectorAll('.cand-step').forEach(b => b.classList.remove('active','done'));
   document.querySelector('.cand-step[data-s="1"]')?.classList.add('active');
@@ -3063,6 +3641,113 @@ function _candEsc(e) { if (e.key === 'Escape') closeCandidatePanel(); }
 document.getElementById('cand-overlay').addEventListener('click', e => {
   if (e.target === document.getElementById('cand-overlay')) closeCandidatePanel();
 });
+
+/* ═══════════════════════════════════════════════════════════════════
+   RECRUITER FEEDBACK — Accept / Reject / Shortlist
+   POST /api/hr/recruiter-feedback → ATS stage update + recruiter
+   profile + audit log (action_type="recruiter_feedback") → feeds
+   Recruiter Persona weight learning & Twin Fidelity validation.
+═══════════════════════════════════════════════════════════════════ */
+const _FEEDBACK_LABELS_TR  = { accepted: 'Kabul Et', rejected: 'Reddet', shortlisted: 'Kısa Listeye Al' };
+const _FEEDBACK_VERB_TR    = { accepted: 'kabul edilsin', rejected: 'reddedilsin', shortlisted: 'kısa listeye alınsın' };
+const _FEEDBACK_STAGE_DECISION = {
+  hired: 'accepted', rejected: 'rejected', interview_recommended: 'shortlisted',
+};
+
+// Highlight whichever decision button matches the candidate's current stage.
+function _updateFeedbackButtons(c) {
+  const current = _FEEDBACK_STAGE_DECISION[c && c.stage] || null;
+  ['accept', 'shortlist', 'reject'].forEach(key => {
+    const decision = key === 'accept' ? 'accepted' : key === 'shortlist' ? 'shortlisted' : 'rejected';
+    const btn = document.getElementById(`cand-act-${key}`);
+    if (!btn) return;
+    btn.classList.toggle('cand-act-current', decision === current);
+  });
+}
+
+async function submitRecruiterFeedback(decision, candidate) {
+  const c = candidate || _activeCand;
+  if (!c || !c.candidate_id) return;
+
+  const label = _FEEDBACK_LABELS_TR[decision] || decision;
+  const verb  = _FEEDBACK_VERB_TR[decision] || decision;
+  const name  = c.name || 'Bu aday';
+  if (!confirm(`"${name}" ${verb}. Onaylıyor musunuz?`)) return;
+
+  const fromPanel = !candidate;
+  const msgEl = fromPanel ? document.getElementById('cand-feedback-msg') : null;
+  const btns  = fromPanel
+    ? [document.getElementById('cand-act-accept'), document.getElementById('cand-act-shortlist'), document.getElementById('cand-act-reject')]
+    : [];
+  btns.forEach(b => b && (b.disabled = true));
+  if (msgEl) { msgEl.style.color = 'var(--text-faint)'; msgEl.textContent = 'Kaydediliyor…'; }
+
+  try {
+    const final = (c.scores || {}).final_score;
+    const resp = await fetch('/api/hr/recruiter-feedback', {
+      method: 'POST',
+      headers: _apiH(),
+      body: JSON.stringify({
+        candidate_id: c.candidate_id,
+        decision,
+        job_title: (_activePkg && _activePkg.title) || '',
+        score: typeof final === 'number' ? final : undefined,
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+
+    if (msgEl) {
+      msgEl.style.color = '#34d399';
+      msgEl.textContent = `✓ "${label}" kaydedildi`;
+    }
+    await refreshAfterFeedback(c.candidate_id);
+  } catch (err) {
+    if (msgEl) {
+      msgEl.style.color = 'var(--error)';
+      msgEl.textContent = `Hata: ${err.message}`;
+    } else {
+      alert(`Karar kaydedilemedi: ${err.message}`);
+    }
+  } finally {
+    btns.forEach(b => b && (b.disabled = false));
+  }
+}
+
+// Quick decision buttons in the ATS table rows.
+function quickRecruiterFeedback(candidateId, decision, ev) {
+  if (ev) ev.stopPropagation();
+  const c = _atsData.find(x => x.candidate_id === candidateId);
+  if (!c) return;
+  submitRecruiterFeedback(decision, c);
+}
+
+// Refresh every panel that depends on recruiter-feedback data, without a page reload.
+async function refreshAfterFeedback(candidateId) {
+  await fetchAndRenderATS();
+  await fetchAndRenderPersona();
+  await fetchAndRenderFidelity();
+  await fetchAndRenderFootprint();
+
+  if (_activeCand && _activeCand.candidate_id === candidateId) {
+    const updated = _atsData.find(x => x.candidate_id === candidateId);
+    if (updated) {
+      _activeCand = updated;
+      _renderCandHeader(updated);
+      // Re-render the currently visible step (e.g. Step 3 may now show a
+      // freshly auto-generated interview package after shortlisting).
+      const activeStepBtn = document.querySelector('.cand-step.active');
+      const activeStep = activeStepBtn ? parseInt(activeStepBtn.dataset.s, 10) : null;
+      if (activeStep) candStep(activeStep);
+    }
+  }
+
+  // Refresh the Job Packages workspace if it's currently open.
+  if (document.getElementById('jobs-overlay').classList.contains('open')) {
+    if (_jobsActivePkgId) await _renderJobsBoard(_jobsActivePkgId);
+    else await _renderJobsGrid();
+  }
+}
 
 /* ── Step routing ─────────────────────────────────────────────── */
 function candStep(n) {
@@ -3126,6 +3811,9 @@ async function _step1_pkg(c) {
     const r = await fetch('/api/hr/job-packages', { headers: _apiH() });
     if (r.ok) pkgs = (await r.json()).packages || [];
   } catch(_) {}
+
+  // Sync the selected package with the candidate's persisted job_id assignment.
+  _activePkg = c.job_id ? (pkgs.find(p => p.package_id === c.job_id) || _activePkg) : null;
 
   const pkgList = pkgs.length
     ? `<div class="feat-card" style="margin-bottom:10px">
@@ -3197,12 +3885,35 @@ async function _step1_pkg(c) {
     </div>`);
 }
 
-function _selectPkg(p) {
+async function _selectPkg(p) {
   _activePkg = p;
   _markStepDone(1);
+  await _persistJobAssignment(p.package_id);
   candStep(1); // re-render with pkg selected
 }
-function _clearPkg() { _activePkg = null; candStep(1); }
+async function _clearPkg() {
+  _activePkg = null;
+  await _persistJobAssignment('');
+  candStep(1);
+}
+
+// Persist the candidate ↔ job package link via PATCH /ats/candidates/{id}/job.
+async function _persistJobAssignment(jobId) {
+  const c = _activeCand;
+  if (!c || !c.candidate_id) return;
+  try {
+    const r = await fetch(`/api/hr/ats/candidates/${encodeURIComponent(c.candidate_id)}/job`, {
+      method: 'PATCH', headers: _apiH(),
+      body: JSON.stringify({ job_id: jobId }),
+    });
+    if (r.ok) {
+      const updated = await r.json();
+      c.job_id = updated.job_id;
+      const idx = _atsData.findIndex(x => x.candidate_id === c.candidate_id);
+      if (idx >= 0) _atsData[idx].job_id = updated.job_id;
+    }
+  } catch (_) {}
+}
 
 async function _createPkg() {
   const title  = (document.getElementById('np-title')?.value || '').trim();
@@ -3232,6 +3943,7 @@ async function _createPkg() {
     if (!r.ok) { if(errEl){errEl.textContent=d.detail||`HTTP ${r.status}`;errEl.style.display='';} return; }
     _activePkg = d;
     _markStepDone(1);
+    await _persistJobAssignment(d.package_id);
     candStep(1); // re-render showing selection
   } catch(e) { if(errEl){errEl.textContent=e.message;errEl.style.display='';} }
   finally { if (btn) { btn.disabled=false; btn.textContent='Oluştur ve Seç'; } }
@@ -3305,36 +4017,94 @@ function _showEvalDetail(c) {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   STEP 3 — MÜLAKat SORULARI
+   STEP 3 — MÜLAKAT SORU PAKETİ
+   Kaynak: c.interview_package (otomatik üretilir / kısa listeye
+   alındığında, veya burada manuel oluşturulup persisted olur).
 ═══════════════════════════════════════════════════════════════ */
+const _IQ_CATEGORY_LABELS = {
+  technical_questions:  'Teknik Sorular',
+  behavioral_questions: 'Davranışsal Sorular',
+  star_questions:       'STAR Soruları',
+  follow_up_questions:  'Takip Soruları',
+};
+
+function _fmtDate(iso) {
+  if (!iso) return '—';
+  try { return new Date(iso).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }); }
+  catch (_) { return iso; }
+}
+
 function _step3_interviewQ(c) {
-  const stored = _sessionIQs[c.candidate_id] || '';
+  const pkg    = c.interview_package;
   const pkgCtx = _activePkg ? _activePkg.title : '';
-  _setCandBody(`
+  const stored = _sessionIQs[c.candidate_id] || '';
+
+  const helpBox = `
     <div class="help-box" style="margin-bottom:12px">
       <div class="help-row"><span class="help-icon">ℹ️</span>
-        <span class="help-text"><strong>Ne yapar?</strong> Adaya özel mülakat soruları üretir.
-        Oturumda CV varsa bağlam otomatik kullanılır.</span></div>
+        <span class="help-text"><strong>Ne yapar?</strong> Adayın CV'sine ve seçili iş paketine göre
+        4 kategoride mülakat soruları üretir: Teknik, Davranışsal, STAR, Takip.</span></div>
       <div class="help-row"><span class="help-icon">📤</span>
-        <span class="help-text"><strong>Çıktı:</strong> Sohbet panelinde STAR formatında 5 bölüm (Teknik, Proje, Problem, Davranışsal, Takip). Scorecard adımında otomatik kullanılır.</span></div>
-    </div>
-    ${stored ? `
+        <span class="help-text"><strong>Çıktı:</strong> Paket adayın profiline kaydedilir ve Scorecard adımında otomatik kullanılır.</span></div>
+    </div>`;
+
+  if (pkg) {
+    if (pkg.raw_markdown) _sessionIQs[c.candidate_id] = pkg.raw_markdown;
+    const sections = Object.entries(_IQ_CATEGORY_LABELS).map(([key, label]) => {
+      const qs = pkg[key] || [];
+      if (!qs.length) return '';
+      return `<div class="feat-card">
+        <div class="feat-card-title">${label}</div>
+        <ol style="margin:6px 0 0 18px;padding:0;font-size:12px;color:var(--text-dim);line-height:1.7">
+          ${qs.map(q => `<li>${esc(q)}</li>`).join('')}
+        </ol>
+      </div>`;
+    }).join('');
+    _setCandBody(`
+      ${helpBox}
       <div class="feat-card" style="margin-bottom:10px;border-color:rgba(74,222,128,.3)">
-        <div class="feat-card-title" style="color:#4ade80">✓ Mülakat soruları oturumda mevcut</div>
-        <pre style="font-size:11px;color:var(--text-dim);white-space:pre-wrap;max-height:180px;overflow-y:auto;margin-top:6px">${esc(stored.slice(0,600))}${stored.length>600?'…':''}</pre>
-        <div style="margin-top:10px;display:flex;gap:8px">
-          <button class="cand-run-btn" onclick="candStep(4)">Scorecard Oluştur →</button>
-          <button onclick="_triggerInterviewQInChat()" style="padding:9px 14px;background:none;border:1px solid var(--border);border-radius:8px;color:var(--text-faint);cursor:pointer;font-size:12px">Yeniden Oluştur</button>
+        <div class="feat-card-title" style="color:#4ade80">✓ Mülakat Soru Paketi hazır</div>
+        <div style="font-size:11px;color:var(--text-faint)">Oluşturulma: ${esc(_fmtDate(pkg.generated_at))}</div>
+      </div>
+      ${sections}
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button class="cand-run-btn" onclick="candStep(4)">Scorecard Oluştur →</button>
+        <button id="iq-regen-btn" onclick="_generateInterviewPackage('${esc(c.candidate_id)}')"
+          style="padding:9px 14px;background:none;border:1px solid var(--border);border-radius:8px;color:var(--text-faint);cursor:pointer;font-size:12px">Yeniden Oluştur</button>
+      </div>
+      <div id="iq-msg" style="font-size:12px;margin-top:6px"></div>`);
+    _markStepDone(3);
+    return;
+  }
+
+  if (!c.cv_text) {
+    _setCandBody(`
+      ${helpBox}
+      <div class="feat-card" style="margin-bottom:10px;border-color:rgba(251,191,36,.2)">
+        <div style="font-size:12px;color:#f59e0b">Bu aday için kayıtlı CV metni yok — mülakat paketi otomatik
+          oluşturulamıyor. Sohbette CV yükleyerek veya aşağıya manuel soru girerek devam edebilirsiniz.</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-card-title">Manuel Giriş / Düzenle</div>
+        <div class="cand-form">
+          <textarea id="iq-manual" rows="6" placeholder="Mülakat sorularını buraya yapıştırın veya düzenleyin…">${esc(stored)}</textarea>
+          <button class="cand-run-btn" onclick="_saveManualIQ('${esc(c.candidate_id)}')">Kaydet ve Scorecard'a Geç</button>
         </div>
-      </div>` : `
-      <div class="feat-card" style="margin-bottom:10px">
-        <div class="feat-card-title">Sohbet Panelinde Oluştur</div>
-        <div class="feat-card-body" style="margin-bottom:12px">
-          <strong>${esc(c.name || 'Bu aday')}</strong> için sohbet paneline geçilecek.
-          ${pkgCtx ? `Rol: <strong>${esc(pkgCtx)}</strong>` : 'İş paketi seçilirse rol bağlamı da eklenir.'}
-        </div>
-        <button class="cand-run-btn" onclick="_triggerInterviewQInChat()">💬 Sohbette Oluştur</button>
-      </div>`}
+      </div>`);
+    return;
+  }
+
+  _setCandBody(`
+    ${helpBox}
+    <div class="feat-card" style="margin-bottom:10px">
+      <div class="feat-card-title">Mülakat Soru Paketi Oluştur</div>
+      <div class="feat-card-body" style="margin-bottom:12px">
+        <strong>${esc(c.name || 'Bu aday')}</strong> için CV'ye dayalı mülakat soru paketi oluşturulacak.
+        ${pkgCtx ? `Rol: <strong>${esc(pkgCtx)}</strong>` : 'İş paketi seçilirse rol bağlamı da eklenir.'}
+      </div>
+      <button class="cand-run-btn" id="iq-gen-btn" onclick="_generateInterviewPackage('${esc(c.candidate_id)}')">📋 Paket Oluştur</button>
+      <div id="iq-msg" style="font-size:12px;margin-top:8px"></div>
+    </div>
     <div class="feat-card">
       <div class="feat-card-title">Manuel Giriş / Düzenle</div>
       <div class="cand-form">
@@ -3344,25 +4114,39 @@ function _step3_interviewQ(c) {
     </div>`);
 }
 
+// Generate (or regenerate) the persisted interview question package.
+async function _generateInterviewPackage(cid) {
+  const btn = document.getElementById('iq-gen-btn') || document.getElementById('iq-regen-btn');
+  const msg = document.getElementById('iq-msg');
+  const isRegen = !!document.getElementById('iq-regen-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Oluşturuluyor…'; }
+  if (msg) { msg.style.color = 'var(--text-faint)'; msg.textContent = 'Mülakat soruları oluşturuluyor… (biraz sürebilir)'; }
+  try {
+    const r = await fetch(`/api/hr/ats/candidates/${encodeURIComponent(cid)}/interview-package`, {
+      method: 'POST', headers: _apiH(),
+      body: JSON.stringify({ job_context: _activePkg ? _activePkg.title : '' }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+
+    if (_activeCand && _activeCand.candidate_id === cid) _activeCand.interview_package = d;
+    const idx = _atsData.findIndex(x => x.candidate_id === cid);
+    if (idx >= 0) _atsData[idx].interview_package = d;
+
+    _markStepDone(3);
+    candStep(3);
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--error)'; msg.textContent = `Hata: ${e.message}`; }
+    if (btn) { btn.disabled = false; btn.textContent = isRegen ? 'Yeniden Oluştur' : '📋 Paket Oluştur'; }
+  }
+}
+
 function _saveManualIQ(cid) {
   const text = (document.getElementById('iq-manual')?.value || '').trim();
   if (!text) return;
   _sessionIQs[cid] = text;
   _markStepDone(3);
   candStep(4);
-}
-
-function _triggerInterviewQInChat() {
-  const c    = _activeCand;
-  const name = c?.name || '';
-  const role = _activePkg ? ` — Rol: ${_activePkg.title}` : '';
-  closeCandidatePanel();
-  closeProfile();
-  $chatInput.value = name
-    ? `${name} için mülakat soruları hazırla.${role}`
-    : `Mülakat soruları hazırla.${role}`;
-  autoResize($chatInput);
-  $chatInput.focus();
 }
 
 /* ═══════════════════════════════════════════════════════════════

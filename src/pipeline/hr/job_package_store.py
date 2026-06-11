@@ -123,3 +123,83 @@ def get_package(recruiter_id: str, package_id: str) -> Optional[JobPackage]:
         if pkg.package_id == package_id:
             return pkg
     return None
+
+
+# ── Default mock packages (Phase 3 seeding) ──────────────────────────────────
+# Seeded once per recruiter on first access to /job-packages so a recruiter
+# never starts from an empty workspace. Manual creation (save_package via the
+# API) remains fully available afterwards.
+
+_DEFAULT_PACKAGES: list[dict] = [
+    {
+        "title":            "Backend Developer",
+        "seniority":        "mid",
+        "required_skills":  ["Python", "FastAPI", "PostgreSQL", "REST API", "Docker"],
+        "nice_to_have":     ["Kubernetes", "Redis", "CI/CD", "Microservices"],
+        "work_mode":        "hybrid",
+        "location":         "İstanbul",
+        "years_experience": 3,
+        "salary_range":     "₺60.000 - ₺90.000",
+    },
+    {
+        "title":            "Frontend Developer",
+        "seniority":        "mid",
+        "required_skills":  ["React", "TypeScript", "JavaScript", "HTML/CSS", "REST API"],
+        "nice_to_have":     ["Next.js", "Redux", "Testing (Jest/RTL)", "Accessibility"],
+        "work_mode":        "hybrid",
+        "location":         "İstanbul",
+        "years_experience": 2,
+        "salary_range":     "₺50.000 - ₺80.000",
+    },
+    {
+        "title":            "DevOps Engineer",
+        "seniority":        "senior",
+        "required_skills":  ["Docker", "Kubernetes", "CI/CD", "Linux", "Terraform"],
+        "nice_to_have":     ["AWS", "Prometheus/Grafana", "Ansible", "GitOps"],
+        "work_mode":        "remote",
+        "location":         "Uzaktan",
+        "years_experience": 4,
+        "salary_range":     "₺80.000 - ₺120.000",
+    },
+    {
+        "title":            "Data Engineer",
+        "seniority":        "mid",
+        "required_skills":  ["Python", "SQL", "Apache Spark", "Airflow", "ETL"],
+        "nice_to_have":     ["dbt", "Kafka", "Cloud Data Warehouses", "Data Modeling"],
+        "work_mode":        "hybrid",
+        "location":         "İstanbul",
+        "years_experience": 3,
+        "salary_range":     "₺65.000 - ₺95.000",
+    },
+]
+
+
+def seed_default_packages(recruiter_id: str) -> list[JobPackage]:
+    """Create the 4 default mock job packages for *recruiter_id* if they have
+    no packages yet (active or archived). Returns the recruiter's active
+    packages afterwards (existing or newly seeded).
+
+    Idempotent: if the recruiter already has any package on disk, this is a
+    no-op and the existing packages are returned unchanged.
+    """
+    existing = load_packages(recruiter_id, include_archived=True)
+    if existing:
+        return [p for p in existing if p.status == "active"]
+
+    for spec in _DEFAULT_PACKAGES:
+        pkg = JobPackage(
+            recruiter_id=recruiter_id,
+            title=spec["title"],
+            seniority=spec["seniority"],
+            required_skills=list(spec["required_skills"]),
+            nice_to_have=list(spec["nice_to_have"]),
+            work_mode=spec["work_mode"],
+            location=spec["location"],
+            years_experience=spec["years_experience"],
+            salary_range=spec["salary_range"],
+            source="seed",
+            status="active",
+        )
+        save_package(recruiter_id, pkg)
+
+    return load_packages(recruiter_id)

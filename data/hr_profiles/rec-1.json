@@ -1,0 +1,333 @@
+{
+  "recruiter_id": "rec-1",
+  "name": "",
+  "company": "",
+  "industry_focus": [],
+  "preferred_seniority": [],
+  "preferred_role_types": [],
+  "work_mode_preference": "any",
+  "preferred_locations": [],
+  "language_preference": "tr",
+  "tone_preference": "professional",
+  "filter_strictness": "moderate",
+  "shortlist_size": 5,
+  "decision_history": [
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "shortlisted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "shortlisted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "shortlisted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "shortlisted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "shortlisted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "shortlisted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "A",
+      "decision": "accepted",
+      "reason": "",
+      "req_title": ""
+    },
+    {
+      "candidate_name": "B",
+      "decision": "rejected",
+      "reason": "",
+      "req_title": ""
+    }
+  ],
+  "company_policies": [],
+  "shortlist_feedback": [
+    {
+      "shortlist_id": "single-f04a42ccbc",
+      "accepted_ids": [
+        "0259e31d-ad10-4b10-ba8a-ed1e334d2f30"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-a0991a823a",
+      "accepted_ids": [
+        "dc30e5cb-ff27-4881-b05f-893e071cd4b7"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-15de356aed",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "ab4bd516-91ca-434b-ba45-81e9966fc1dc"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-d1114e554d",
+      "accepted_ids": [
+        "3aff688f-6a42-4cef-8b09-8f85b43f2c42"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-e8a14ec467",
+      "accepted_ids": [
+        "e1428246-5166-43b7-9b5e-1f3a9ee8b1ae"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-50b76337fa",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "630f5930-8b8d-44c7-86a4-61932087f7a0"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-3800544e5d",
+      "accepted_ids": [
+        "4301f626-19c7-4189-b5bf-53098de23dfd"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-bc7e7db1f2",
+      "accepted_ids": [
+        "40df273c-d306-4ae5-94db-331b87a1ef4c"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-70875a9c5a",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "eb8cee80-de48-4c70-a925-51c279c4086e"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-e9251a4d56",
+      "accepted_ids": [
+        "9ac619fd-b876-4a56-904f-c28367d121e1"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-fd582bf2c6",
+      "accepted_ids": [
+        "3920829e-2dd1-441d-88de-8ff6c413ca25"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-e225694ef3",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "afd529ca-3f2d-406c-9cf3-9e3f061d3901"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-909624e349",
+      "accepted_ids": [
+        "b405749e-d582-4bd5-b832-6f01408acaed"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-3802b1f449",
+      "accepted_ids": [
+        "c6861d0e-b822-4bec-ab05-d99664d6b496"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-da6f32bb6a",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "5126e8db-f871-4f6d-9052-843ad2de7b78"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-c32ac47126",
+      "accepted_ids": [
+        "4dddaa51-9fe5-4af3-8159-57125773cfbe"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-ac355ba41a",
+      "accepted_ids": [
+        "597dad46-e2a9-4910-ad73-19e8e857f55d"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-49913bd0ac",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "b96c3b3f-a653-494f-a31e-b157f3541215"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-b612639c5e",
+      "accepted_ids": [
+        "fadc3f8b-1d29-45ee-92c4-26115f82eccf"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-7f353e45b7",
+      "accepted_ids": [
+        "1d85b33d-f0e7-4008-9126-73ddffafae12"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-5a87b08793",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "ffec72d2-6d96-46c3-92da-f1da8aec455b"
+      ],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-50c3023d54",
+      "accepted_ids": [
+        "41da2bf9-c04a-439b-9d1b-8cae2666ef3c"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-d80e9034c7",
+      "accepted_ids": [
+        "ae508480-fbbd-4e46-b04d-038b67dfa937"
+      ],
+      "rejected_ids": [],
+      "comment": ""
+    },
+    {
+      "shortlist_id": "single-3212cf4a20",
+      "accepted_ids": [],
+      "rejected_ids": [
+        "d9e41d03-18e0-459e-8a16-d602e0a2dd25"
+      ],
+      "comment": ""
+    }
+  ],
+  "notes": "",
+  "twin_fidelity": null
+}

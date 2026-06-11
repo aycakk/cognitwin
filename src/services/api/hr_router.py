@@ -42,7 +42,7 @@ from src.pipeline.hr.recruiter_profile_store import (
 )
 from src.pipeline.hr.token_ledger import load_ledger
 from src.pipeline.hr_runner import run_hr_pipeline
-from src.pipeline.hr.job_package_store import save_package, load_packages, get_package
+from src.pipeline.hr.job_package_store import save_package, load_packages, get_package, seed_default_packages
 from src.pipeline.hr.hr_schemas import JobPackage
 
 hr_router = APIRouter(tags=["hr"])
@@ -480,10 +480,11 @@ class JobPackageCreateRequest(BaseModel):
 @hr_router.post("/job-packages")
 async def create_job_package(
     body: JobPackageCreateRequest,
+    authorization:  Optional[str] = Header(default=None),
     x_recruiter_id: Optional[str] = Header(default=None),
 ):
     """Create a job package from a structured request body."""
-    recruiter_id = _require_recruiter_id(x_recruiter_id)
+    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
     pkg = JobPackage(
         recruiter_id=recruiter_id,
         title=body.title,
@@ -503,24 +504,157 @@ async def create_job_package(
 
 @hr_router.get("/job-packages")
 async def list_job_packages(
+    authorization:  Optional[str] = Header(default=None),
     x_recruiter_id: Optional[str] = Header(default=None),
 ):
-    """Return all active job packages for the recruiter."""
-    recruiter_id = _require_recruiter_id(x_recruiter_id)
-    return {"packages": [asdict(p) for p in load_packages(recruiter_id)]}
+    """Return all active job packages for the recruiter.
+
+    Seeds the 4 default mock packages (Backend/Frontend/DevOps/Data Engineer)
+    on first access for a recruiter with no packages yet — manual creation
+    via POST /job-packages remains fully available afterwards.
+    """
+    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
+    packages = seed_default_packages(recruiter_id)
+    return {"packages": [asdict(p) for p in packages]}
 
 
 @hr_router.get("/job-packages/{package_id}")
 async def get_job_package(
     package_id: str,
+    authorization:  Optional[str] = Header(default=None),
     x_recruiter_id: Optional[str] = Header(default=None),
 ):
     """Return a single job package by ID, or 404 if not found."""
-    recruiter_id = _require_recruiter_id(x_recruiter_id)
+    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
     pkg = get_package(recruiter_id, package_id)
     if pkg is None:
         raise HTTPException(status_code=404, detail="Job package not found.")
     return asdict(pkg)
+
+
+# ── Job Package overview / board / candidate assignment (Phase 2/4/7) ────────
+# Additive read endpoints layered on top of the existing job-package store and
+# ats_store.list_candidates — does not touch ATS scoring or feedback logic.
+
+_PIPELINE_STAGE_KEYS = ("waiting", "shortlisted", "interview", "accepted", "rejected")
+
+
+def _candidate_summary(c: dict) -> dict:
+    return {
+        "candidate_id":     c.get("candidate_id", ""),
+        "name":             c.get("name", ""),
+        "email":            c.get("email", ""),
+        "stage":            c.get("stage", ""),
+        "pipeline_stage":   c.get("pipeline_stage", "waiting"),
+        "final_score":      float((c.get("scores") or {}).get("final_score", 0.0)),
+        "decision":         c.get("decision", ""),
+        "has_interview_package": bool(c.get("interview_package")),
+    }
+
+
+@hr_router.get("/job-packages/overview")
+async def job_packages_overview(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return all job packages with candidate-pipeline counts.
+
+    Each package includes candidate_count plus a count per recruiter-facing
+    pipeline_stage (waiting/shortlisted/interview/accepted/rejected). Seeds
+    the default mock packages on first access, like GET /job-packages.
+    """
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.ats_store import list_candidates as _ats_list  # noqa: PLC0415
+
+    packages = seed_default_packages(recruiter_id)
+    candidates = _ats_list(tenant_id=tenant_id, recruiter_id=recruiter_id, limit=10_000)
+
+    by_job: dict[str, list[dict]] = {}
+    unassigned: list[dict] = []
+    for c in candidates:
+        job_id = c.get("job_id", "")
+        if job_id:
+            by_job.setdefault(job_id, []).append(c)
+        else:
+            unassigned.append(c)
+
+    result = []
+    for pkg in packages:
+        members = by_job.get(pkg.package_id, [])
+        counts = {k: 0 for k in _PIPELINE_STAGE_KEYS}
+        for c in members:
+            ps = c.get("pipeline_stage", "waiting")
+            counts[ps if ps in counts else "waiting"] += 1
+        result.append({
+            **asdict(pkg),
+            "candidate_count": len(members),
+            "stage_counts":    counts,
+        })
+
+    return {
+        "packages":          result,
+        "unassigned_count":  len(unassigned),
+    }
+
+
+@hr_router.get("/job-packages/{package_id}/board")
+async def job_package_board(
+    package_id:     str,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return a kanban-style board of candidates assigned to a job package,
+    grouped by recruiter-facing pipeline_stage (waiting/shortlisted/
+    interview/accepted/rejected)."""
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.ats_store import list_candidates as _ats_list  # noqa: PLC0415
+
+    pkg = get_package(recruiter_id, package_id)
+    if pkg is None:
+        raise HTTPException(status_code=404, detail="Job package not found.")
+
+    candidates = _ats_list(tenant_id=tenant_id, recruiter_id=recruiter_id, limit=10_000)
+    columns: dict[str, list[dict]] = {k: [] for k in _PIPELINE_STAGE_KEYS}
+    for c in candidates:
+        if c.get("job_id") != package_id:
+            continue
+        ps = c.get("pipeline_stage", "waiting")
+        columns[ps if ps in columns else "waiting"].append(_candidate_summary(c))
+
+    return {
+        "package": asdict(pkg),
+        "columns": columns,
+    }
+
+
+class AssignJobRequest(BaseModel):
+    job_id: str
+
+
+@hr_router.patch("/ats/candidates/{candidate_id}/job")
+async def assign_candidate_job(
+    candidate_id:   str,
+    body:           AssignJobRequest,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Assign (or reassign) a candidate to a Job Package.
+
+    Setting job_id to "" unassigns the candidate. Does not change `stage`,
+    `pipeline_stage`, scores, or any recruiter-feedback data.
+    """
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.ats_store import update_candidate as _ats_upd  # noqa: PLC0415
+
+    _get_ats_or_404(candidate_id, tenant_id)
+
+    if body.job_id:
+        pkg = get_package(recruiter_id, body.job_id)
+        if pkg is None:
+            raise HTTPException(status_code=404, detail="Job package not found.")
+
+    updated = _ats_upd(candidate_id, tenant_id=tenant_id, job_id=body.job_id)
+    return updated
 
 
 # ── CV upload & parsing ───────────────────────────────────────────────────────
@@ -1365,6 +1499,29 @@ async def recruiter_feedback(
     if new_stage:
         record = _ats_upd(body.candidate_id, tenant_id=tenant_id, stage=new_stage) or record
 
+    # ── Recruiter-facing pipeline_stage (UI grouping only — additive,
+    # independent of the ATS `stage`/ATSStage above). Shortlisting also
+    # auto-generates an Interview Question Package (best-effort; failures
+    # never block the feedback response).
+    _PIPELINE_STAGE_MAP = {
+        "accepted":    "accepted",
+        "rejected":    "rejected",
+        "shortlisted": "shortlisted",
+    }
+    new_pipeline_stage = _PIPELINE_STAGE_MAP.get(body.decision)
+    if new_pipeline_stage:
+        record = _ats_upd(body.candidate_id, tenant_id=tenant_id, pipeline_stage=new_pipeline_stage) or record
+
+    if body.decision == "shortlisted" and record.get("cv_text"):
+        try:
+            package = _build_interview_package(record, recruiter_id, tenant_id)
+            record = _ats_upd(
+                body.candidate_id, tenant_id=tenant_id,
+                interview_package=package, pipeline_stage="interview",
+            ) or record
+        except Exception as exc:
+            print(f"DEBUG: AUTO_INTERVIEW_PACKAGE_FAILED candidate={body.candidate_id!r} err={exc!r}", flush=True)
+
     profile = load_profile(recruiter_id)
     profile = update_from_feedback(
         profile,
@@ -1392,6 +1549,7 @@ async def recruiter_feedback(
         decision=body.decision,
         score=final_score,
         action_type="recruiter_feedback",
+        score_breakdown=record.get("scores"),
     )
 
     return {
@@ -1484,6 +1642,72 @@ async def recompute_recruiter_footprint_summary(
     recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
     from src.pipeline.hr.footprint_engine import compute_footprint_summary  # noqa: PLC0415
     return compute_footprint_summary(recruiter_id).to_dict()
+
+
+# ── Recruiter Digital Twin Fidelity (validation-only) ────────────────────────
+#
+# STRICTLY READ-ONLY validation layer — see recruiter_twin_fidelity.py for
+# the full guardrail rationale. These endpoints never alter ATS scoring,
+# candidate ranking, or recruiter decisions; they only read recorded events
+# and (on /recompute) cache a diagnostic report on the recruiter's own
+# profile (RecruiterProfile.twin_fidelity).
+
+@hr_router.get("/recruiter-persona/fidelity")
+async def get_recruiter_twin_fidelity(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return the cached Twin Fidelity report, computing one if none cached yet."""
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    profile = load_profile(recruiter_id)
+    if profile.twin_fidelity:
+        return profile.twin_fidelity
+    from src.pipeline.hr.recruiter_twin_fidelity import recompute_and_store_fidelity  # noqa: PLC0415
+    return recompute_and_store_fidelity(recruiter_id, tenant_id=tenant_id).to_dict()
+
+
+@hr_router.post("/recruiter-persona/fidelity/recompute")
+async def recompute_recruiter_twin_fidelity(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Recompute the Twin Fidelity report from current recorded events and cache it."""
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.recruiter_twin_fidelity import recompute_and_store_fidelity  # noqa: PLC0415
+    return recompute_and_store_fidelity(recruiter_id, tenant_id=tenant_id).to_dict()
+
+
+# ── Recruiter Digital Twin — Persona / Weight Learning (Phase 1) ─────────────
+#
+# Informational only — `weight_overrides` is NOT consulted by
+# ats_scoring.score_candidate() or recruiter_twin_fidelity.py. See
+# recruiter_weight_learning.py for the full guardrail rationale. Stored
+# separately from RecruiterProfile (recruiter_persona_store.py).
+
+@hr_router.get("/recruiter-persona/me")
+async def get_recruiter_persona(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return the cached Recruiter Persona (weight learning), computing one if none cached yet."""
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.recruiter_persona_store import load_persona  # noqa: PLC0415
+    persona = load_persona(recruiter_id, tenant_id=tenant_id)
+    if persona.generated_at:
+        return asdict(persona)
+    from src.pipeline.hr.recruiter_weight_learning import compute_recruiter_persona  # noqa: PLC0415
+    return asdict(compute_recruiter_persona(recruiter_id, tenant_id=tenant_id))
+
+
+@hr_router.post("/recruiter-persona/recompute")
+async def recompute_recruiter_persona(
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Recompute the Recruiter Persona (learned weights) from current recorded events and cache it."""
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    from src.pipeline.hr.recruiter_weight_learning import compute_recruiter_persona  # noqa: PLC0415
+    return asdict(compute_recruiter_persona(recruiter_id, tenant_id=tenant_id))
 
 
 # ── n8n tenant configuration endpoints ───────────────────────────────────────
@@ -1706,6 +1930,80 @@ def _get_ats_or_404(candidate_id: str, tenant_id: str) -> dict:
     if record is None:
         raise HTTPException(status_code=404, detail="Candidate not found.")
     return record
+
+
+# ── Interview Question Package ────────────────────────────────────────────────
+# Generates a structured, persisted Interview Question Package per candidate by
+# reusing the existing isolated CV-interview prompt/gate (see
+# interview_package_generator.py). Stored on the ATS candidate record as
+# `interview_package` — additive only, never read by ATS scoring/ranking.
+
+class InterviewPackageRequest(BaseModel):
+    job_context: Optional[str] = ""
+
+
+def _build_interview_package(candidate_data: dict, recruiter_id: str, tenant_id: str, job_context: str = "") -> dict:
+    from src.pipeline.hr.interview_package_generator import generate_interview_package  # noqa: PLC0415
+    from src.pipeline.hr.recruiter_profile_store import load_profile, build_profile_summary  # noqa: PLC0415
+
+    cv_text = candidate_data.get("cv_text", "")
+    job_id  = candidate_data.get("job_id", "")
+    job_title = job_context
+    if not job_title and job_id:
+        from src.pipeline.hr.job_package_store import get_package  # noqa: PLC0415
+        pkg = get_package(recruiter_id, job_id)
+        if pkg:
+            job_title = pkg.title
+
+    profile = load_profile(recruiter_id)
+    package = generate_interview_package(
+        candidate_id=candidate_data["candidate_id"],
+        cv_text=cv_text,
+        job_id=job_id,
+        job_title=job_title,
+        profile_summary=build_profile_summary(profile),
+    )
+    return package
+
+
+@hr_router.get("/ats/candidates/{candidate_id}/interview-package")
+async def get_interview_package_endpoint(
+    candidate_id:   str,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return the persisted Interview Question Package for a candidate, if any."""
+    _, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    candidate_data = _get_ats_or_404(candidate_id, tenant_id)
+    package = candidate_data.get("interview_package")
+    if not package:
+        raise HTTPException(status_code=404, detail="No interview package generated yet.")
+    return package
+
+
+@hr_router.post("/ats/candidates/{candidate_id}/interview-package")
+async def generate_interview_package_endpoint(
+    candidate_id:   str,
+    body:           InterviewPackageRequest,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Generate (or regenerate) the Interview Question Package for a candidate.
+
+    Reuses the candidate's persisted cv_text and job package context. Always
+    overwrites any previously generated package — regeneration is allowed.
+    """
+    from src.pipeline.hr.ats_store import update_candidate as _ats_upd  # noqa: PLC0415
+
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    candidate_data = _get_ats_or_404(candidate_id, tenant_id)
+
+    if not candidate_data.get("cv_text"):
+        raise HTTPException(status_code=400, detail="Candidate has no stored CV text to generate questions from.")
+
+    package = _build_interview_package(candidate_data, recruiter_id, tenant_id, body.job_context or "")
+    updated = _ats_upd(candidate_id, tenant_id=tenant_id, interview_package=package)
+    return (updated or candidate_data).get("interview_package", package)
 
 
 # ── POST /api/hr/ats/candidates/{candidate_id}/interview-evaluation ──────────
