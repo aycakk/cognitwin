@@ -69,3 +69,6 @@ data/*.bak-*
 
 # Microsoft Office temporary lock files
 ~$*
+
+# Generated project artifacts (materializer output, regenerated per run)
+generated_projects/
