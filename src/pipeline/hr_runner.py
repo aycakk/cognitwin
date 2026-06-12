@@ -71,6 +71,7 @@ from src.pipeline.hr.ats_store import (
     update_candidate as _ats_update_candidate,
 )
 from src.pipeline.hr.supervisor_agent import SupervisorAgent as _SupervisorAgent
+from src.pipeline.hr.footprint_personalization import build_personalization_context
 
 logger = logging.getLogger(__name__)
 
@@ -1114,6 +1115,35 @@ def _handle_conversational(
     return draft
 
 
+# ── Phase C: footprint-informed personalization ──────────────────────────────
+#
+# Reads the recruiter's own deterministic footprint summary (B.1 + B.2.3) and
+# converts it into short, factual Turkish prompt-context blocks. Injection is
+# OPTIONAL and additive: prompt builders default footprint_context="" and
+# behave exactly as before when this returns empty/fallback text. This NEVER
+# triggers automation, never changes scoring, never advances ATS stages — it
+# only adjusts wording/emphasis of LLM-generated text. See
+# footprint_personalization.py for the guardrails (low-confidence fallback,
+# mandatory transparency note, no protected-attribute language).
+def _safe_footprint_context(recruiter_id: str):
+    try:
+        return build_personalization_context(recruiter_id)
+    except Exception as exc:  # pragma: no cover — defensive, never blocks the request
+        print(f"DEBUG: FOOTPRINT_PERSONALIZATION_FAILED error={exc!r}", flush=True)
+        from src.pipeline.hr.footprint_personalization import (
+            FootprintPersonalizationContext,
+            FOOTPRINT_LOW_CONFIDENCE_NOTE_TR,
+        )
+        return FootprintPersonalizationContext(
+            cv_evaluation_note=FOOTPRINT_LOW_CONFIDENCE_NOTE_TR,
+            interview_note=FOOTPRINT_LOW_CONFIDENCE_NOTE_TR,
+            outreach_note=FOOTPRINT_LOW_CONFIDENCE_NOTE_TR,
+            decision_confidence="low",
+            interview_confidence="low",
+            communication_confidence="low",
+        )
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # OPERATIONAL PATH — LLM processing + n8n tool triggering
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1145,7 +1175,11 @@ def _handle_operational(
         ok, msg = check_and_deduct(ledger, "cv_parse", note=session_id)
         if not ok:
             return msg, []
-        messages = _agent.build_cv_analysis_prompt(user_input, profile_summary, budget_status_block(ledger))
+        _fp = _safe_footprint_context(recruiter_id)
+        messages = _agent.build_cv_analysis_prompt(
+            user_input, profile_summary, budget_status_block(ledger),
+            footprint_context=_fp.cv_evaluation_note,
+        )
         draft, _ = _gate_pass(_llm(messages))
         log_action(recruiter_id, "cv_analyze", session_id,
                    token_cost=TOKEN_ACTION_COSTS["cv_parse"],
@@ -1176,7 +1210,11 @@ def _handle_operational(
             f"Gerekli: {', '.join(session.current_req.required_skills)}, "
             f"Kıdem: {session.current_req.seniority}"
         ) if session.current_req else "Aktif iş ilanı yok — mesajdaki bilgilere göre değerlendir."
-        messages = _agent.build_match_prompt(user_input, req_summary, profile_summary, budget_status_block(ledger))
+        _fp = _safe_footprint_context(recruiter_id)
+        messages = _agent.build_match_prompt(
+            user_input, req_summary, profile_summary, budget_status_block(ledger),
+            footprint_context=_fp.cv_evaluation_note,
+        )
         draft, _ = _gate_pass(_llm(messages))
         log_action(recruiter_id, "candidate_match", session_id,
                    token_cost=TOKEN_ACTION_COSTS["candidate_match"],
@@ -1212,12 +1250,14 @@ def _handle_operational(
             f"Başlık: {session.current_req.title}, "
             f"Gerekli: {', '.join(session.current_req.required_skills)}"
         ) if session.current_req else "İlan bilgisi yok — mesajdaki pozisyon bilgilerini kullan."
+        _fp = _safe_footprint_context(recruiter_id)
         messages = _agent.build_interview_prompt(
             candidate_summary=user_input,
             requisition_summary=req_summary,
             missing_skills=[],
             profile_summary=profile_summary,
             budget_block=budget_status_block(ledger),
+            footprint_context=_fp.interview_note,
         )
         draft, _ = _gate_pass(_llm(messages))
         log_action(recruiter_id, "interview_questions", session_id,
@@ -1251,6 +1291,7 @@ def _handle_operational(
         req_summary = (
             f"Başlık: {session.current_req.title}"
         ) if session.current_req else "Pozisyon bilgisi yok — mesajdaki bilgilere göre yaz."
+        _fp = _safe_footprint_context(recruiter_id)
         messages = _agent.build_outreach_prompt(
             candidate_summary=user_input,
             requisition_summary=req_summary,
@@ -1258,6 +1299,7 @@ def _handle_operational(
             tone=profile.tone_preference,
             language=profile.language_preference,
             budget_block=budget_status_block(ledger),
+            footprint_context=_fp.outreach_note,
         )
         draft, _ = _gate_pass(_llm(messages))
         log_action(recruiter_id, "outreach_draft", session_id,

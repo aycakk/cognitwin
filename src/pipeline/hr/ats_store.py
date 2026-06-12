@@ -28,6 +28,14 @@ Each record:
   supervisor_status     str   pending | approved | blocked
   supervisor_issues     list[str]
   email_status          str   not_sent | sent | blocked
+  job_id                str   (NEW — assigned Job Package id, "" if unassigned)
+  pipeline_stage        str   (NEW — recruiter-facing UI grouping, independent
+                                of `stage`: waiting | shortlisted | interview |
+                                accepted | rejected)
+  cv_text               str   (NEW — full extracted CV text, persisted for
+                                reuse by interview package generation)
+  interview_package     dict | None  (NEW — generated interview question
+                                package, see interview_package_generator.py)
   created_at            str   ISO 8601 UTC
   updated_at            str   ISO 8601 UTC
 """
@@ -124,6 +132,16 @@ def _load(tenant_id: str) -> dict[str, dict]:
         return {}
 
 
+def _with_new_field_defaults(record: dict) -> dict:
+    """Backfill additive fields (job_id/pipeline_stage/cv_text/interview_package)
+    on records written before these fields existed. JSON backend only."""
+    record.setdefault("job_id", "")
+    record.setdefault("pipeline_stage", "waiting")
+    record.setdefault("cv_text", "")
+    record.setdefault("interview_package", None)
+    return record
+
+
 def _save(tenant_id: str, data: dict[str, dict]) -> None:
     _ensure_tenant_dir(tenant_id)
     _store_file(tenant_id).write_text(
@@ -144,6 +162,8 @@ def create_candidate(
     github_url:   str = "",
     filename:     str = "",
     cv_hash:      str = "",
+    job_id:       str = "",
+    cv_text:      str = "",
 ) -> dict:
     """Create a new ATS candidate record and return it.
 
@@ -151,6 +171,9 @@ def create_candidate(
     recognise a re-uploaded CV that has no extractable email). The SQL schema
     has no such column, so DB-backend mode falls back to email/github_url
     matching — see find_duplicate.
+
+    job_id / cv_text / pipeline_stage are JSON-backend fields (UI grouping +
+    interview package generation only — never consulted by ATS scoring).
     """
     candidate_id = str(uuid.uuid4())
     if _use_db():
@@ -165,6 +188,10 @@ def create_candidate(
             f"tenant={tenant_id!r} name={name!r}",
             flush=True,
         )
+        record.setdefault("job_id", job_id)
+        record.setdefault("pipeline_stage", "waiting")
+        record.setdefault("cv_text", cv_text)
+        record.setdefault("interview_package", None)
         return record
 
     with _lock:
@@ -196,6 +223,10 @@ def create_candidate(
             "supervisor_status":   "pending",
             "supervisor_issues":   [],
             "email_status":        "not_sent",
+            "job_id":              job_id,
+            "pipeline_stage":      "waiting",
+            "cv_text":             cv_text,
+            "interview_package":   None,
             "created_at":          now,
             "updated_at":          now,
         }
@@ -218,7 +249,8 @@ def get_candidate(
         from src.pipeline.hr.db_repositories import get_candidate as _db  # noqa: PLC0415
         return _db(candidate_id, tenant_id=tenant_id)
     with _lock:
-        return _load(tenant_id).get(candidate_id)
+        record = _load(tenant_id).get(candidate_id)
+        return _with_new_field_defaults(record) if record else None
 
 
 def get_by_session(
@@ -235,7 +267,7 @@ def get_by_session(
         if not matches:
             return None
         matches.sort(key=lambda r: r.get("created_at", ""), reverse=True)
-        return matches[0]
+        return _with_new_field_defaults(matches[0])
 
 
 def find_duplicate(
@@ -304,7 +336,10 @@ def get_or_create_candidate(
     existing = find_duplicate(tenant_id, email=email, cv_hash=cv_hash, github_url=github_url)
     if existing:
         candidate_id = existing["candidate_id"]
-        update_candidate(candidate_id, tenant_id=tenant_id, session_id=session_id, cv_hash=cv_hash)
+        update_candidate(
+            candidate_id, tenant_id=tenant_id, session_id=session_id,
+            cv_hash=cv_hash, cv_text=cv_text,
+        )
         print(
             f"DEBUG: ATS_CANDIDATE_REUSED id={candidate_id!r} "
             f"tenant={tenant_id!r} session={session_id!r} (duplicate CV detected)",
@@ -315,7 +350,7 @@ def get_or_create_candidate(
     return create_candidate(
         recruiter_id=recruiter_id, session_id=session_id, tenant_id=tenant_id,
         name=name, email=email, github_url=github_url, filename=filename,
-        cv_hash=cv_hash,
+        cv_hash=cv_hash, cv_text=cv_text,
     )
 
 
@@ -333,6 +368,7 @@ def update_candidate(
         record = data.get(candidate_id)
         if not record:
             return None
+        record = _with_new_field_defaults(record)
         if "scores" in fields:
             record["scores"].update(fields.pop("scores"))
         record.update(fields)
@@ -352,7 +388,7 @@ def list_candidates(
         from src.pipeline.hr.db_repositories import list_candidates as _db  # noqa: PLC0415
         return _db(tenant_id=tenant_id, recruiter_id=recruiter_id, limit=limit)
     with _lock:
-        rows = list(_load(tenant_id).values())
+        rows = [_with_new_field_defaults(r) for r in _load(tenant_id).values()]
     if recruiter_id:
         rows = [r for r in rows if r.get("recruiter_id") == recruiter_id]
     rows.sort(key=lambda r: r.get("created_at", ""), reverse=True)

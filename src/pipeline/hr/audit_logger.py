@@ -115,8 +115,24 @@ def log_candidate_event(
     automation_status: str = "",
     token_cost: int = 0,
     remaining_budget: int = 0,
+    score_breakdown: dict[str, float] | None = None,
+    twin_recommendation: str | None = None,
+    twin_confidence: float | None = None,
 ) -> None:
-    """Append one candidate evaluation record to <recruiter_id>/candidates.jsonl."""
+    """Append one candidate evaluation record to <recruiter_id>/candidates.jsonl.
+
+    `score_breakdown` is an optional dict of the per-dimension ATS scores
+    (technical_score, experience_score, role_fit_score, communication_score,
+    project_score, github_score, final_score) for the candidate at the time
+    of this event. Used by recruiter_twin_fidelity.py to recompute a "twin"
+    prediction; absent for events logged before this field existed.
+
+    `twin_recommendation`/`twin_confidence` record the Recruiter Twin's
+    recommendation (REJECT/SHORTLIST/INTERVIEW/ACCEPT + confidence) that was
+    shown to the recruiter for this candidate, if any — lets the learning
+    loop later compute agreement/override rates. Absent for events logged
+    before the Twin Decision Engine existed.
+    """
     record = {
         "created_at":       datetime.now(timezone.utc).isoformat(),
         "recruiter_id":     recruiter_id,
@@ -128,6 +144,9 @@ def log_candidate_event(
         "automation_status": automation_status,
         "token_cost":       token_cost,
         "remaining_budget": remaining_budget,
+        "score_breakdown":  score_breakdown,
+        "twin_recommendation": twin_recommendation,
+        "twin_confidence":  twin_confidence,
     }
     path = _recruiter_dir(recruiter_id) / "candidates.jsonl"
     _append_jsonl(path, record)
@@ -160,6 +179,12 @@ def read_candidate_events(recruiter_id: str, n: int = 50) -> list[dict]:
     """Return the last n candidate events for a recruiter."""
     path = _recruiter_dir(recruiter_id) / "candidates.jsonl"
     return _read_jsonl_tail(path, n)
+
+
+def read_recruiter_feedback_events(recruiter_id: str, n: int = 500) -> list[dict]:
+    """Return the last n recruiter-confirmed feedback events (decision + score)."""
+    events = _read_jsonl_tail(_recruiter_dir(recruiter_id) / "candidates.jsonl", n)
+    return [e for e in events if e.get("action_type") == "recruiter_feedback"]
 
 
 def read_automation_events(recruiter_id: str, n: int = 50) -> list[dict]:

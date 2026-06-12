@@ -117,6 +117,39 @@ class RecruiterProfile:
     # Free-form recruiter notes
     notes:                str                    = ""
 
+    # Cached Recruiter Twin Fidelity report (validation-only diagnostic;
+    # see recruiter_twin_fidelity.py). Never read by production scoring.
+    twin_fidelity:        Optional[dict[str, Any]] = None
+
+
+@dataclass
+class RecruiterPersona:
+    """Recruiter Digital Twin Phase-1 foundation: learned scoring-dimension
+    weight preferences derived from a recruiter's recruiter_feedback history.
+
+    Stored separately from RecruiterProfile (see recruiter_persona_store.py),
+    in data/hr_profiles/<recruiter_id>_persona.json. Currently informational
+    only — `weight_overrides` is NOT consulted by ats_scoring.score_candidate(),
+    RecruiterDecisionEngine, or recruiter_twin_fidelity.py.
+    """
+    recruiter_id:                  str                    = field(default_factory=lambda: str(uuid.uuid4()))
+    tenant_id:                     str                    = "demo-company"
+
+    # Learned per-dimension weights (sums to ~1.0). Equals the ATS default
+    # weights when sample_size is below the minimum for learning.
+    weight_overrides:              dict[str, float]       = field(default_factory=dict)
+
+    # confidence_level (0.0-1.0), confidence_label, sample_size, accepted_n,
+    # rejected_n, alpha — see recruiter_weight_learning._confidence_and_alpha().
+    weight_learning_confidence:    dict[str, Any]         = field(default_factory=dict)
+
+    # Per-dimension explanations (see recruiter_weight_learning.DimensionExplanation).
+    weight_learning_explanations:  list[dict[str, Any]]   = field(default_factory=list)
+
+    sample_size:                   int                    = 0
+    generated_at:                  str                    = ""
+    notes:                         list[str]              = field(default_factory=list)
+
 
 @dataclass
 class JobPackage:

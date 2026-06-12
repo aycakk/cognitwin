@@ -1,0 +1,392 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix core: <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/> .
+@prefix hr:   <http://cognitwin.ai/hr#> .
+@base <http://cognitwin.ai/hr#> .
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  CogniTwin Recruiter Digital Footprint Ontology  v1.0
+#
+#  Domain  : Recruiter behavior analytics for output personalization.
+#  Scope   : Models the RECRUITER's own recorded actions/decisions
+#            (hr:RecruiterFootprintSummary in src/pipeline/hr/footprint_engine.py)
+#            as a structured, evidence-bounded "digital footprint" used ONLY to
+#            adapt the wording/emphasis of agent outputs (CV evaluation notes,
+#            interview-question sets, outreach emails) — see
+#            src/pipeline/hr/footprint_personalization.py.
+#
+#  THIS IS NOT CANDIDATE SURVEILLANCE.
+#    - No class or property in this ontology describes a candidate's online
+#      presence, social media activity, or behavior outside the ATS.
+#    - Every hr:*Footprint individual is scoped to exactly one hr:Recruiter
+#      (via hr:hasDigitalFootprint) and derived only from that recruiter's own
+#      past actions recorded by audit_logger.py / recruiter_profile_store.py.
+#    - Footprint metrics influence ONLY hr:PersonalizationContext (wording and
+#      emphasis). They NEVER alter a candidate's hr:score, hr:MatchResult, or
+#      hr:RecruitmentRecommendation outcome.
+#    - When sample_size is too small (data_confidence = "low"), personalization
+#      is NOT applied (FOOTPRINT_LOW_CONFIDENCE_NOTE_TR is used instead) — see
+#      hr:hasTransparencyNote below.
+#
+#  Core ontology
+#  -------------
+#  This ontology imports <http://cognitwin.ai/hr> (ontologies/hr_ontology.ttl),
+#  which in turn imports <http://cognitwin.org/upper>
+#  (ontologies/cognitwin-upper.ttl). All footprint classes that represent
+#  records are rdfs:subClassOf core:Artifact, where
+#  `core:` = <http://www.semanticweb.org/47ila/ontologies/2026/1/untitled-ontology-7/>.
+#
+#  Recommended import chain:
+#    cognitwin-upper.ttl  ->  hr_ontology.ttl  ->  hr_footprint_ontology.ttl
+#
+#  Namespace : hr: <http://cognitwin.ai/hr#>  (shared with hr_ontology.ttl)
+#  Authors   : CogniTwin HR Team — hr-new branch
+# ═══════════════════════════════════════════════════════════════════════════════
+
+<http://cognitwin.ai/hr/footprint>
+    rdf:type owl:Ontology ;
+    owl:imports <http://cognitwin.ai/hr> ;
+    rdfs:label "CogniTwin Recruiter Digital Footprint Ontology"@en ,
+               "CogniTwin İşe Alım Uzmanı Dijital Ayak İzi Ontolojisi"@tr ;
+    rdfs:comment "Models a recruiter's own behavioral footprint (decision history, communication style, interview-question patterns, evaluation patterns, pipeline patterns, tool usage) for OUTPUT PERSONALIZATION ONLY. This is recruiter behavior analytics, not candidate surveillance: no candidate is profiled by this ontology, footprint data never changes a candidate's score, and all personalization carries a mandatory transparency note."@en ;
+    rdfs:comment "Bir recruiter'ın kendi davranış ayak izini (karar geçmişi, iletişim tarzı, mülakat soru kalıpları, değerlendirme kalıpları, süreç kalıpları, araç kullanımı) yalnızca ÇIKTI KİŞİSELLEŞTİRMESİ amacıyla modeller. Bu, recruiter davranış analitiğidir; aday gözetimi değildir: hiçbir aday bu ontoloji ile profillenmez, ayak izi verisi bir adayın puanını asla değiştirmez ve her kişiselleştirme zorunlu bir şeffaflık notu taşır."@tr .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION A — DIGITAL FOOTPRINT CLASSES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:RecruiterDigitalFootprint
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Recruiter Digital Footprint"@en , "Recruiter Dijital Ayak İzi"@tr ;
+    rdfs:comment "The aggregate behavioral footprint of a single hr:Recruiter, computed by footprint_engine.compute_footprint_summary. Composed of an hr:RecruiterDecisionPattern plus per-channel footprints (hr:CommunicationFootprint, hr:InterviewFootprint, hr:EvaluationFootprint, hr:PipelineFootprint, hr:ToolUsageFootprint). Belongs to recruiter behavior, NOT candidate surveillance — see ontology header."@en .
+
+hr:RecruiterDecisionPattern
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Recruiter Decision Pattern"@en , "Recruiter Karar Kalıbı"@tr ;
+    rdfs:comment "Aggregate statistics over a recruiter's past hr:RecruitmentRecommendation confirmations/overrides: shortlist/rejection rates and average ATS scores of accepted vs. rejected candidates. Mirrors footprint_engine.RecruiterFootprintSummary.metrics. Used only to calibrate emphasis in future CV-evaluation narratives (hr:PersonalizationContext), never to change a candidate's score."@en .
+
+hr:CommunicationFootprint
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Communication Footprint"@en , "İletişim Ayak İzi"@tr ;
+    rdfs:comment "Aggregate statistics over a recruiter's past candidate-facing emails (length, and whether they contained a greeting, next-steps, scheduling info, or feedback). Mirrors footprint_engine.compute_communication_metrics, derived from audit_logger.log_communication_event records. Used only to adapt outreach-email drafts (hr:PersonalizationContext outreach note)."@en .
+
+hr:InterviewFootprint
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Interview Footprint"@en , "Mülakat Ayak İzi"@tr ;
+    rdfs:comment "Aggregate statistics over the question sets a recruiter has previously generated/used: average question count/length and the ratio of technical, behavioral, project-based, STAR, and gap-probe questions. Mirrors footprint_engine.compute_interview_metrics, derived from audit_logger.log_interview_event records. Used only to adapt the question-type mix of newly generated interview question sets."@en .
+
+hr:EvaluationFootprint
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Evaluation Footprint"@en , "Değerlendirme Ayak İzi"@tr ;
+    rdfs:comment "Aggregate statistics over a recruiter's past hr:InterviewEvaluation records: most common hr:Competency categories cited as strengths/weaknesses, and the distribution of recommendation types (hr:RecommendationType) the recruiter has historically confirmed. Mirrors footprint_engine.compute_evaluation_metrics, derived from audit_logger.log_evaluation_event records."@en .
+
+hr:PipelineFootprint
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Pipeline Footprint"@en , "Süreç Ayak İzi"@tr ;
+    rdfs:comment "Aggregate statistics over a recruiter's hr:PipelineEvent history: stage-entry counts, stage-transition counts, the most common transition, and (where timing data exists) average time-to-screen / time-to-shortlist / time-to-reject. Mirrors footprint_engine.compute_pipeline_metrics, derived from audit_logger.log_pipeline_event records."@en .
+
+hr:ToolUsageFootprint
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Tool Usage Footprint"@en , "Araç Kullanım Ayak İzi"@tr ;
+    rdfs:comment "Aggregate statistics over which hr:AutomationAction / agent tools a recruiter most frequently invokes and confirms vs. overrides, derived from the audit trail (audit_logger.read_tool_usage_events; not a separate event store). Used only to inform which actions/output formats are emphasized for that recruiter — never to bypass hr:humanApprovalRequired confirmation steps."@en .
+
+hr:PersonalizationContext
+    rdf:type owl:Class ;
+    rdfs:subClassOf core:Artifact ;
+    rdfs:label "Personalization Context"@en , "Kişiselleştirme Bağlamı"@tr ;
+    rdfs:comment "A short, factual, evidence-bounded text block derived from an hr:RecruiterDigitalFootprint and injected into an LLM prompt to adjust wording/emphasis ONLY (cv_evaluation_note / interview_note / outreach_note in footprint_personalization.FootprintPersonalizationContext). Always paired with an hr:hasTransparencyNote. When the underlying footprint section has confidenceLevel = \"low\" or sampleSize below the minimum, the context falls back to a generic, non-personalized note (FOOTPRINT_LOW_CONFIDENCE_NOTE_TR) with no behavior-specific numbers."@en .
+
+hr:PersonalizationOutputType
+    rdf:type owl:Class ;
+    rdfs:label "Personalization Output Type"@en , "Kişiselleştirme Çıktı Türü"@tr ;
+    rdfs:comment "Controlled vocabulary for which agent output an hr:PersonalizationContext applies to: CV/candidate evaluation, interview-question generation, or outreach/email drafting."@en .
+
+hr:CVEvaluationOutput
+    rdf:type hr:PersonalizationOutputType ;
+    rdfs:label "CV Evaluation Output"@en , "CV Değerlendirme Çıktısı"@tr ;
+    hr:outputTypeCode "cv_evaluation" ;
+    rdfs:comment "Cf. FootprintPersonalizationContext.cv_evaluation_note, derived from hr:RecruiterDecisionPattern."@en .
+
+hr:InterviewQuestionOutput
+    rdf:type hr:PersonalizationOutputType ;
+    rdfs:label "Interview Question Output"@en , "Mülakat Sorusu Çıktısı"@tr ;
+    hr:outputTypeCode "interview_questions" ;
+    rdfs:comment "Cf. FootprintPersonalizationContext.interview_note, derived from hr:InterviewFootprint."@en .
+
+hr:OutreachEmailOutput
+    rdf:type hr:PersonalizationOutputType ;
+    rdfs:label "Outreach Email Output"@en , "İletişim E-postası Çıktısı"@tr ;
+    hr:outputTypeCode "outreach_email" ;
+    rdfs:comment "Cf. FootprintPersonalizationContext.outreach_note, derived from hr:CommunicationFootprint."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION B — OBJECT PROPERTIES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:hasDigitalFootprint
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:Recruiter ;
+    rdfs:range hr:RecruiterDigitalFootprint ;
+    rdfs:label "has digital footprint"@en , "dijital ayak izine sahip"@tr ;
+    rdfs:comment "Links a recruiter (core:Person / hr:Recruiter) to their own aggregate behavioral footprint. Exactly one footprint per recruiter; never links a candidate."@en .
+
+hr:hasDecisionPattern
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:RecruiterDecisionPattern ;
+    rdfs:label "has decision pattern"@en , "karar kalıbına sahip"@tr .
+
+hr:hasCommunicationFootprint
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:CommunicationFootprint ;
+    rdfs:label "has communication footprint"@en , "iletişim ayak izine sahip"@tr .
+
+hr:hasInterviewFootprint
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:InterviewFootprint ;
+    rdfs:label "has interview footprint"@en , "mülakat ayak izine sahip"@tr .
+
+hr:hasEvaluationFootprint
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:EvaluationFootprint ;
+    rdfs:label "has evaluation footprint"@en , "değerlendirme ayak izine sahip"@tr .
+
+hr:hasPipelineFootprint
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:PipelineFootprint ;
+    rdfs:label "has pipeline footprint"@en , "süreç ayak izine sahip"@tr .
+
+hr:hasToolUsageFootprint
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:ToolUsageFootprint ;
+    rdfs:label "has tool usage footprint"@en , "araç kullanım ayak izine sahip"@tr .
+
+hr:derivedFromRecruiterAction
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range owl:Thing ;
+    rdfs:label "derived from recruiter action"@en , "recruiter eyleminden türetildi"@tr ;
+    rdfs:comment "Generic provenance link from a footprint (or footprint component) to a recorded recruiter action (e.g. an hr:PipelineEvent, a confirmed hr:RecruitmentRecommendation, a sent email). Specializations: hr:derivedFromDecisionHistory, hr:derivedFromCommunicationEvent, hr:derivedFromInterviewEvent, hr:derivedFromEvaluationEvent, hr:derivedFromPipelineEvent."@en .
+
+hr:derivedFromDecisionHistory
+    rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf hr:derivedFromRecruiterAction ;
+    rdfs:domain hr:RecruiterDecisionPattern ;
+    rdfs:range hr:RecruitmentRecommendation ;
+    rdfs:label "derived from decision history"@en , "karar geçmişinden türetildi"@tr ;
+    rdfs:comment "recruiter_profile_store.RecruiterProfile.decision_history (capped at 20 entries)."@en .
+
+hr:derivedFromCommunicationEvent
+    rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf hr:derivedFromRecruiterAction ;
+    rdfs:domain hr:CommunicationFootprint ;
+    rdfs:range owl:Thing ;
+    rdfs:label "derived from communication event"@en , "iletişim olayından türetildi"@tr ;
+    rdfs:comment "audit_logger.log_communication_event / read_communication_events records."@en .
+
+hr:derivedFromInterviewEvent
+    rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf hr:derivedFromRecruiterAction ;
+    rdfs:domain hr:InterviewFootprint ;
+    rdfs:range hr:Interview ;
+    rdfs:label "derived from interview event"@en , "mülakat olayından türetildi"@tr ;
+    rdfs:comment "audit_logger.log_interview_event / read_interview_events records."@en .
+
+hr:derivedFromEvaluationEvent
+    rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf hr:derivedFromRecruiterAction ;
+    rdfs:domain hr:EvaluationFootprint ;
+    rdfs:range hr:InterviewEvaluation ;
+    rdfs:label "derived from evaluation event"@en , "değerlendirme olayından türetildi"@tr ;
+    rdfs:comment "audit_logger.log_evaluation_event / read_evaluation_events records."@en .
+
+hr:derivedFromPipelineEvent
+    rdf:type owl:ObjectProperty ;
+    rdfs:subPropertyOf hr:derivedFromRecruiterAction ;
+    rdfs:domain hr:PipelineFootprint ;
+    rdfs:range hr:PipelineEvent ;
+    rdfs:label "derived from pipeline event"@en , "süreç olayından türetildi"@tr ;
+    rdfs:comment "audit_logger.log_pipeline_event / read_pipeline_events records."@en .
+
+hr:influencesPersonalization
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:RecruiterDigitalFootprint ;
+    rdfs:range hr:PersonalizationContext ;
+    rdfs:label "influences personalization"@en , "kişiselleştirmeyi etkiler"@tr ;
+    rdfs:comment "A footprint (or one of its components) feeds into a generated hr:PersonalizationContext block. This relationship affects WORDING/EMPHASIS ONLY — it must never be interpreted as influencing hr:score, hr:MatchResult, or hr:RecruitmentRecommendation outcomes."@en .
+
+hr:appliesToOutputType
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:PersonalizationContext ;
+    rdfs:range hr:PersonalizationOutputType ;
+    rdfs:label "applies to output type"@en , "çıktı türüne uygulanır"@tr .
+
+hr:hasTransparencyNote
+    rdf:type owl:ObjectProperty ;
+    rdfs:domain hr:PersonalizationContext ;
+    rdfs:range hr:TransparencyNote ;
+    rdfs:label "has transparency note"@en , "şeffaflık notuna sahip"@tr ;
+    rdfs:comment "Every hr:PersonalizationContext carries exactly one hr:TransparencyNote, disclosing to the recruiter that the wording was adapted from their own recorded behavior (or, if confidence is low, that generic guidance was used instead). Mandatory per footprint_personalization task spec."@en .
+
+hr:TransparencyNote
+    rdf:type owl:Class ;
+    rdfs:label "Transparency Note"@en , "Şeffaflık Notu"@tr ;
+    rdfs:comment "Controlled vocabulary for the two mandatory disclosure strings appended to personalization output."@en .
+
+hr:PersonalizedTransparencyNote
+    rdf:type hr:TransparencyNote ;
+    rdfs:label "Personalized Transparency Note"@en , "Kişiselleştirilmiş Şeffaflık Notu"@tr ;
+    rdfs:comment "Corresponds verbatim to FOOTPRINT_TRANSPARENCY_NOTE_TR in footprint_personalization.py: \"Bu kişiselleştirme, recruiter'ın sistem içindeki geçmiş davranış metriklerine göre yapılmıştır.\" Appended whenever a personalized (non-fallback) context block is produced."@en .
+
+hr:LowConfidenceTransparencyNote
+    rdf:type hr:TransparencyNote ;
+    rdfs:label "Low-Confidence Fallback Note"@en , "Düşük Güven Yedek Notu"@tr ;
+    rdfs:comment "Corresponds verbatim to FOOTPRINT_LOW_CONFIDENCE_NOTE_TR in footprint_personalization.py: \"Bu recruiter için yeterli geçmiş davranış verisi olmadığından çıktı genel işe alım ilkelerine göre hazırlanmıştır.\" Used instead of hr:PersonalizedTransparencyNote whenever the relevant footprint section's hr:confidenceLevel is \"low\" or hr:sampleSize is below the minimum threshold."@en .
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SECTION C — DATATYPE PROPERTIES (footprint metrics)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+hr:outputTypeCode
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:PersonalizationOutputType ;
+    rdfs:range xsd:string ;
+    rdfs:label "output type code"@en , "çıktı türü kodu"@tr ;
+    rdfs:comment "Stable machine-readable code for an hr:PersonalizationOutputType individual (e.g. \"cv_evaluation\", \"interview_questions\", \"outreach_email\"), mirroring the three FootprintPersonalizationContext fields."@en .
+
+hr:confidenceLevel
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:string ;
+    rdfs:label "confidence level"@en , "güven seviyesi"@tr ;
+    rdfs:comment "Per-footprint-section confidence: \"low\" | \"medium\" | \"high\", computed from hr:sampleSize by footprint_engine._section_confidence (sample_size < 5 -> low, <= 20 -> medium, > 20 -> high). Distinct from hr:confidence (defined in hr_ontology.ttl), which expresses confidence in a single hr:RecruitmentRecommendation rather than in a footprint section's statistical reliability."@en .
+
+hr:sampleSize
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain owl:Thing ;
+    rdfs:range xsd:integer ;
+    rdfs:label "sample size"@en , "örneklem büyüklüğü"@tr ;
+    rdfs:comment "Number of underlying events/records a footprint metric or section was computed from. Drives hr:confidenceLevel and the hr:PersonalizationContext low-confidence fallback (minimum sample size = 5)."@en .
+
+# --- hr:RecruiterDecisionPattern metrics ------------------------------------
+
+hr:shortlistRate
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecruiterDecisionPattern ;
+    rdfs:range xsd:float ;
+    rdfs:label "shortlist rate"@en , "kısa listeye alma oranı"@tr ;
+    rdfs:comment "Fraction of past Applications the recruiter shortlisted. Cf. footprint_engine metrics['shortlist_rate']."@en .
+
+hr:rejectionRate
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecruiterDecisionPattern ;
+    rdfs:range xsd:float ;
+    rdfs:label "rejection rate"@en , "reddetme oranı"@tr ;
+    rdfs:comment "Fraction of past Applications the recruiter rejected. Cf. footprint_engine metrics['rejection_rate']."@en .
+
+hr:averageAcceptedScore
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecruiterDecisionPattern ;
+    rdfs:range xsd:float ;
+    rdfs:label "average accepted score"@en , "ortalama kabul puanı"@tr ;
+    rdfs:comment "Average ATS hr:score (0-100) of candidates the recruiter has accepted/proceeded. Cf. footprint_engine metrics['average_score_accepted']."@en .
+
+hr:averageRejectedScore
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecruiterDecisionPattern ;
+    rdfs:range xsd:float ;
+    rdfs:label "average rejected score"@en , "ortalama ret puanı"@tr ;
+    rdfs:comment "Average ATS hr:score (0-100) of candidates the recruiter has rejected. Cf. footprint_engine metrics['average_score_rejected']."@en .
+
+hr:estimatedShortlistThreshold
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:RecruiterDecisionPattern ;
+    rdfs:range xsd:float ;
+    rdfs:label "estimated shortlist threshold"@en , "tahmini kısa liste eşiği"@tr ;
+    rdfs:comment "An estimated ATS score above which this recruiter has historically shortlisted candidates. Descriptive only — never used as a hard cutoff in scoring (ats_scoring.py thresholds are fixed and global). Cf. footprint_engine metrics['estimated_shortlist_threshold']."@en .
+
+# --- hr:CommunicationFootprint metrics --------------------------------------
+
+hr:averageEmailLength
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:CommunicationFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "average email length"@en , "ortalama e-posta uzunluğu"@tr ;
+    rdfs:comment "Average character length of the recruiter's past candidate-facing emails. Cf. footprint_engine compute_communication_metrics()['average_email_length']."@en .
+
+hr:containsNextStepsRate
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:CommunicationFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "contains next-steps rate"@en , "sonraki adım içerme oranı"@tr ;
+    rdfs:comment "Fraction of the recruiter's past emails that explicitly stated next steps. Cf. footprint_engine compute_communication_metrics()['contains_next_steps_rate']."@en .
+
+hr:containsScheduleRate
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:CommunicationFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "contains schedule rate"@en , "planlama bilgisi içerme oranı"@tr ;
+    rdfs:comment "Fraction of the recruiter's past emails that contained scheduling/logistics information. Cf. footprint_engine compute_communication_metrics()['contains_schedule_rate']."@en .
+
+# --- hr:InterviewFootprint metrics -------------------------------------------
+
+hr:technicalQuestionRatio
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:InterviewFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "technical question ratio"@en , "teknik soru oranı"@tr ;
+    rdfs:comment "Fraction of questions in the recruiter's past interview question sets classified as 'technical'. Cf. footprint_engine compute_interview_metrics()['technical_ratio']."@en .
+
+hr:behavioralQuestionRatio
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:InterviewFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "behavioral question ratio"@en , "davranışsal soru oranı"@tr ;
+    rdfs:comment "Fraction of questions classified as 'behavioral'. Cf. footprint_engine compute_interview_metrics()['behavioral_ratio']."@en .
+
+hr:projectQuestionRatio
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:InterviewFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "project question ratio"@en , "proje tabanlı soru oranı"@tr ;
+    rdfs:comment "Fraction of questions classified as 'project_based'. Cf. footprint_engine compute_interview_metrics()['project_based_ratio']."@en .
+
+hr:starQuestionRatio
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:InterviewFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "STAR question ratio"@en , "YILDIZ (STAR) soru oranı"@tr ;
+    rdfs:comment "Fraction of questions classified as 'star' (Situation-Task-Action-Result). Cf. footprint_engine compute_interview_metrics()['star_ratio']."@en .
+
+hr:gapProbeQuestionRatio
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:InterviewFootprint ;
+    rdfs:range xsd:float ;
+    rdfs:label "gap-probe question ratio"@en , "boşluk sorgulama soru oranı"@tr ;
+    rdfs:comment "Fraction of questions classified as 'gap_probe' (probing CV gaps). Cf. footprint_engine compute_interview_metrics()['gap_probe_ratio']."@en .
+
+# --- hr:PipelineFootprint metrics --------------------------------------------
+
+hr:mostCommonTransition
+    rdf:type owl:DatatypeProperty ;
+    rdfs:domain hr:PipelineFootprint ;
+    rdfs:range xsd:string ;
+    rdfs:label "most common transition"@en , "en sık görülen geçiş"@tr ;
+    rdfs:comment "The most frequent (fromStage -> toStage) transition in the recruiter's hr:PipelineEvent history, e.g. \"screening -> ai_screening\". Cf. footprint_engine compute_pipeline_metrics()['most_common_transition']."@en .

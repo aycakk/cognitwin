@@ -1,0 +1,214 @@
+{
+  "recruiter_id": "demo-persona-b-teamfit",
+  "name": "",
+  "company": "",
+  "industry_focus": [],
+  "preferred_seniority": [],
+  "preferred_role_types": [],
+  "work_mode_preference": "any",
+  "preferred_locations": [],
+  "language_preference": "tr",
+  "tone_preference": "professional",
+  "filter_strictness": "moderate",
+  "shortlist_size": 5,
+  "decision_history": [
+    {
+      "candidate_name": "Demo-Aday-011",
+      "decision": "accepted",
+      "reason": "teknik sınama çıktısı beklenen kalite eşiğinin üzerinde",
+      "req_title": "Full-Stack Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-012",
+      "decision": "accepted",
+      "reason": "teknik sınama çıktısı beklenen kalite eşiğinin üzerinde",
+      "req_title": "DevOps Engineer"
+    },
+    {
+      "candidate_name": "Demo-Aday-013",
+      "decision": "accepted",
+      "reason": "açık kaynak katkıları ilanın teknoloji yığınıyla doğrudan örtüşüyor",
+      "req_title": "QA Engineer"
+    },
+    {
+      "candidate_name": "Demo-Aday-014",
+      "decision": "rejected",
+      "reason": "vaka çalışmasındaki çözüm gereksinim eşiğinin altında kalmış",
+      "req_title": "Data Analyst"
+    },
+    {
+      "candidate_name": "Demo-Aday-015",
+      "decision": "shortlisted",
+      "reason": "teknik özet ilan kapsamına uygun bulundu",
+      "req_title": "Mobile Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-016",
+      "decision": "rejected",
+      "reason": "paylaşılan proje örnekleri ilanın teknik kapsamını karşılamıyor",
+      "req_title": "HR Specialist"
+    },
+    {
+      "candidate_name": "Demo-Aday-017",
+      "decision": "rejected",
+      "reason": "paylaşılan proje örnekleri ilanın teknik kapsamını karşılamıyor",
+      "req_title": "Backend Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-018",
+      "decision": "accepted",
+      "reason": "proje geçmişinde ilan gereksinimleriyle örtüşen somut katkılar var",
+      "req_title": "Frontend Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-019",
+      "decision": "accepted",
+      "reason": "açık kaynak katkıları ilanın teknoloji yığınıyla doğrudan örtüşüyor",
+      "req_title": "Full-Stack Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-020",
+      "decision": "accepted",
+      "reason": "teknik vaka çalışmasındaki çözüm yaklaşımı gereksinimlerle uyumlu",
+      "req_title": "DevOps Engineer"
+    },
+    {
+      "candidate_name": "Demo-Aday-021",
+      "decision": "accepted",
+      "reason": "teknik vaka çalışmasındaki çözüm yaklaşımı gereksinimlerle uyumlu",
+      "req_title": "QA Engineer"
+    },
+    {
+      "candidate_name": "Demo-Aday-022",
+      "decision": "accepted",
+      "reason": "açık kaynak katkıları ilanın teknoloji yığınıyla doğrudan örtüşüyor",
+      "req_title": "Data Analyst"
+    },
+    {
+      "candidate_name": "Demo-Aday-023",
+      "decision": "accepted",
+      "reason": "teknik sınama çıktısı beklenen kalite eşiğinin üzerinde",
+      "req_title": "Mobile Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-024",
+      "decision": "shortlisted",
+      "reason": "teknik özet ilan kapsamına uygun bulundu",
+      "req_title": "HR Specialist"
+    },
+    {
+      "candidate_name": "Demo-Aday-025",
+      "decision": "shortlisted",
+      "reason": "teknik özet ilan kapsamına uygun bulundu",
+      "req_title": "Backend Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-026",
+      "decision": "shortlisted",
+      "reason": "teknik geçmiş görüşmeye değer bulundu, ileri değerlendirme önerilir",
+      "req_title": "Frontend Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-027",
+      "decision": "rejected",
+      "reason": "vaka çalışmasındaki çözüm gereksinim eşiğinin altında kalmış",
+      "req_title": "Full-Stack Developer"
+    },
+    {
+      "candidate_name": "Demo-Aday-028",
+      "decision": "shortlisted",
+      "reason": "teknik geçmiş görüşmeye değer bulundu, ileri değerlendirme önerilir",
+      "req_title": "DevOps Engineer"
+    },
+    {
+      "candidate_name": "Demo-Aday-029",
+      "decision": "shortlisted",
+      "reason": "teknik özet ilan kapsamına uygun bulundu",
+      "req_title": "QA Engineer"
+    },
+    {
+      "candidate_name": "Demo-Aday-030",
+      "decision": "rejected",
+      "reason": "paylaşılan proje örnekleri ilanın teknik kapsamını karşılamıyor",
+      "req_title": "Data Analyst"
+    }
+  ],
+  "company_policies": [],
+  "shortlist_feedback": [
+    {
+      "shortlist_id": "demo-persona-b-teamfit-seed-shortlist-00",
+      "accepted_ids": [
+        "Demo-Aday-002",
+        "Demo-Aday-003",
+        "Demo-Aday-004"
+      ],
+      "rejected_ids": [],
+      "comment": "[demo-seed] toplu değerlendirme notu"
+    },
+    {
+      "shortlist_id": "demo-persona-b-teamfit-seed-shortlist-01",
+      "accepted_ids": [
+        "Demo-Aday-006",
+        "Demo-Aday-007",
+        "Demo-Aday-009",
+        "Demo-Aday-010"
+      ],
+      "rejected_ids": [
+        "Demo-Aday-008"
+      ],
+      "comment": "[demo-seed] toplu değerlendirme notu"
+    },
+    {
+      "shortlist_id": "demo-persona-b-teamfit-seed-shortlist-02",
+      "accepted_ids": [
+        "Demo-Aday-011",
+        "Demo-Aday-012",
+        "Demo-Aday-013",
+        "Demo-Aday-015"
+      ],
+      "rejected_ids": [
+        "Demo-Aday-014"
+      ],
+      "comment": "[demo-seed] toplu değerlendirme notu"
+    },
+    {
+      "shortlist_id": "demo-persona-b-teamfit-seed-shortlist-03",
+      "accepted_ids": [
+        "Demo-Aday-018",
+        "Demo-Aday-019",
+        "Demo-Aday-020"
+      ],
+      "rejected_ids": [
+        "Demo-Aday-016",
+        "Demo-Aday-017"
+      ],
+      "comment": "[demo-seed] toplu değerlendirme notu"
+    },
+    {
+      "shortlist_id": "demo-persona-b-teamfit-seed-shortlist-04",
+      "accepted_ids": [
+        "Demo-Aday-021",
+        "Demo-Aday-022",
+        "Demo-Aday-023",
+        "Demo-Aday-024",
+        "Demo-Aday-025"
+      ],
+      "rejected_ids": [],
+      "comment": "[demo-seed] toplu değerlendirme notu"
+    },
+    {
+      "shortlist_id": "demo-persona-b-teamfit-seed-shortlist-05",
+      "accepted_ids": [
+        "Demo-Aday-026",
+        "Demo-Aday-028",
+        "Demo-Aday-029"
+      ],
+      "rejected_ids": [
+        "Demo-Aday-027",
+        "Demo-Aday-030"
+      ],
+      "comment": "[demo-seed] toplu değerlendirme notu"
+    }
+  ],
+  "notes": ""
+}
