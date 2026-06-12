@@ -6,8 +6,22 @@ all 7 Student Agent intents without any LLM or ChromaDB calls.
 """
 from __future__ import annotations
 
+import importlib.util
 import sys
 import types
+
+
+def _real_module_available(name: str) -> bool:
+    """True if `name` resolves to a genuine importable package, not a stub
+    left behind in sys.modules by another test module."""
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return getattr(existing, "__spec__", None) is not None
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
 
 # ---------------------------------------------------------------------------
 # Stub heavy dependencies before any project imports
@@ -15,8 +29,6 @@ import types
 for _mod in [
     "chromadb", "chromadb.api", "chromadb.api.types",
     "ollama",
-    "rdflib", "rdflib.graph", "rdflib.namespace", "rdflib.term",
-    "rdflib.plugins", "rdflib.plugins.sparql",
     "SPARQLWrapper",
     "fastapi", "fastapi.routing",
     "pydantic",
@@ -24,6 +36,17 @@ for _mod in [
 ]:
     if _mod not in sys.modules:
         sys.modules[_mod] = types.ModuleType(_mod)
+
+# rdflib is only stubbed when genuinely unavailable — stubbing it
+# unconditionally would clobber sys.modules["rdflib"] for the rest of the
+# test session and break other tests that need the real package.
+if not _real_module_available("rdflib"):
+    for _mod in [
+        "rdflib", "rdflib.graph", "rdflib.namespace", "rdflib.term",
+        "rdflib.plugins", "rdflib.plugins.sparql",
+    ]:
+        if _mod not in sys.modules:
+            sys.modules[_mod] = types.ModuleType(_mod)
 
 # Minimal stubs so route-module imports don't crash
 import unittest.mock as _mock

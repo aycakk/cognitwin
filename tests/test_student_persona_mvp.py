@@ -18,6 +18,7 @@ NOTE: chromadb and ollama are stubbed via sys.modules because the test
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import sys
 import types
 import unittest
@@ -340,8 +341,25 @@ class TestC2GroundingWithPersonalContext(unittest.TestCase):
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Stub heavy imports that student_agent_routes pulls in transitively.
+# rdflib is only stubbed when genuinely unavailable — stubbing it
+# unconditionally would clobber sys.modules["rdflib"] for the rest of the
+# test session and break other tests that need the real package.
+def _rdflib_really_available() -> bool:
+    existing = sys.modules.get("rdflib")
+    if existing is not None:
+        return getattr(existing, "__spec__", None) is not None
+    try:
+        return importlib.util.find_spec("rdflib") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+if not _rdflib_really_available():
+    for _mod in ("rdflib", "rdflib.graph", "rdflib.namespace", "rdflib.term"):
+        if _mod not in sys.modules:
+            _stub_module(_mod)
+
 for _mod in (
-    "rdflib", "rdflib.graph", "rdflib.namespace", "rdflib.term",
     "SPARQLWrapper", "SPARQLWrapper.SmartWrapper",
     "fastapi", "fastapi.routing", "fastapi.responses",
     "pydantic",
