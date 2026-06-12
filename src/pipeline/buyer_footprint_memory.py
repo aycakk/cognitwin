@@ -279,8 +279,8 @@ def search_buyer_footprints(query: str, limit: int = 5) -> list:
     return _sort_matches(matches, query_category, safe_limit)
 
 
-def build_buyer_memory_context(query: str) -> str:
-    matches = search_buyer_footprints(query)
+def build_buyer_memory_context(query: str, limit: int = 5) -> str:
+    matches = search_buyer_footprints(query, limit=limit)
     if not matches:
         return ""
 

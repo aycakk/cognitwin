@@ -37,6 +37,9 @@ services:
       PYTHONUNBUFFERED: "1"
       ANONYMIZED_TELEMETRY: "false"
       CHROMA_TELEMETRY: "false"
+      BUYER_LLM_TIMEOUT_SECONDS: "${BUYER_LLM_TIMEOUT_SECONDS:-45}"
+      # n8n automation integration
+      # Set N8N_ENABLED=false to disable all webhook dispatch globally.
       N8N_ENABLED: "${N8N_ENABLED:-true}"
       N8N_CANDIDATE_INTAKE_WEBHOOK: "${N8N_CANDIDATE_INTAKE_WEBHOOK:-http://n8n:5678/webhook/candidate-intake}"
       HR_DB_BACKEND: "${HR_DB_BACKEND:-json}"

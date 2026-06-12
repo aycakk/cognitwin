@@ -136,6 +136,23 @@ def test_build_buyer_memory_context_returns_string(monkeypatch):
     assert "vendor reliability" in context
 
 
+def test_build_buyer_memory_context_honors_limit(monkeypatch):
+    fake_collection = _FakeCollection()
+    fake_collection.rows = [
+        {"id": "1", "document": "one", "metadata": {"category": "general", "priority": 5}},
+        {"id": "2", "document": "two", "metadata": {"category": "general", "priority": 4}},
+        {"id": "3", "document": "three", "metadata": {"category": "general", "priority": 3}},
+        {"id": "4", "document": "four", "metadata": {"category": "general", "priority": 2}},
+    ]
+
+    monkeypatch.setattr(buyer_memory, "init_buyer_memory", lambda: fake_collection)
+    monkeypatch.setattr(buyer_memory, "_embed_texts", lambda texts: None)
+
+    context = buyer_memory.build_buyer_memory_context("general brief", limit=3)
+
+    assert context.splitlines() == ["- one", "- two", "- three"]
+
+
 def test_build_buyer_memory_context_returns_empty_string_when_chromadb_missing(monkeypatch):
     original_import = builtins.__import__
 
@@ -204,7 +221,7 @@ def test_buyer_runner_injects_memory_context_before_llm(monkeypatch):
     monkeypatch.setattr(
         buyer_runner,
         "build_buyer_memory_context",
-        lambda query: "- Buyer prefers reliable suppliers over lowest cost.\n- Buyer reduces order quantity when market demand is uncertain.",
+        lambda query, limit=3: "- Buyer prefers reliable suppliers over lowest cost.\n- Buyer reduces order quantity when market demand is uncertain.",
     )
 
     captured: dict[str, str] = {}
@@ -248,7 +265,7 @@ def test_buyer_runner_still_works_without_memory(monkeypatch):
         "evaluate_request",
         lambda session_id=None: _allowed_decision(),
     )
-    monkeypatch.setattr(buyer_runner, "build_buyer_memory_context", lambda query: "")
+    monkeypatch.setattr(buyer_runner, "build_buyer_memory_context", lambda query, limit=3: "")
     monkeypatch.setattr(
         buyer_runner,
         "_invoke_buyer_llm",
