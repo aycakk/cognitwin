@@ -609,9 +609,10 @@ class TestZeroMemorySubintentEarlyExit(unittest.TestCase):
         """_TUTORING_SUBINTENTS contains concept_explanation and coding_question
         but NOT planning_request or exam_strategy."""
         import pathlib
-        src = pathlib.Path(
-            "/Users/ayca/Desktop/Projects/cognitwin/src/pipeline/student_runner.py"
-        ).read_text()
+        repo_root = pathlib.Path(__file__).resolve().parents[1]
+        src = (repo_root / "src" / "pipeline" / "student_runner.py").read_text(
+            encoding="utf-8"
+        )
         # Locate the _TUTORING_SUBINTENTS block
         self.assertIn("_TUTORING_SUBINTENTS", src)
         self.assertIn('"concept_explanation"', src)
