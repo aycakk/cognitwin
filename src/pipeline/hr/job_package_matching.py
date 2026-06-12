@@ -304,6 +304,65 @@ def run_job_match(
     return report
 
 
+# ── Best-package recommendation ───────────────────────────────────────────────
+
+_RECOMMENDATION_RANK = {
+    "proceed_to_screening": 2,
+    "review_needed":        1,
+    "likely_misaligned":    0,
+}
+
+
+def recommend_package(
+    *,
+    candidate_data: dict,
+    packages:       list[dict],
+    cv_text:        str = "",
+    llm_call_fn:    Any = None,
+) -> Optional[JobMatchReport]:
+    """Pick the best-matching job package for a candidate out of `packages`.
+
+    Runs the deterministic half of run_job_match (no LLM call) against every
+    package to rank them, then re-runs run_job_match with `llm_call_fn` only
+    for the winning package — so this costs at most one LLM call regardless
+    of how many packages the recruiter has.
+
+    Returns None if `packages` is empty.
+    """
+    if not packages:
+        return None
+
+    scored: list[tuple[JobMatchReport, dict]] = []
+    for package_data in packages:
+        report = run_job_match(
+            candidate_data=candidate_data,
+            package_data=package_data,
+            cv_text=cv_text,
+            llm_call_fn=None,
+        )
+        scored.append((report, package_data))
+
+    scored.sort(
+        key=lambda pair: (
+            _RECOMMENDATION_RANK.get(pair[0].recommendation, 0),
+            pair[0].requirements_match_pct,
+        ),
+        reverse=True,
+    )
+
+    best_report, best_package = scored[0]
+
+    if llm_call_fn:
+        best_report = run_job_match(
+            candidate_data=candidate_data,
+            package_data=best_package,
+            cv_text=cv_text,
+            llm_call_fn=llm_call_fn,
+        )
+
+    return best_report
+
+
 def _parse_narrative(raw: str) -> dict:
     text = raw.strip()
     if text.startswith("```"):

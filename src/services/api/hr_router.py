@@ -518,20 +518,6 @@ async def list_job_packages(
     return {"packages": [asdict(p) for p in packages]}
 
 
-@hr_router.get("/job-packages/{package_id}")
-async def get_job_package(
-    package_id: str,
-    authorization:  Optional[str] = Header(default=None),
-    x_recruiter_id: Optional[str] = Header(default=None),
-):
-    """Return a single job package by ID, or 404 if not found."""
-    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
-    pkg = get_package(recruiter_id, package_id)
-    if pkg is None:
-        raise HTTPException(status_code=404, detail="Job package not found.")
-    return asdict(pkg)
-
-
 # ── Job Package overview / board / candidate assignment (Phase 2/4/7) ────────
 # Additive read endpoints layered on top of the existing job-package store and
 # ats_store.list_candidates — does not touch ATS scoring or feedback logic.
@@ -552,6 +538,10 @@ def _candidate_summary(c: dict) -> dict:
     }
 
 
+# NOTE: this route MUST be registered before GET /job-packages/{package_id} —
+# FastAPI/Starlette match routes in registration order, and {package_id} is a
+# single path segment that would otherwise swallow "overview" as a package ID
+# and return 404 "Job package not found." before this handler ever runs.
 @hr_router.get("/job-packages/overview")
 async def job_packages_overview(
     authorization:  Optional[str] = Header(default=None),
@@ -595,6 +585,20 @@ async def job_packages_overview(
         "packages":          result,
         "unassigned_count":  len(unassigned),
     }
+
+
+@hr_router.get("/job-packages/{package_id}")
+async def get_job_package(
+    package_id: str,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    """Return a single job package by ID, or 404 if not found."""
+    recruiter_id, _ = _resolve_auth(authorization, x_recruiter_id)
+    pkg = get_package(recruiter_id, package_id)
+    if pkg is None:
+        raise HTTPException(status_code=404, detail="Job package not found.")
+    return asdict(pkg)
 
 
 @hr_router.get("/job-packages/{package_id}/board")
@@ -1064,8 +1068,11 @@ async def session_upload_cv(
     if not session_id:
         raise HTTPException(status_code=400, detail="session_id is required.")
 
-    _hdr_id = x_recruiter_id or f"recruiter-{session_id[:8]}"
-    recruiter_id, tenant_id = _resolve_auth(authorization, _hdr_id)
+    # Resolve recruiter identity the same way every other HR endpoint does
+    # (list_ats_candidates, job_packages_overview, ...). A session-derived
+    # synthetic id here would create the ATS candidate under a recruiter_id
+    # that GET /ats/candidates never queries with, orphaning the candidate.
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
 
     raw          = await file.read()
     size_bytes   = len(raw)
@@ -1177,9 +1184,13 @@ async def session_chat(
     if not message:
         raise HTTPException(status_code=400, detail="message is required.")
 
-    # Resolve recruiter identity — JWT when auth enabled, header otherwise
-    _hdr_id      = x_recruiter_id or body.recruiter_id or f"recruiter-{session_id[:8]}"
-    recruiter_id, tenant_id = _resolve_auth(authorization, _hdr_id)
+    # Resolve recruiter identity the same way every other HR endpoint does
+    # (list_ats_candidates, job_packages_overview, ...) — JWT when auth
+    # enabled, X-Recruiter-ID / "demo-recruiter" default otherwise. body.recruiter_id
+    # is intentionally NOT consulted here: it can diverge from x_recruiter_id
+    # and would resolve this session's candidate to a different recruiter_id
+    # than GET /ats/candidates queries with, orphaning it (see /session/upload-cv).
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
 
     # ── SaaS quota gate ───────────────────────────────────────────────────────
     # tenant_id already resolved by _resolve_auth above
@@ -1464,6 +1475,13 @@ class RecruiterFeedbackRequest(BaseModel):
     reason:       str = ""
     job_title:    str = ""
     score:        Optional[float] = None
+    # Recruiter Twin recommendation shown to the recruiter for this candidate
+    # at the time of this decision (REJECT/SHORTLIST/INTERVIEW/ACCEPT), and
+    # its confidence — echoed back so the learning loop can later compute
+    # agreement/override rates. Optional: absent for feedback given without
+    # a Twin recommendation (e.g. via the legacy quick-decision buttons).
+    twin_recommendation: Optional[str]   = None
+    twin_confidence:     Optional[float] = None
 
 
 @hr_router.post("/recruiter-feedback")
@@ -1550,6 +1568,8 @@ async def recruiter_feedback(
         score=final_score,
         action_type="recruiter_feedback",
         score_breakdown=record.get("scores"),
+        twin_recommendation=body.twin_recommendation,
+        twin_confidence=body.twin_confidence,
     )
 
     return {
@@ -1964,6 +1984,90 @@ def _build_interview_package(candidate_data: dict, recruiter_id: str, tenant_id:
         profile_summary=build_profile_summary(profile),
     )
     return package
+
+
+# ── GET /api/hr/ats/candidates/{candidate_id}/twin-analysis ──────────────────
+# Recruiter Twin Candidate Screen orchestration: computes (and persists) the
+# Twin recommendation, best-matching job package, and — if the recommendation
+# is INTERVIEW/ACCEPT — auto-generates the interview question package and
+# scorecard. Reuses twin_decision_engine, job_package_matching.recommend_package,
+# and the existing _build_interview_package / interview_scorecard generators;
+# never duplicates that logic. Idempotent: interview_package/scorecard are
+# only generated once per candidate (subsequent calls return the cached
+# versions), but twin_decision/package_recommendation are recomputed every
+# call since they're cheap and may change as recruiter feedback accrues.
+
+@hr_router.get("/ats/candidates/{candidate_id}/twin-analysis")
+async def get_twin_analysis(
+    candidate_id:   str,
+    authorization:  Optional[str] = Header(default=None),
+    x_recruiter_id: Optional[str] = Header(default=None),
+):
+    from src.pipeline.hr.ats_store import update_candidate as _ats_upd  # noqa: PLC0415
+    from src.pipeline.hr.twin_decision_engine import evaluate_candidate  # noqa: PLC0415
+    from src.pipeline.hr.job_package_matching import recommend_package  # noqa: PLC0415
+    from src.pipeline.hr.job_package_store import load_packages  # noqa: PLC0415
+
+    recruiter_id, tenant_id = _resolve_auth(authorization, x_recruiter_id)
+    record = _get_ats_or_404(candidate_id, tenant_id)
+
+    twin_decision = evaluate_candidate(record, recruiter_id, tenant_id)
+    twin_dict = twin_decision.to_dict()
+
+    packages = load_packages(recruiter_id)
+    package_recommendation = None
+    if packages:
+        report = recommend_package(
+            candidate_data=record,
+            packages=[asdict(p) for p in packages],
+            cv_text=record.get("cv_text", ""),
+            llm_call_fn=_make_llm_fn(),
+        )
+        if report is not None:
+            package_recommendation = report.to_dict()
+
+    updates = {"twin_decision": twin_dict}
+    if package_recommendation is not None:
+        updates["package_recommendation"] = package_recommendation
+
+    interview_package = record.get("interview_package")
+    scorecard = record.get("scorecard")
+
+    if twin_decision.recommendation in ("INTERVIEW", "ACCEPT") and record.get("cv_text"):
+        job_context = (package_recommendation or {}).get("job_title", "")
+
+        if not interview_package:
+            try:
+                interview_package = _build_interview_package(record, recruiter_id, tenant_id, job_context)
+                updates["interview_package"] = interview_package
+            except Exception as exc:
+                print(f"DEBUG: TWIN_AUTO_INTERVIEW_PACKAGE_FAILED candidate={candidate_id!r} err={exc!r}", flush=True)
+
+        if interview_package and not scorecard:
+            try:
+                from src.pipeline.hr.interview_scorecard import generate_scorecard  # noqa: PLC0415
+                sc = generate_scorecard(
+                    interview_questions_text=interview_package.get("raw_markdown", ""),
+                    candidate_id=candidate_id,
+                    candidate_name=record.get("name", "Aday"),
+                    package_id=(package_recommendation or {}).get("package_id", ""),
+                    job_context=job_context,
+                    llm_call_fn=_make_llm_fn(),
+                )
+                scorecard = sc.to_dict()
+                updates["scorecard"] = scorecard
+            except Exception as exc:
+                print(f"DEBUG: TWIN_AUTO_SCORECARD_FAILED candidate={candidate_id!r} err={exc!r}", flush=True)
+
+    updated = _ats_upd(candidate_id, tenant_id=tenant_id, **updates) or record
+
+    return {
+        "candidate":               updated,
+        "twin_decision":           twin_dict,
+        "package_recommendation":  package_recommendation,
+        "interview_package":       updated.get("interview_package"),
+        "scorecard":               updated.get("scorecard"),
+    }
 
 
 @hr_router.get("/ats/candidates/{candidate_id}/interview-package")

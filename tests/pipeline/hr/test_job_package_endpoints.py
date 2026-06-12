@@ -72,6 +72,28 @@ def test_create_job_package_with_bearer_token_no_recruiter_header(isolated_store
     assert any(p["title"] == "QA Engineer" for p in pkgs["packages"])
 
 
+def test_overview_route_not_shadowed_by_package_id_route(isolated_stores):
+    """GET /job-packages/overview must hit job_packages_overview, not be
+    swallowed by GET /job-packages/{package_id} (which would treat "overview"
+    as a package_id and 404 with "Job package not found"). Regression test
+    for route-registration-order bug — exercises real HTTP routing via
+    TestClient, unlike the other tests here which call handlers directly."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(hr_router.hr_router, prefix="/api/hr")
+    client = TestClient(app)
+
+    resp = client.get("/api/hr/job-packages/overview", headers={"X-Recruiter-ID": "rec-1"})
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "packages" in data
+    assert "unassigned_count" in data
+    assert len(data["packages"]) == 4
+
+
 def test_overview_seeds_packages_and_counts_candidates(isolated_stores):
     recruiter_id = "rec-1"
 
@@ -142,6 +164,51 @@ def test_assign_candidate_job_unknown_package_404(isolated_stores):
             c1["candidate_id"], body, authorization=None, x_recruiter_id=recruiter_id,
         ))
     assert exc.value.status_code == 404
+
+
+def test_session_upload_cv_recruiter_id_matches_ats_candidates_demo_mode(isolated_stores, monkeypatch):
+    """A logged-in recruiter's browser sends `Authorization: Bearer <token>`
+    with no `X-Recruiter-ID` for both /session/upload-cv and /ats/candidates
+    (_authFetchHeaders omits X-Recruiter-ID whenever a token is present). In
+    demo mode (HR_AUTH_ENABLED=false), the candidate created by uploading a CV
+    must resolve to the SAME recruiter_id that GET /ats/candidates resolves to
+    for an identical request -- otherwise the new candidate is orphaned under
+    a session-derived recruiter_id and never appears in the ATS Pipeline.
+    Regression test for the "uploaded candidate shows as (isimsiz)" bug."""
+    monkeypatch.setattr(
+        hr_router, "_extract_pdf",
+        lambda raw: "Derya Aksu\nBackend Developer\nderya.aksu@example.com",
+    )
+
+    class _FakeUploadFile:
+        filename     = "cv.pdf"
+        content_type = "application/pdf"
+
+        async def read(self):
+            return b"%PDF-1.4 fake"
+
+    # 1. CV upload + candidate creation
+    upload = asyncio.run(hr_router.session_upload_cv(
+        file=_FakeUploadFile(), session_id="sess-1",
+        authorization="Bearer faketoken", x_recruiter_id=None,
+    ))
+    assert upload["candidate_name_found"] == "Derya Aksu"
+    candidate_id = upload["ats_candidate_id"]
+
+    # 2. Recruiter ownership — must match what GET /ats/candidates resolves to
+    #    for the same (Authorization-only, no X-Recruiter-ID) request.
+    record = ats_store.get_candidate(candidate_id, tenant_id="demo-company")
+    assert record["recruiter_id"] == "demo-recruiter"
+    assert record["name"] == "Derya Aksu"
+
+    # 3. ATS Pipeline visibility
+    candidates = asyncio.run(hr_router.list_ats_candidates(authorization="Bearer faketoken", x_recruiter_id=None))
+    names = [c["name"] for c in candidates["candidates"]]
+    assert "Derya Aksu" in names
+
+    # 4. Job Packages visibility — newly uploaded candidate counts as unassigned
+    overview = asyncio.run(hr_router.job_packages_overview(authorization="Bearer faketoken", x_recruiter_id=None))
+    assert overview["unassigned_count"] == 1
 
 
 def test_interview_package_generate_and_fetch(isolated_stores, monkeypatch):

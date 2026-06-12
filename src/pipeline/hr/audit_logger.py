@@ -116,6 +116,8 @@ def log_candidate_event(
     token_cost: int = 0,
     remaining_budget: int = 0,
     score_breakdown: dict[str, float] | None = None,
+    twin_recommendation: str | None = None,
+    twin_confidence: float | None = None,
 ) -> None:
     """Append one candidate evaluation record to <recruiter_id>/candidates.jsonl.
 
@@ -124,6 +126,12 @@ def log_candidate_event(
     project_score, github_score, final_score) for the candidate at the time
     of this event. Used by recruiter_twin_fidelity.py to recompute a "twin"
     prediction; absent for events logged before this field existed.
+
+    `twin_recommendation`/`twin_confidence` record the Recruiter Twin's
+    recommendation (REJECT/SHORTLIST/INTERVIEW/ACCEPT + confidence) that was
+    shown to the recruiter for this candidate, if any — lets the learning
+    loop later compute agreement/override rates. Absent for events logged
+    before the Twin Decision Engine existed.
     """
     record = {
         "created_at":       datetime.now(timezone.utc).isoformat(),
@@ -137,6 +145,8 @@ def log_candidate_event(
         "token_cost":       token_cost,
         "remaining_budget": remaining_budget,
         "score_breakdown":  score_breakdown,
+        "twin_recommendation": twin_recommendation,
+        "twin_confidence":  twin_confidence,
     }
     path = _recruiter_dir(recruiter_id) / "candidates.jsonl"
     _append_jsonl(path, record)

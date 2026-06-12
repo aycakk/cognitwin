@@ -67,8 +67,8 @@ services:
       - cognitwin_logs:/app/logs
       - cognitwin_data:/app/data
     depends_on:
-      ollama-bootstrap:
-        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8011/health')"]
       interval: 10s
