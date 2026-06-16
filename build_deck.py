@@ -4,6 +4,7 @@ Same visual style. Adds: Why Generic AI Not Enough, Why Governance Matters,
 Why Multiple Workspaces, Scientific & Engineering Contributions, Demonstration Strategy.
 Rebalances Agile (3→2). Every content slide states the jury question it eliminates.
 Numbers anchored to DEFENSE_EVIDENCE_PACK; limitations kept; no inflated claims."""
+import os
 from pptx import Presentation
 from pptx.util import Inches, Pt, Emu
 from pptx.dml.color import RGBColor
@@ -130,6 +131,18 @@ def cmp_table(s,x,y,rows,cws,rh=0.6,hl_last=True,hlcolor=TEAL,hlfill_o="E6F7EE",
             txt(s,cx+0.14,y+ri*rh,cws[ci]-0.24,rh,[(cell,{})],size=(11 if ri==0 else size),color=col,bold=(ri==0 or ci==0 or last),anchor=MSO_ANCHOR.MIDDLE)
             cx+=cws[ci]
 
+ASSETS=os.path.join(os.path.dirname(os.path.abspath(__file__)),"assets")
+PORTAL=os.path.join(ASSETS,"portal.png"); COCKPIT=os.path.join(ASSETS,"cockpit.png")
+def shot(s,path,x,y,w,h,frame="334155"):
+    if os.path.exists(path):
+        s.shapes.add_picture(path,Inches(x),Inches(y),Inches(w),Inches(h))
+        box(s,x,y,w,h,fill=None,line=frame,lw=1.25)
+    else:
+        box(s,x,y,w,h,fill="0B1220",line=frame,lw=1.25,shape=MSO_SHAPE.ROUNDED_RECTANGLE)
+        txt(s,x,y+h/2-0.45,w,0.9,[("[ EKRAN GÖRÜNTÜSÜ ]",{"align":PP_ALIGN.CENTER}),
+            ("assets/"+os.path.basename(path)+" kaydedilince buraya gelecek",{"align":PP_ALIGN.CENTER,"size":10,"color":MUTED})],
+            size=13,color=ICE,bold=True,anchor=MSO_ANCHOR.MIDDLE)
+
 # ================= 1. COVER =================
 s=slide(INK); box(s,0,0,SW,SH,fill=INK)
 for d,c in [(7.0,"16265A"),(5.4,"1B2E68"),(3.8,"22376F")]:
@@ -147,6 +160,13 @@ txt(s,0.9,5.3,8,1.2,
 chip(s,9.7,5.45,2.85,0.95,"",fill="16265A")
 txt(s,9.85,5.55,2.6,0.8,[("LOCAL · OFFLINE-FIRST",{"color":ACCENT,"size":11,"bold":True,"align":PP_ALIGN.CENTER}),
     ("Ollama · ChromaDB · rdflib · FastAPI",{"color":ICE,"size":9.5,"align":PP_ALIGN.CENTER,"space_before":3})])
+
+# ================= 1b. INTRO — LIVE PORTAL =================
+s=slide(); kicker(s,"GİRİŞ · LIVE PORTAL")
+title(s,"CogniTwin Platform — Tek Giriş, Dört Workspace",size=26)
+shot(s,PORTAL,1.97,1.5,9.4,4.97)
+jq(s,"Bu gerçek, çalışan bir ürün mü? — Evet: tek portaldan dört self-contained workspace açılır.")
+footer(s,page())
 
 # ================= 2. AGENDA =================
 s=slide(); kicker(s,"AGENDA"); title(s,"Savunma Akışı — Platform Hikâyesi")
@@ -466,6 +486,24 @@ box(s,0.55,5.1,12.25,1.2,fill="ECFDF5",line=GREEN,lw=1.1,shape=MSO_SHAPE.ROUNDED
 txt(s,0.85,5.22,11.6,0.4,[("Definition of Done kanıtı — demonstrated sprint (to-do list):",{})],size=11.5,color=GREEN,bold=True)
 txt(s,0.85,5.62,11.7,0.6,[("",{"segs":[("T-001 Done",{"bold":True,"color":GREEN}),("  ·  ",{"color":MUTED}),("T-002 Blocked",{"bold":True,"color":RED}),("  ·  ",{"color":MUTED}),("T-003 Blocked",{"bold":True,"color":RED}),("  — grounding + acceptance criteria fail. Sistem zayıf çıktıyı kabul etmedi, state'i human review'a bıraktı.  ",{"color":TEXT}),("60 Scrum tests PASS.",{"bold":True,"color":NAVY})]})],size=10.8,anchor=MSO_ANCHOR.MIDDLE)
 jq(s,"Agile 3 ajan mı? Gerçekten kod mu üretiyor ve governance işliyor mu?")
+footer(s,page())
+
+# Agile — LIVE evidence (Scrum Cockpit screenshot)
+s=slide(); kicker(s,"PART 4 · AGILE WORKSPACE · LIVE"); title(s,"Agile — Canlı Kanıt: Scrum Cockpit",size=27)
+shot(s,COCKPIT,0.55,1.55,8.13,4.47)
+ann=[("3 done · 1 blocked",AMBER,"Sprint board canlı durumu"),
+     ("AC validation failed",RED,"T-002: 1/3 acceptance criteria not addressed"),
+     ("waiting_sprint_review",NAVY,"sprint state human review için korunur"),
+     ("70% confidence",GREEN,"partial increment · gate'ler çalıştı")]
+for i,(h,c,d) in enumerate(ann):
+    y=1.55+i*1.13
+    box(s,9.05,y,3.78,1.0,fill=PANEL,shape=MSO_SHAPE.ROUNDED_RECTANGLE,shadow=True)
+    box(s,9.05,y,0.09,1.0,fill=c)
+    txt(s,9.3,y+0.13,3.45,0.4,[(h,{})],size=12.5,color=c,bold=True,font=MF)
+    txt(s,9.3,y+0.52,3.45,0.42,[(d,{})],size=9.5,color=MUTED)
+box(s,0.55,6.12,12.25,0.5,fill="ECFDF5",line=GREEN,lw=1.1,shape=MSO_SHAPE.ROUNDED_RECTANGLE)
+txt(s,0.8,6.12,11.7,0.5,[("",{"segs":[("Kanıt:  ",{"color":GREEN,"bold":True}),("Definition of Done karşılanmadığı için task bloklandı — sistem zayıf çıktıyı kabul etmedi, sprint state'i human review'a bıraktı.",{})]})],size=11,anchor=MSO_ANCHOR.MIDDLE)
+jq(s,"Governance teoride mi? — Hayır: gerçek cockpit'te task BLOCKED, 70% confidence, waiting_sprint_review.")
 footer(s,page())
 
 # Agile vs Claude Code
